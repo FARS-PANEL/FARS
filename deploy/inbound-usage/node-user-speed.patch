@@ -1,0 +1,109 @@
+--- a/backend/xray/api/account.go
++++ b/backend/xray/api/account.go
+@@ -1,6 +1,9 @@
+ package api
+ 
+ import (
++	"strconv"
++	"strings"
++
+ 	"github.com/google/uuid"
+ 	"github.com/xtls/xray-core/common/serial"
+ 	hysteria "github.com/xtls/xray-core/proxy/hysteria/account"
+@@ -14,6 +17,22 @@
+ 	"github.com/pasarguard/node/common"
+ )
+ 
++// The panel transports speed settings in a reserved synthetic inbound tag so
++// existing gRPC and REST schemas can carry them without changing user IDs.
++func managedUserLevel(user *common.User) uint32 {
++	for _, inbound := range user.GetInbounds() {
++		raw, ok := strings.CutPrefix(inbound, "\x00fars-speed:")
++		if !ok {
++			continue
++		}
++		limit, err := strconv.ParseUint(raw, 10, 32)
++		if err == nil && limit > 0 && limit <= 1_000_000_000 {
++			return (1 << 31) | uint32(limit)
++		}
++	}
++	return 0
++}
++
+ type Account interface {
+ 	GetEmail() string
+ 	GetLevel() uint32
+@@ -50,7 +69,7 @@
+ 	return &VmessAccount{
+ 		BaseAccount: BaseAccount{
+ 			Email: user.GetEmail(),
+-			Level: 0,
++			Level: managedUserLevel(user),
+ 		},
+ 		ID: id,
+ 	}, nil
+@@ -74,7 +93,7 @@
+ 	return &VlessAccount{
+ 		BaseAccount: BaseAccount{
+ 			Email: user.GetEmail(),
+-			Level: 0,
++			Level: managedUserLevel(user),
+ 		},
+ 		ID:   id,
+ 		Flow: user.GetProxies().GetVless().GetFlow(),
+@@ -94,7 +113,7 @@
+ 	return &TrojanAccount{
+ 		BaseAccount: BaseAccount{
+ 			Email: user.GetEmail(),
+-			Level: 0,
++			Level: managedUserLevel(user),
+ 		},
+ 		Password: user.GetProxies().GetTrojan().GetPassword(),
+ 	}
+@@ -143,7 +162,7 @@
+ 	return &ShadowsocksAccount{
+ 		BaseAccount: BaseAccount{
+ 			Email: user.GetEmail(),
+-			Level: 0,
++			Level: managedUserLevel(user),
+ 		},
+ 		Password: user.GetProxies().GetShadowsocks().GetPassword(),
+ 	}
+@@ -172,7 +191,7 @@
+ 		ShadowsocksAccount: ShadowsocksAccount{
+ 			BaseAccount: BaseAccount{
+ 				Email: user.GetEmail(),
+-				Level: 0,
++				Level: managedUserLevel(user),
+ 			},
+ 			Password: user.GetProxies().GetShadowsocks().GetPassword(),
+ 		},
+@@ -193,7 +212,7 @@
+ 	return &HysteriaAccount{
+ 		BaseAccount: BaseAccount{
+ 			Email: user.GetEmail(),
+-			Level: 0,
++			Level: managedUserLevel(user),
+ 		},
+ 		Auth: user.GetProxies().GetHysteria().GetAuth(),
+ 	}
+@@ -213,7 +232,7 @@
+ 		return nil
+ 	}
+ 	return &MasqueAccount{
+-		BaseAccount: BaseAccount{Email: user.GetEmail(), Level: 0},
++		BaseAccount: BaseAccount{Email: user.GetEmail(), Level: managedUserLevel(user)},
+ 		Pass:        user.GetProxies().GetMasque().GetPass(),
+ 	}
+ }
+--- a/backend/xray/api/wireguard_account.go
++++ b/backend/xray/api/wireguard_account.go
+@@ -58,7 +58,7 @@
+ 	return &WireguardAccount{
+ 		BaseAccount: BaseAccount{
+ 			Email: user.GetEmail(),
+-			Level: 0,
++			Level: managedUserLevel(user),
+ 		},
+ 		PublicKey:    pubHex,
+ 		PreSharedKey: pskHex,

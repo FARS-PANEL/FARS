@@ -1,0 +1,9 @@
+services:
+  fars-panel:
+    build: .
+    image: fars-panel:1.0.0
+    restart: always
+    env_file: .env
+    network_mode: host
+    volumes:
+      - /var/lib/pasarguard:/var/lib/pasarguard

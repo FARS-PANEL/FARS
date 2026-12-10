@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and support
+    url: https://github.com/FARS-PANEL/FARS/discussions
+    about: Please use discussions for setup questions, troubleshooting help, or ideas that are not ready as issues.
+  - name: FARS PANEL Telegram group
+    url: https://t.me/FARSPANELVPN
+    about: Join the FARS PANEL Telegram group for community support.

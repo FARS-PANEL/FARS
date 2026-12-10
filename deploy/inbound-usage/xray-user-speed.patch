@@ -1,0 +1,168 @@
+--- a/app/dispatcher/default.go
++++ b/app/dispatcher/default.go
+@@ -186,6 +186,11 @@
+ 		}
+ 	}
+ 
++	if key, limiter := speedPolicy(ctx, user); limiter != nil {
++		gate := speedGate{ctx, limiter, key.bytesPerSecond}
++		inboundLink.Writer = &speedWriter{inboundLink.Writer, gate}
++		outboundLink.Writer = &speedWriter{outboundLink.Writer, gate}
++	}
+ 	return inboundLink, outboundLink
+ }
+ 
+@@ -194,6 +199,12 @@
+ 	var user *protocol.MemoryUser
+ 	if sessionInbound != nil {
+ 		user = sessionInbound.User
++	}
++
++	key, limiter := speedPolicy(ctx, user)
++	gate := speedGate{ctx, limiter, key.bytesPerSecond}
++	if limiter != nil {
++		link.Reader = &speedReader{link.Reader, gate}
+ 	}
+ 
+ 	link.Reader = &buf.TimeoutWrapperReader{Reader: link.Reader}
+@@ -220,6 +231,9 @@
+ 		}
+ 	}
+ 
++	if limiter != nil {
++		link.Writer = &speedWriter{link.Writer, gate}
++	}
+ 	return link
+ }
+ 
+--- /dev/null
++++ b/app/dispatcher/fars_speed.go
+@@ -0,0 +1,115 @@
++package dispatcher
++
++import (
++	"context"
++	"sync"
++	"time"
++
++	"github.com/xtls/xray-core/common"
++	"github.com/xtls/xray-core/common/buf"
++	"github.com/xtls/xray-core/common/protocol"
++)
++
++const farsSpeedLevelFlag uint32 = 1 << 31
++
++type speedLimitKey struct {
++	email          string
++	bytesPerSecond uint32
++}
++
++type speedLimiter struct {
++	turn       chan struct{}
++	references int
++}
++
++var speedLimits = struct {
++	sync.Mutex
++	entries map[speedLimitKey]*speedLimiter
++}{entries: make(map[speedLimitKey]*speedLimiter)}
++
++// Connections and directions for the same user share one limiter on this node.
++func speedPolicy(ctx context.Context, user *protocol.MemoryUser) (speedLimitKey, *speedLimiter) {
++	if user == nil || user.Email == "" || user.Level&farsSpeedLevelFlag == 0 {
++		return speedLimitKey{}, nil
++	}
++	key := speedLimitKey{user.Email, user.Level &^ farsSpeedLevelFlag}
++	if key.bytesPerSecond == 0 || key.bytesPerSecond > 1_000_000_000 {
++		return speedLimitKey{}, nil
++	}
++	speedLimits.Lock()
++	limiter := speedLimits.entries[key]
++	if limiter == nil {
++		limiter = &speedLimiter{turn: make(chan struct{}, 1)}
++		speedLimits.entries[key] = limiter
++	}
++	limiter.references++
++	speedLimits.Unlock()
++
++	context.AfterFunc(ctx, func() {
++		speedLimits.Lock()
++		defer speedLimits.Unlock()
++		limiter.references--
++		if limiter.references == 0 {
++			delete(speedLimits.entries, key)
++		}
++	})
++	return key, limiter
++}
++
++type speedGate struct {
++	ctx            context.Context
++	limiter        *speedLimiter
++	bytesPerSecond uint32
++}
++
++func (g speedGate) wait(size int32) error {
++	if size <= 0 {
++		return nil
++	}
++	select {
++	case g.limiter.turn <- struct{}{}:
++	case <-g.ctx.Done():
++		return g.ctx.Err()
++	}
++	defer func() { <-g.limiter.turn }()
++
++	timer := time.NewTimer(time.Duration(size) * time.Second / time.Duration(g.bytesPerSecond))
++	defer timer.Stop()
++	select {
++	case <-timer.C:
++		return nil
++	case <-g.ctx.Done():
++		return g.ctx.Err()
++	}
++}
++
++type speedWriter struct {
++	writer buf.Writer
++	gate   speedGate
++}
++
++func (w *speedWriter) WriteMultiBuffer(mb buf.MultiBuffer) error {
++	if err := w.gate.wait(mb.Len()); err != nil {
++		buf.ReleaseMulti(mb)
++		return err
++	}
++	return w.writer.WriteMultiBuffer(mb)
++}
++
++func (w *speedWriter) Close() error { return common.Close(w.writer) }
++func (w *speedWriter) Interrupt()   { _ = common.Interrupt(w.writer) }
++
++type speedReader struct {
++	reader buf.Reader
++	gate   speedGate
++}
++
++func (r *speedReader) ReadMultiBuffer() (buf.MultiBuffer, error) {
++	mb, err := r.reader.ReadMultiBuffer()
++	if waitErr := r.gate.wait(mb.Len()); waitErr != nil {
++		return buf.ReleaseMulti(mb), waitErr
++	}
++	return mb, err
++}
++
++func (r *speedReader) Interrupt() { _ = common.Interrupt(r.reader) }
+--- a/app/policy/manager.go
++++ b/app/policy/manager.go
+@@ -37,6 +37,10 @@
+ 
+ // ForLevel implements policy.Manager.
+ func (m *Instance) ForLevel(level uint32) policy.Session {
++	// FARS-managed speed profiles use the ordinary panel user policy (level zero).
++	if level&(1<<31) != 0 {
++		level = 0
++	}
+ 	if p, ok := m.levels[level]; ok {
+ 		return p.ToCorePolicy()
+ 	}
