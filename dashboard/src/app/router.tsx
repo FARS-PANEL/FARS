@@ -42,6 +42,7 @@ const Statistics = lazyWithChunkRecovery(() => import('../pages/_dashboard.stati
 const TemplatesLayout = lazyWithChunkRecovery(() => import('../pages/_dashboard.templates'))
 const UserTemplates = lazyWithChunkRecovery(() => import('../pages/_dashboard.templates.user'))
 const ClientTemplates = lazyWithChunkRecovery(() => import('../pages/_dashboard.templates.client'))
+const ServerTerminal = lazyWithChunkRecovery(() => import('../pages/_dashboard.terminal'))
 const Users = lazyWithChunkRecovery(() => import('../pages/_dashboard.users'))
 const Login = lazyWithChunkRecovery(() => import('../pages/login'))
 
@@ -133,6 +134,14 @@ export const router = createHashRouter([
         element: (
           <Suspense fallback={<LoadingSpinner />}>
             <Hosts />
+          </Suspense>
+        ),
+      },
+      {
+        path: '/terminal',
+        element: (
+          <Suspense fallback={<LoadingSpinner />}>
+            <ServerTerminal />
           </Suspense>
         ),
       },

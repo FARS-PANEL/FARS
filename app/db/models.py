@@ -274,6 +274,8 @@ class User(Base, CreatedAtUTCMixin):
     status: Mapped[UserStatus] = mapped_column(SQLEnum(UserStatus), default=UserStatus.active)
     used_traffic: Mapped[int] = mapped_column(BigInteger, default=0)
     data_limit: Mapped[int | None] = mapped_column(BigInteger, default=None)
+    usage_coefficient: Mapped[float] = mapped_column(Float, default=1.0, server_default=text("1.0"))
+    ip_limit: Mapped[int | None] = mapped_column(default=None)
     speed_limit_bytes_per_second: Mapped[int | None] = mapped_column(BigInteger, default=None)
     data_limit_reset_strategy: Mapped[DataLimitResetStrategy] = mapped_column(
         SQLEnum(DataLimitResetStrategy),

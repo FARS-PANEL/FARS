@@ -4015,12 +4015,12 @@ def test_get_users_returns_and_sorts_by_hwid_count(access_token):
             delete_user(access_token, user["username"])
 
 
-def test_user_speed_limit_persists_and_reaches_the_node_payload(access_token):
+def test_user_traffic_limits_persist_and_reach_the_node_payload(access_token):
     from app.node.user import serialize_user
 
     core, groups = setup_groups(access_token, 1)
     user = create_user(
-        access_token, group_ids=[groups[0]["id"]], payload={"speed_limit_bytes_per_second": 2_500_000}
+        access_token, group_ids=[groups[0]["id"]], payload={"speed_limit_bytes_per_second": 2_500_000, "usage_coefficient": 2.5, "ip_limit": 2}
     )
     endpoint = f"/api/user/by-id/{user['id']}"
     headers = auth_headers(access_token)
@@ -4032,11 +4032,27 @@ def test_user_speed_limit_persists_and_reaches_the_node_payload(access_token):
 
     try:
         assert user["speed_limit_bytes_per_second"] == 2_500_000
+        assert user["usage_coefficient"] == 2.5
         assert "\x00fars-speed:2500000" in asyncio.run(read_node_payload()).inbounds
+        assert user["ip_limit"] == 2
+        assert "\x00fars-ip-limit:2" in asyncio.run(read_node_payload()).inbounds
+        for invalid in (-1, 1001, 1.5, True):
+            assert client.put(endpoint, headers=headers, json={"ip_limit": invalid}).status_code == 422
+
+        ip_changed = client.put(endpoint, headers=headers, json={"ip_limit": 1})
+        assert ip_changed.status_code == 200 and ip_changed.json()["ip_limit"] == 1
+        assert "\x00fars-ip-limit:1" in asyncio.run(read_node_payload()).inbounds
+        ip_cleared = client.put(endpoint, headers=headers, json={"ip_limit": None})
+        assert ip_cleared.status_code == 200 and ip_cleared.json()["ip_limit"] is None
+        assert not any(tag.startswith("\x00fars-ip-limit:") for tag in asyncio.run(read_node_payload()).inbounds)
         assert client.put(endpoint, headers=headers, json={"speed_limit_bytes_per_second": -1}).status_code == 422
 
         changed = client.put(endpoint, headers=headers, json={"speed_limit_bytes_per_second": 750_000})
         assert changed.status_code == 200 and changed.json()["speed_limit_bytes_per_second"] == 750_000
+        assert changed.json()["usage_coefficient"] == 2.5
+        assert client.put(endpoint, headers=headers, json={"usage_coefficient": -1}).status_code == 422
+        update = client.put(endpoint, headers=headers, json={"usage_coefficient": 0})
+        assert update.status_code == 200 and update.json()["usage_coefficient"] == 0
         assert "\x00fars-speed:750000" in asyncio.run(read_node_payload()).inbounds
 
         cleared = client.put(endpoint, headers=headers, json={"speed_limit_bytes_per_second": 0})

@@ -1,8 +1,13 @@
 import asyncio
+import socket
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from unittest.mock import AsyncMock
 
-from fastapi import status
-from pytest import MonkeyPatch
+from fastapi import WebSocketDisconnect, status
+from pytest import MonkeyPatch, raises
 
 from app.db.models import Admin, AdminRole, System
 from app.models.admin import hash_password as _hash_password
@@ -97,7 +102,80 @@ def test_system_users_stats_requires_users_read_not_system_read():
         resources_response = client.get("/api/system/resources", headers=headers)
         assert resources_response.status_code == status.HTTP_403_FORBIDDEN
 
+        terminal_response = client.get("/api/system/terminal", headers=headers)
+        assert terminal_response.status_code == status.HTTP_403_FORBIDDEN
+        monkeypatch = MonkeyPatch()
+        with monkeypatch.context() as settings:
+            settings.setattr("app.routers.terminal.server_settings.host_terminal_enabled", True)
+            with client.websocket_connect("/api/system/terminal/connect", headers={"origin": "https://testserver"}) as ws:
+                ws.send_text(token_response.json()["access_token"])
+                with raises(WebSocketDisconnect) as forbidden:
+                    ws.receive_text()
+            assert forbidden.value.code == 1008
+
         legacy_response = client.get("/api/system", headers=headers)
         assert legacy_response.status_code == status.HTTP_403_FORBIDDEN
     finally:
         asyncio.run(_cleanup(role_id, admin_id))
+
+
+def test_host_terminal_owner_status_and_origin(access_token, monkeypatch, tmp_path):
+    from app.routers import terminal
+
+    monkeypatch.setattr(terminal, "SOCKET_PATH", tmp_path / "terminal.sock")
+    monkeypatch.setattr(terminal.server_settings, "host_terminal_enabled", True)
+    assert client.get("/api/system/terminal").status_code == status.HTTP_401_UNAUTHORIZED
+    assert client.get("/api/system/terminal", headers=auth_headers(access_token)).json() == {"enabled": False}
+
+    with raises(WebSocketDisconnect) as error, client.websocket_connect(
+        "/api/system/terminal/connect", headers={"origin": "https://other.example.com"}
+    ):
+        pass
+    assert error.value.code == 1008
+
+    with client.websocket_connect("/api/system/terminal/connect", headers={"origin": "https://testserver"}) as ws:
+        ws.send_text("invalid-session")
+        with raises(WebSocketDisconnect) as error:
+            ws.receive_text()
+    assert error.value.code == 1008
+
+
+def test_host_terminal_connects_to_real_pty(access_token, monkeypatch, tmp_path):
+    from app.routers import terminal
+
+    sock_path = tmp_path / "terminal.sock"
+    monkeypatch.setattr(terminal, "SOCKET_PATH", sock_path)
+    monkeypatch.setattr(terminal.server_settings, "host_terminal_enabled", True)
+    script = Path(__file__).resolve().parents[2] / "deploy/terminal/host-pty.py"
+
+    def run_host(listener):
+        connection, _ = listener.accept()
+        with connection:
+            process = subprocess.Popen([sys.executable, str(script)], stdin=connection, stdout=connection)
+        try:
+            assert process.wait(timeout=10) == 0
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+
+    with socket.socket(socket.AF_UNIX) as listener, ThreadPoolExecutor(max_workers=1) as pool:
+        listener.bind(str(sock_path))
+        listener.listen(1)
+        listener.settimeout(8)
+        service = pool.submit(run_host, listener)
+        assert client.get("/api/system/terminal", headers=auth_headers(access_token)).json() == {"enabled": True}
+        with client.websocket_connect("/api/system/terminal/connect", headers={"origin": "https://testserver"}) as ws:
+            ws.send_text(access_token)
+            assert ws.receive_text() == "ready"
+            ws.send_text('{"cols":92,"rows":31}')
+            ws.send_bytes(b"stty size; printf '\\110\\117\\123\\124\\n'; exit\n")
+            output = b""
+            while b"HOST" not in output:
+                output += ws.receive_bytes()
+            assert b"31 92" in output
+            with raises(WebSocketDisconnect) as closed:
+                while True:
+                    ws.receive_bytes()
+            assert closed.value.code == 1000
+        service.result(timeout=12)

@@ -2479,7 +2479,9 @@ export interface UserCountMetricStatsList {
 }
 
 export interface UserCreate {
+  ip_limit?: number | null;
   speed_limit_bytes_per_second?: number | null;
+  usage_coefficient?: number;
   proxy_settings?: ProxyTable;
   expire?: string | number | null;
   /** data_limit can be 0 or greater */
@@ -2531,7 +2533,9 @@ export interface UserIPListAll {
 }
 
 export interface UserListItem {
+  ip_limit?: number | null;
   speed_limit_bytes_per_second?: number | null;
+  usage_coefficient?: number;
   proxy_settings?: ProxyTable;
   expire?: string | number | null;
   /** data_limit can be 0 or greater */
@@ -2559,7 +2563,9 @@ export interface UserListItem {
 }
 
 export interface UserModify {
+  ip_limit?: number | null;
   speed_limit_bytes_per_second?: number | null;
+  usage_coefficient?: number;
   proxy_settings?: ProxyTable | null;
   expire?: string | number | null;
   /** data_limit can be 0 or greater */
@@ -2577,7 +2583,9 @@ export interface UserModify {
 }
 
 export interface UserResponse {
+  ip_limit?: number | null;
   speed_limit_bytes_per_second?: number | null;
+  usage_coefficient?: number;
   proxy_settings?: ProxyTable;
   expire?: string | number | null;
   /** data_limit can be 0 or greater */

@@ -54,6 +54,8 @@ const userSharedSchemaShape = {
   username: z.string().min(3, 'validation.minLength').max(128, 'validation.maxLength'),
   group_ids: z.array(z.number()).min(1, { message: 'validation.required' }),
   data_limit: z.number().min(0),
+  usage_coefficient: z.number().min(0).max(1000).optional(),
+  ip_limit: z.number().int().min(0).max(1000).nullable().optional(),
   speed_limit_bytes_per_second: z.number().int().min(0).max(1_000_000_000, 'userDialog.speedLimitInvalid').nullable().optional(),
   hwid_limit: z.number().min(0).nullable().optional(),
   expire: z.union([z.string(), z.number(), z.null()]).optional(),

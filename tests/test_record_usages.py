@@ -120,6 +120,12 @@ async def test_inbound_usage_coefficients_keep_user_and_history_totals_aligned()
         {"uid": 11, "value": 650, "node_id": 7, "created_at": bucket}
     ]
 
+    for stat in stats:
+        stat["user_coefficient"] = 0
+
+    assert await record_usages.calculate_users_usage({7: stats}, {7: 2}) == [{"uid": 11, "value": 0}]
+    assert record_usages._prepare_node_user_usage_params({7: stats}, {7: 2}, bucket) == []
+
 
 @pytest.mark.asyncio
 async def test_postgres_history_writes_the_first_sample_immediately(monkeypatch: pytest.MonkeyPatch):
@@ -535,7 +541,12 @@ async def test_record_user_usages_updates_users_and_admins(
         await session.flush()
         admin_id = admin.id
 
-        user_one = User(username="user1", admin_id=admin_id, proxy_settings=ProxyTable().dict(no_obj=True))
+        user_one = User(
+            username="user1",
+            admin_id=admin_id,
+            proxy_settings=ProxyTable().dict(no_obj=True),
+            usage_coefficient=2 if with_inbound_rates else 1,
+        )
         user_two = User(username="user2", admin_id=admin_id, proxy_settings=ProxyTable().dict(no_obj=True))
         session.add_all([user_one, user_two])
         await session.flush()
@@ -622,7 +633,7 @@ async def test_record_user_usages_updates_users_and_admins(
         user_rows = users_result.all()
         user_totals = {row.id: (row.used_traffic, row.online_at) for row in user_rows}
 
-        first_user_total = 750 if with_inbound_rates else 275
+        first_user_total = 1100 if with_inbound_rates else 275
         second_user_total = 200 if with_inbound_rates else 100
         assert user_totals[user_one_id][0] == first_user_total
         assert user_totals[user_two_id][0] == second_user_total

@@ -1,0 +1,557 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Managed by the FARS PANEL installer
+
+install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
+repository=https://raw.githubusercontent.com/FARS-PANEL/FARS
+ref=${FARS_REF:-main}
+script_version=1.0.0
+script_file=${BASH_SOURCE[0]}
+command_dir=${FARS_COMMAND_DIR:-/usr/local/bin}
+
+die() { printf 'FARS PANEL: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+  cat <<'HELP'
+FARS PANEL
+Usage: fars-panel [command]
+
+  up [-n|--no-logs]       Start services
+  down                  Stop services
+  restart [-n|--no-logs]  Restart services
+  status                Show service status
+  logs [-n|--no-follow]  Show service logs
+  cli [args]            Run the panel CLI
+  tui                   Open the management menu (default)
+  install --database DB  Install FARS PANEL
+  update                Build and apply the configured FARS PANEL release
+  uninstall [--purge]   Remove containers; --purge also deletes persistent volumes
+  install-script        Reinstall the global management command
+  install-node [args]   Run the official node installer
+  backup [file.zip]     Back up the database, panel data and configuration
+  backup-service [enable|disable|status|run]
+                        Manage scheduled backups (optional Telegram delivery)
+  restore file.zip [--check|--fresh|--yes]
+                        Validate, restore on a fresh install, or restore in place
+  edit                  Edit the Compose configuration
+  edit-env              Edit the panel environment
+  version-script        Show the management script version
+  completion            Install Bash completion
+  owner-key             Generate a one-time owner setup key
+  help                  Show this list
+
+Aliases: start, stop, menu, script-version
+HELP
+}
+
+require_installation() {
+  [[ -f $install_dir/.installer.env && -x $install_dir/compose.sh && -z ${FARS_COMPOSE_PROJECT:-} ]] ||
+    die 'This operation requires an installation created by install.sh. Service commands also work with manual Compose installations.'
+}
+
+discover_compose() {
+  local rows project workdir configs format file
+  local selected_project='' selected_dir='' selected_configs=''
+  local -a config_paths
+  format=$'{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.project.working_dir"}}\t{{.Label "com.docker.compose.project.config_files"}}'
+  rows=$(docker ps -a --filter label=com.docker.compose.service=fars-panel --format "$format") ||
+    die 'Cannot read Docker projects. Check Docker access.'
+  while IFS=$'\t' read -r project workdir configs; do
+    [[ -n $project && $workdir == /* && -n $configs ]] || continue
+    [[ -z ${FARS_INSTALL_DIR:-} || ${workdir%/} == "${FARS_INSTALL_DIR%/}" ]] || continue
+    [[ -z ${FARS_COMPOSE_PROJECT:-} || $project == "$FARS_COMPOSE_PROJECT" ]] || continue
+    if [[ -n $selected_project && ( $selected_project != "$project" || $selected_dir != "$workdir" || $selected_configs != "$configs" ) ]]; then
+      die 'Multiple FARS PANEL Compose projects found. Set FARS_INSTALL_DIR or FARS_COMPOSE_PROJECT.'
+    fi
+    selected_project=$project
+    selected_dir=$workdir
+    selected_configs=$configs
+  done <<< "$rows"
+
+  [[ -n $selected_project ]] ||
+    die 'No FARS PANEL Compose container found. Check Docker or select the correct FARS_INSTALL_DIR.'
+  discovered_dir=$selected_dir
+  IFS=, read -ra config_paths <<< "$selected_configs"
+  discovered_config=${config_paths[0]}
+  compose_options=(--project-directory "$discovered_dir" --project-name "$selected_project")
+  for file in "${config_paths[@]}"; do
+    [[ $file == /* ]] || file=$discovered_dir/$file
+    [[ -f $file ]] || die "Compose configuration file not found: $file"
+    compose_options+=(-f "$file")
+  done
+  [[ $discovered_config == /* ]] || discovered_config=$discovered_dir/$discovered_config
+}
+
+compose() {
+  if [[ -f $install_dir/.installer.env && -x $install_dir/compose.sh && -z ${FARS_COMPOSE_PROJECT:-} ]]; then
+    "$install_dir/compose.sh" "$@"
+  else
+    discover_compose
+    # Keep manual containers discoverable when stopped, including custom project names.
+    if [[ $1 == down ]]; then
+      docker compose "${compose_options[@]}" stop
+    else
+      docker compose "${compose_options[@]}" "$@"
+    fi
+  fi
+}
+
+download_and_run() (
+  local url=$1 temp
+  shift
+  temp=$(mktemp)
+  trap 'rm -f -- "$temp"' EXIT
+  curl -fsSL --retry 3 "$url" -o "$temp"
+  [[ -s $temp ]] || die 'Downloaded an empty script.'
+  bash "$temp" "$@"
+)
+
+run_installer() {
+  local local_installer
+  local_installer=$(dirname -- "${BASH_SOURCE[0]}")/install.sh
+  if [[ -f $local_installer ]] && { [[ $1 == install ]] || grep -q '^if \$repair_menu;' "$local_installer"; }; then
+    bash "$local_installer" "$@"
+  else
+    download_and_run "$repository/$ref/install.sh" "$@"
+  fi
+}
+
+reinstall_command() {
+  local destination=$command_dir/fars-panel
+  if [[ -f $install_dir/.installer.env && -x $install_dir/compose.sh && -z ${FARS_COMPOSE_PROJECT:-} ]]; then
+    run_installer repair-menu "$@"
+    return
+  fi
+  [[ $# -eq 0 ]] || die 'Usage: fars-panel install-script'
+  compose ps >/dev/null
+  if [[ ! $script_file -ef $destination ]]; then
+    if [[ -L $destination ]] || { [[ -e $destination ]] && ! grep -Fxq '# Managed by the FARS PANEL installer' "$destination"; }; then
+      die "Cannot replace an unrelated command at $destination."
+    fi
+    mkdir -p -- "$command_dir"
+    install -b -m 755 -- "$script_file" "$destination"
+  fi
+  printf 'FARS PANEL: Management command ready. Run: sudo fars-panel\n'
+}
+
+toggle_logs() {
+  local operation=$1 flag
+  shift
+  local follow=true
+  for flag in "$@"; do
+    case "$operation:$flag" in
+      logs:-n|logs:--no-follow|up:-n|up:--no-logs|restart:-n|restart:--no-logs) follow=false ;;
+      *:-h|*:--help) usage; return ;;
+      *) die "Unknown option: $flag" ;;
+    esac
+  done
+  case "$operation" in
+    up) compose up -d ;;
+    restart) compose restart ;;
+  esac
+  if $follow; then compose logs --tail 100 --follow; else
+    if [[ $operation == logs ]]; then compose logs --tail 100; fi
+  fi
+}
+
+read_install_setting() {
+  sed -n "s/^$1=//p" "$install_dir/.installer.env"
+}
+
+confirm() {
+  local reply
+  printf '%s [y/N] ' "$1" >&2
+  IFS= read -r reply && [[ $reply == y || $reply == Y ]]
+}
+
+update_panel() (
+  require_installation
+  [[ $# -eq 0 ]] || die 'Usage: fars-panel update'
+  [[ $ref =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ && $ref != *..* ]] || die 'Invalid FARS_REF.'
+  local stage
+  stage=$(mktemp -d)
+  trap 'rm -rf -- "$stage"' EXIT
+  curl -fsSL --retry 3 "https://codeload.github.com/FARS-PANEL/FARS/tar.gz/$ref" -o "$stage/source.tar.gz"
+  mkdir "$stage/source"
+  tar -xzf "$stage/source.tar.gz" --strip-components=1 -C "$stage/source"
+  [[ -f $stage/source/Dockerfile && -f $stage/source/install.sh && -f $stage/source/fars-panel ]] ||
+    die 'The selected release does not have the FARS PANEL installer.'
+  if [[ ! -f $stage/source/dashboard/build/index.html ]]; then
+    docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$stage/source:/project" -w /project oven/bun:1.3.9 \
+      bash -c 'cd dashboard && bun install --frozen-lockfile && cd .. && bash build_dashboard.sh'
+  fi
+  [[ -f $stage/source/dashboard/build/index.html ]] || die 'The dashboard build did not complete.'
+  docker build --tag fars-panel:1.0.0 "$stage/source"
+  # Preserve credentials and the Compose files edited by the operator.
+  rm -f -- "$stage/source/.env" "$stage/source/.installer.env" "$stage/source/compose.sh"
+  rm -rf -- "$stage/source/deploy/installer"
+  cp -a -- "$stage/source/." "$install_dir/"
+  chmod 755 -- "$install_dir/fars-panel"
+  compose up -d --no-build --wait --wait-timeout 240
+)
+
+uninstall_panel() {
+  local purge=false approved=false flag
+  for flag in "$@"; do
+    case "$flag" in
+      --purge) purge=true ;;
+      --yes|-y) approved=true ;;
+      *) die 'Usage: fars-panel uninstall [--purge] [--yes]' ;;
+    esac
+  done
+  require_installation
+  if ! $approved; then
+    if $purge; then
+      confirm 'Remove the panel containers and permanently delete their database and data volumes?' || return 1
+    else
+      confirm 'Remove the panel containers, keeping configuration and data?' || return 1
+    fi
+  fi
+  if $purge; then compose down --volumes; else compose down; fi
+  if command -v crontab >/dev/null && crontab -l 2>/dev/null | grep -qF '# fars-panel-backup-service'; then
+    backup_service disable
+  fi
+  if [[ -f $command_dir/fars-panel ]] &&
+    grep -Fxq '# Managed by the FARS PANEL installer' "$command_dir/fars-panel"; then
+    rm -f -- "$command_dir/fars-panel"
+  fi
+  printf 'FARS PANEL containers removed. Configuration remains in %s.\n' "$install_dir"
+}
+
+edit_file() {
+  local kind=$1 path editor=${VISUAL:-${EDITOR:-}}
+  if [[ -f $install_dir/.installer.env && -x $install_dir/compose.sh && -z ${FARS_COMPOSE_PROJECT:-} ]]; then
+    case "$kind" in
+      edit) path=$install_dir/deploy/installer/compose.yml ;;
+      edit-env) path=$install_dir/.env ;;
+    esac
+  else
+    discover_compose
+    case "$kind" in
+      edit) path=$discovered_config ;;
+      edit-env) path=$discovered_dir/.env ;;
+    esac
+  fi
+  [[ -f $path ]] || die "File not found: $path"
+  if [[ -z $editor ]]; then
+    if command -v nano >/dev/null; then editor=nano; else editor=vi; fi
+  fi
+  "$editor" "$path"
+}
+
+write_completion() {
+  local directory=${FARS_COMPLETION_DIR:-/etc/bash_completion.d}
+  mkdir -p -- "$directory"
+  cat > "$directory/fars-panel" <<'COMPLETION'
+_fars_panel_completion() {
+  local choices='up down restart status logs cli tui install update uninstall install-script install-node backup backup-service restore edit edit-env version-script completion owner-key help'
+  if [[ ${COMP_WORDS[COMP_CWORD-1]} == --database ]]; then
+    choices='timescaledb sqlite mysql mariadb postgresql'
+  elif (( COMP_CWORD > 1 )); then
+    return 0
+  fi
+  mapfile -t COMPREPLY < <(compgen -W "$choices" -- "${COMP_WORDS[COMP_CWORD]}")
+}
+complete -F _fars_panel_completion fars-panel
+COMPLETION
+  printf 'Completion installed in %s/fars-panel.\n' "$directory"
+}
+
+volume_tool() {
+  local volume=$1
+  shift
+  docker run --rm -i --network none \
+    --mount "type=volume,source=fars-panel_${volume},target=/volume" \
+    --entrypoint /bin/sh fars-panel:1.0.0 "$@"
+}
+
+archive_tool() {
+  python3 - "$@" <<'PY'
+import os
+import shutil
+import sys
+import tarfile
+import zipfile
+from pathlib import Path, PurePosixPath
+
+action, archive, directory = sys.argv[1:]
+root = Path(directory)
+databases = {"sqlite", "mysql", "mariadb", "postgresql", "timescaledb"}
+
+def setting(file, name):
+    return next((line.split("=", 1)[1] for line in file.splitlines()
+                 if line.startswith(name + "=")), None)
+
+def files(database):
+    names = {".env", ".installer.env", "panel-data.tar"}
+    if database != "sqlite":
+        names.add("database-data.tar")
+    return names
+
+if action == "write":
+    metadata = (root / ".installer.env").read_text()
+    database = setting(metadata, "FARS_DATABASE")
+    if database not in databases:
+        sys.exit("Unknown database in installer metadata")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    with os.fdopen(os.open(archive, flags, 0o600), "wb") as target:
+        try:
+            with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as output:
+                output.writestr("format", "fars-panel-volume-backup-v1\n")
+                for name in sorted(files(database)):
+                    output.write(root / name, name)
+        except BaseException:
+            os.unlink(archive)
+            raise
+else:
+    with zipfile.ZipFile(archive) as source:
+        metadata = source.read(".installer.env").decode()
+        database = setting(metadata, "FARS_DATABASE")
+        if database not in databases or source.read("format") != b"fars-panel-volume-backup-v1\n":
+            sys.exit("Unsupported backup format")
+        names = files(database)
+        if sorted(source.namelist()) != sorted(names | {"format"}):
+            sys.exit("Unexpected or duplicate archive entries")
+        for name in names:
+            if name.endswith(".tar"):
+                with source.open(name) as stream, tarfile.open(fileobj=stream, mode="r|") as archive_tar:
+                    for member in archive_tar:
+                        path = PurePosixPath(member.name)
+                        if path.is_absolute() or ".." in path.parts or not (member.isfile() or member.isdir()):
+                            sys.exit("Unsafe member in the data archive")
+                    while stream.read(1024 * 1024):
+                        pass
+            elif source.getinfo(name).file_size > 1024 * 1024:
+                sys.exit("Unexpected configuration file size")
+            else:
+                source.read(name)
+        if action == "extract":
+            for name in names:
+                with source.open(name) as incoming, (root / name).open("wb") as target:
+                    shutil.copyfileobj(incoming, target)
+        print(database)
+PY
+}
+
+backup() (
+  require_installation
+  [[ $# -le 1 ]] || die 'Usage: fars-panel backup [file.zip]'
+  local destination=${1:-"$install_dir/backups/fars-panel-$(date -u +%Y%m%dT%H%M%S%N).zip"}
+  local stage database previous=''
+  [[ ! -e $destination && ! -L $destination ]] || die 'Backup destination already exists.'
+  stage=$(mktemp -d)
+  cleanup_backup() {
+    local rc=$?
+    local -a running=()
+    if [[ -n $previous ]]; then
+      mapfile -t running <<< "$previous"
+      compose up -d "${running[@]}" >&2 || rc=1
+    fi
+    rm -rf -- "$stage"
+    exit "$rc"
+  }
+  trap cleanup_backup EXIT
+  database=$(read_install_setting FARS_DATABASE)
+  local -a volumes=(panel-data)
+  if [[ $database != sqlite ]]; then volumes+=(database-data); fi
+  if [[ ${FARS_ARCHIVE_LOCK_HELD:-0} != 1 ]]; then
+    exec 9>"$install_dir/.archive.lock"
+    flock -n 9 || die 'A backup or restore is already running.'
+  fi
+  local volume
+  for volume in "${volumes[@]}"; do
+    docker volume inspect "fars-panel_$volume" >/dev/null
+  done
+  previous=$(compose ps --status running --services)
+  if [[ -n $previous ]]; then compose stop >&2; fi
+  cp -- "$install_dir/.env" "$install_dir/.installer.env" "$stage/"
+  for volume in "${volumes[@]}"; do
+    volume_tool "$volume" -c 'tar --numeric-owner -C /volume -cf - .' > "$stage/$volume.tar"
+  done
+  mkdir -p -- "$(dirname -- "$destination")"
+  archive_tool write "$destination" "$stage"
+  printf '%s\n' "$destination"
+)
+
+restore() (
+  [[ $# -ge 1 ]] || die 'Usage: fars-panel restore file.zip [--check|--fresh|--yes]'
+  local archive=$1 stage engine current flag snapshot
+  shift
+  local check=false fresh=false yes=false
+  for flag in "$@"; do
+    case "$flag" in
+      --check) check=true ;;
+      --fresh) fresh=true ;;
+      --yes|-y) yes=true ;;
+      *) die "Unknown restore option: $flag" ;;
+    esac
+  done
+  [[ -f $archive ]] || die 'Backup file not found.'
+  if $check; then
+    engine=$(archive_tool check "$archive" '') || die 'Backup validation failed.'
+    printf 'Backup verified. Database: %s\n' "$engine"
+    exit 0
+  fi
+  umask 077
+  stage=$(mktemp -d)
+  trap 'rm -rf -- "$stage"' EXIT
+  engine=$(archive_tool extract "$archive" "$stage") || die 'Backup validation failed.'
+  if $fresh; then
+    [[ ! -e $install_dir/.installer.env ]] || die '--fresh requires an empty destination.'
+    if docker volume inspect fars-panel_panel-data >/dev/null 2>&1 ||
+      docker volume inspect fars-panel_database-data >/dev/null 2>&1; then
+      die '--fresh requires a server without existing FARS PANEL data volumes.'
+    fi
+    run_installer install --database "$engine"
+  else
+    require_installation
+    current=$(read_install_setting FARS_DATABASE)
+    [[ $engine == "$current" ]] || die "Backup uses $engine but this installation uses $current."
+    if ! $yes; then
+      confirm 'Restore the backup and replace the current database, data and settings?' || exit 1
+    fi
+    exec 9>"$install_dir/.archive.lock"
+    flock -n 9 || die 'A backup or restore is already running.'
+    snapshot=$(FARS_ARCHIVE_LOCK_HELD=1 bash "$script_file" backup) || die 'Could not create the pre-restore backup.'
+    printf 'Pre-restore backup: %s\n' "$snapshot"
+  fi
+  require_installation
+  compose stop
+  local volume
+  for volume in panel-data database-data; do
+    if [[ -f $stage/$volume.tar ]]; then
+      docker volume inspect "fars-panel_$volume" >/dev/null
+      volume_tool "$volume" -c 'find /volume -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + && tar --numeric-owner -xpf - -C /volume' < "$stage/$volume.tar"
+    fi
+  done
+  install -m 600 -- "$stage/.env" "$stage/.installer.env" "$install_dir/"
+  compose up -d --wait --wait-timeout 240
+)
+
+backup_service() {
+  local operation=${1:-} cron_marker='# fars-panel-backup-service'
+  local service_config=$install_dir/.backup-telegram.env file token chat schedule
+  if [[ -z $operation ]]; then
+    require_installation
+    printf '1) Status    2) Enable daily backups    3) Disable    4) Back up now    0) Exit\n'
+    printf 'Select an option: '
+    local choice
+    IFS= read -r choice || return 0
+    case "$choice" in
+      0) return 0 ;;
+      1) operation=status ;;
+      2) operation=enable ;;
+      3) operation=disable ;;
+      4) operation=run ;;
+      *) die 'Invalid backup-service option.' ;;
+    esac
+  fi
+  case "$operation" in
+    run)
+      file=$(backup)
+      printf 'Backup created: %s\n' "$file"
+      if [[ -r $service_config ]]; then
+        token=$(sed -n 's/^BOT_TOKEN=//p' "$service_config")
+        chat=$(sed -n 's/^CHAT_ID=//p' "$service_config")
+        [[ $token =~ ^[0-9]+:[A-Za-z0-9_-]+$ && $chat =~ ^-?[0-9]+$ ]] ||
+          die 'Invalid BOT_TOKEN or CHAT_ID in .backup-telegram.env.'
+        printf 'url = "https://api.telegram.org/bot%s/sendDocument"\n' "$token" |
+          curl -fsS --config - --form-string "chat_id=$chat" --form "document=@$file" >/dev/null
+      fi
+      ;;
+    enable|disable|status)
+      require_installation
+      command -v crontab >/dev/null || die 'Install cron before configuring scheduled backups.'
+      if [[ $operation == status ]]; then
+        crontab -l 2>/dev/null | grep -F "$cron_marker" || printf 'Scheduled backups are disabled.\n'
+        return
+      fi
+      schedule=${2:-'0 3 * * *'}
+      [[ $schedule =~ ^[0-9,*/-]+([[:blank:]]+[0-9,*/-]+){4}$ ]] || die 'Expected a five-field cron schedule.'
+      [[ $install_dir =~ ^/[A-Za-z0-9/_.-]+$ ]] || die 'Scheduled backups require a path without spaces or shell characters.'
+      {
+        crontab -l 2>/dev/null | grep -Fv "$cron_marker" || true
+        if [[ $operation == enable ]]; then
+          printf '%s FARS_INSTALL_DIR=%s %s/fars-panel backup-service run %s\n' "$schedule" "$install_dir" "$install_dir" "$cron_marker"
+        fi
+      } | crontab -
+      ;;
+    *) die 'Usage: fars-panel backup-service [enable [schedule]|disable|status|run]' ;;
+  esac
+}
+
+show_menu() {
+  local choice
+  while true; do
+    cat <<'MENU'
+
+FARS PANEL — Management
+  1) Status                  9) Restore backup
+  2) Start                  10) Edit environment
+  3) Stop                   11) Edit Compose settings
+  4) Restart                12) Install node
+  5) Show recent logs       13) Scheduled backups
+  6) Generate owner key     14) Install Bash completion
+  7) Update                 15) Show all commands
+  8) Create backup          16) Uninstall
+                             0) Exit
+MENU
+    printf 'Select an option: '
+    if ! IFS= read -r choice; then printf '\n'; return 0; fi
+    case "$choice" in
+      0|q|Q) return 0 ;;
+      1) bash "$script_file" status || true ;;
+      2) bash "$script_file" up -n || true ;;
+      3) bash "$script_file" down || true ;;
+      4) bash "$script_file" restart -n || true ;;
+      5) bash "$script_file" logs -n || true ;;
+      6) bash "$script_file" owner-key || true ;;
+      7) if confirm 'Build and apply the update?'; then bash "$script_file" update || true; fi ;;
+      8) bash "$script_file" backup || true ;;
+      9) printf 'Backup path: '; IFS= read -r choice && bash "$script_file" restore "$choice" || true ;;
+      10) bash "$script_file" edit-env || true ;;
+      11) bash "$script_file" edit || true ;;
+      12) if confirm 'Run the official node installer?'; then bash "$script_file" install-node || true; fi ;;
+      13) bash "$script_file" backup-service || true ;;
+      14) bash "$script_file" completion || true ;;
+      15) usage ;;
+      16) bash "$script_file" uninstall || true ;;
+      *) printf 'Choose a number from 0 to 16.\n' ;;
+    esac
+  done
+}
+
+run_command() {
+  local command=$1
+  shift
+  case "$command" in
+    up|restart|logs) toggle_logs "$command" "$@" ;;
+    start) toggle_logs up --no-logs "$@" ;;
+    down)
+      [[ $# -eq 0 ]] || die 'Usage: fars-panel down'
+      compose down ;;
+    stop) compose stop fars-panel "$@" ;;
+    status) compose ps --all "$@" ;;
+    cli)
+      if [[ -t 0 ]]; then compose exec fars-panel fars-panel-cli "$@"
+      else compose exec -T fars-panel fars-panel-cli "$@"; fi ;;
+    tui|menu) show_menu ;;
+    install) run_installer install "$@" ;;
+    update) update_panel "$@" ;;
+    uninstall) uninstall_panel "$@" ;;
+    install-script) reinstall_command "$@" ;;
+    install-node) download_and_run https://raw.githubusercontent.com/PasarGuard/scripts/main/pg-node.sh install "$@" ;;
+    backup) backup "$@" ;;
+    backup-service) backup_service "$@" ;;
+    restore) restore "$@" ;;
+    edit|edit-env) edit_file "$command" ;;
+    version-script|script-version) printf 'FARS PANEL management script v%s\n' "$script_version" ;;
+    completion) write_completion ;;
+    owner-key) compose exec -T fars-panel fars-panel-cli generate-temp-key "$@" ;;
+    help|-h|--help) usage ;;
+    *) printf 'FARS PANEL: Unknown command %s\n' "$command" >&2; usage >&2; return 2 ;;
+  esac
+}
+
+run_command "${1:-tui}" "${@:2}"

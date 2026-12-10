@@ -162,11 +162,44 @@ sudo /opt/fars-panel/compose.sh logs -f fars-panel
 sudo /opt/fars-panel/compose.sh exec fars-panel fars-panel-cli generate-temp-key
 ```
 
+### منوی مدیریت در ترمینال
+
+بعد از نصب، با `sudo fars-panel` منوی مدیریت باز می‌شود. از منو می‌توانی وضعیت سرویس را ببینی، پنل را اجرا، متوقف یا بازراه‌اندازی کنی، لاگ‌ها را بخوانی و کلید مالک بسازی.
+
+اگر نسخهٔ قبلی با نصب‌کنندهٔ FARS PANEL نصب شده، از داخل پوشهٔ بستهٔ جدید دستور زیر را اجرا کن تا منو بدون راه‌اندازی مجدد پنل نصب شود.
+
+```bash
+sudo bash ./install.sh repair-menu
+```
+
+در نصب دستی Docker Compose، فرمان `repair-menu` نام پروژه و مسیر فایل‌های Compose را از کانتینر پنل پیدا می‌کند. اگر بیش از یک پروژه وجود دارد، با `sudo env FARS_COMPOSE_PROJECT=NAME fars-panel` پروژه را انتخاب کن. فرمان‌های سرویس در نصب دستی هم کار می‌کنند. عملیات پشتیبان‌گیری و بازیابی، به‌روزرسانی و حذف خودکار به اطلاعات نصب خودکار نیاز دارند.
+
+فهرست کامل فرمان‌ها با `sudo fars-panel help` باز می‌شود. `tui` هم همان منوی ترمینال را باز می‌کند.
+
+```bash
+sudo fars-panel status
+sudo fars-panel restart --no-logs
+sudo fars-panel logs --no-follow
+sudo fars-panel backup
+sudo fars-panel restore /path/to/backup.zip --check
+sudo fars-panel backup-service enable '0 3 * * *'
+```
+
+پشتیبان‌گیری برای ثبت یک تصویر سازگار، سرویس‌های در حال اجرا را موقتاً متوقف می‌کند. ZIP حاوی داده‌ها و تنظیمات محرمانهٔ نصب است. `restore --check` فقط آرشیو را بررسی می‌کند. برای بازیابی روی سرور خالی از `--fresh` استفاده کن. فایل پشتیبان FARS PANEL را با همان نوع پایگاه داده و معماری بازیابی کن.
+
+پشتیبان‌گیری زمان‌بندی‌شده به cron نیاز دارد. به‌صورت پیش‌فرض فایل محلی می‌ماند. برای ارسال اختیاری به تلگرام، `BOT_TOKEN` و `CHAT_ID` را در فایل `/opt/fars-panel/.backup-telegram.env` با دسترسی ۶۰۰ تنظیم کن.
+
 داشبورد روی پورت ۸۰۰۰ خود سرور در دسترس است. از کامپیوتر خودت با SSH پورت را منتقل کن و سپس `http://127.0.0.1:8000/dashboard/` را باز کن. برای دسترسی عمومی یک پراکسی HTTPS تنظیم کن.
 
 ```bash
 ssh -L 8000:127.0.0.1:8000 user@server
 ```
+
+### ترمینال سرور
+
+گزینهٔ «ترمینال» زیر «گره‌ها» قرار دارد. پس از نصب سوکت محلی، نشست مالک پنل دسترسی به حساب محدود میزبان را فراهم می‌کند.
+
+[Host terminal installation](deploy/terminal/README.md)
 
 [راهنمای ضریب مصرف و نصب نود سازگار](deploy/inbound-usage/README.md)
 

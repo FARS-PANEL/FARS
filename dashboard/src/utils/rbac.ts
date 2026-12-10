@@ -71,6 +71,7 @@ export const firstAllowedRoute = (admin: AdminDetails | null | undefined) => {
 
 export const canAccessRoute = (admin: AdminDetails | null | undefined, pathname: string) => {
   if (!admin) return false
+  if (pathname === '/terminal') return isOwner(admin)
   if (pathname === '/') return hasPermission(admin, 'system', 'read')
   if (pathname.startsWith('/theme') || pathname.startsWith('/settings/theme')) return true
   if (pathname.startsWith('/users')) return hasPermission(admin, 'users', 'read')

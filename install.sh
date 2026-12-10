@@ -3,13 +3,21 @@ set -euo pipefail
 
 usage() {
   printf 'Usage: %s install --database <timescaledb|sqlite|mysql|mariadb|postgresql>\n' "${0##*/}"
-  printf 'Optional environment variables: FARS_INSTALL_DIR, FARS_PANEL_PORT, FARS_REF\n'
+  printf '       %s repair-menu\n' "${0##*/}"
+  printf 'Optional environment variables: FARS_INSTALL_DIR, FARS_PANEL_PORT, FARS_REF, FARS_COMMAND_DIR\n'
 }
 
 die() {
   printf 'FARS PANEL: %s\n' "$*" >&2
   exit 1
 }
+
+repair_menu=false
+if [[ ${1:-} == repair-menu ]]; then
+  [[ $# -eq 1 ]] || { usage >&2; exit 2; }
+  repair_menu=true
+  shift
+fi
 
 database=timescaledb
 if [[ ${1:-} == install ]]; then
@@ -62,16 +70,33 @@ ref=${FARS_REF:-main}
 [[ $panel_port =~ ^[1-9][0-9]{0,4}$ && $panel_port -le 65535 ]] || die 'Invalid FARS_PANEL_PORT.'
 [[ $ref =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ && $ref != *..* ]] || die 'Invalid FARS_REF.'
 
-if [[ -f $install_dir/.installer.env ]]; then
-  installed_database=$(sed -n 's/^FARS_DATABASE=//p' "$install_dir/.installer.env")
-  [[ $database == "$installed_database" ]] || die 'This installation already uses a different database. Migrate its data before switching.'
-  panel_port=$(sed -n 's/^PANEL_PORT=//p' "$install_dir/.installer.env")
-elif [[ -e $install_dir ]]; then
-  [[ -d $install_dir && -z $(ls -A -- "$install_dir") ]] || die 'The installation directory is already in use.'
+command_dir=${FARS_COMMAND_DIR:-/usr/local/bin}
+[[ $command_dir == /* && $command_dir != / ]] || die 'FARS_COMMAND_DIR must be an absolute directory.'
+manager_command=$command_dir/fars-panel
+if [[ -e $manager_command || -L $manager_command ]]; then
+  if [[ -L $manager_command ]] ||
+    { ! grep -Fxq '# Managed by the FARS PANEL installer' "$manager_command" &&
+      { ! $repair_menu || ! grep -Fxq 'FARS PANEL — Management' "$manager_command"; }; }; then
+    die "Cannot replace an existing command at $manager_command."
+  fi
+fi
+
+source_dir=''
+if [[ -f ${BASH_SOURCE[0]:-} ]]; then
+  source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+fi
+
+if ! $repair_menu; then
+  if [[ -f $install_dir/.installer.env ]]; then
+    installed_database=$(sed -n 's/^FARS_DATABASE=//p' "$install_dir/.installer.env")
+    [[ $database == "$installed_database" ]] || die 'This installation already uses a different database. Migrate its data before switching.'
+    panel_port=$(sed -n 's/^PANEL_PORT=//p' "$install_dir/.installer.env")
+  elif [[ -e $install_dir ]]; then
+    [[ -d $install_dir && -z $(ls -A -- "$install_dir") ]] || die 'The installation directory is already in use.'
+  fi
 fi
 
 command -v curl >/dev/null || die 'Install curl and rerun this command.'
-command -v openssl >/dev/null || die 'Install OpenSSL and rerun this command.'
 work=$(mktemp -d)
 stage=''
 cleanup() {
@@ -80,6 +105,49 @@ cleanup() {
 }
 trap cleanup EXIT
 
+install_manager() {
+  local manager_source=$install_dir/fars-panel
+  if [[ -n $source_dir && -f $source_dir/fars-panel ]]; then
+    manager_source=$source_dir/fars-panel
+  elif $repair_menu || [[ ! -f $manager_source ]]; then
+    manager_source=$work/fars-panel
+    curl -fsSL --retry 3 "https://raw.githubusercontent.com/FARS-PANEL/FARS/$ref/fars-panel" -o "$manager_source"
+  fi
+  bash -n "$manager_source"
+  if [[ $manager_source -ef $install_dir/fars-panel ]]; then
+    chmod 755 -- "$install_dir/fars-panel"
+  else
+    install -m 755 -- "$manager_source" "$install_dir/fars-panel"
+  fi
+  {
+    printf '#!/usr/bin/env bash\n# Managed by the FARS PANEL installer\n'
+    printf 'export FARS_INSTALL_DIR=${FARS_INSTALL_DIR:-%q}\n' "$install_dir"
+    printf 'exec %q "$@"\n' "$install_dir/fars-panel"
+  } > "$work/fars-panel-launcher"
+  mkdir -p -- "$command_dir"
+  install -m 755 -- "$work/fars-panel-launcher" "$manager_command"
+}
+
+if $repair_menu; then
+  if [[ -f $install_dir/.installer.env && -x $install_dir/compose.sh ]]; then
+    install_manager
+  else
+    manual_manager=$work/fars-panel
+    if [[ -n $source_dir && -f $source_dir/fars-panel ]]; then
+      cp -- "$source_dir/fars-panel" "$manual_manager"
+    else
+      curl -fsSL --retry 3 "https://raw.githubusercontent.com/FARS-PANEL/FARS/$ref/fars-panel" -o "$manual_manager"
+    fi
+    bash -n "$manual_manager"
+    bash "$manual_manager" status >/dev/null
+    mkdir -p -- "$command_dir"
+    install -b -m 755 -- "$manual_manager" "$manager_command"
+  fi
+  printf 'FARS PANEL: The management menu is ready. Run: sudo fars-panel\n'
+  exit 0
+fi
+
+command -v openssl >/dev/null || die 'Install OpenSSL and rerun this command.'
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
   [[ $(id -u) == 0 ]] || die 'Installing Docker requires root. Rerun with sudo.'
   curl -fsSL --retry 3 https://get.docker.com -o "$work/docker-install.sh"
@@ -89,10 +157,6 @@ docker info >/dev/null 2>&1 || die 'Docker Engine is unavailable. Start Docker a
 docker compose version >/dev/null 2>&1 || die 'Docker Compose v2 is required.'
 
 if [[ ! -f $install_dir/.installer.env ]]; then
-  source_dir=''
-  if [[ -f ${BASH_SOURCE[0]:-} ]]; then
-    source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-  fi
   mkdir "$work/source"
   if [[ -n $source_dir && -f $source_dir/deploy/installer/compose.yml ]]; then
     tar -C "$source_dir" --exclude=.git --exclude=.env --exclude=.installer.env --exclude=node_modules -cf - . |
@@ -146,8 +210,10 @@ if [[ ! -x $install_dir/compose.sh ]]; then
   write_launcher > "$install_dir/compose.sh"
   chmod 755 "$install_dir/compose.sh"
 fi
+install_manager
 "$install_dir/compose.sh" up -d --build --wait --wait-timeout 240
 
 printf '\nFARS PANEL (%s) is running at http://127.0.0.1:%s/dashboard/\n' "$database" "$panel_port"
-printf 'Owner setup key: sudo %q exec fars-panel fars-panel-cli generate-temp-key\n' "$install_dir/compose.sh"
+printf 'Management menu: sudo fars-panel\n'
+printf 'Owner setup key: sudo fars-panel owner-key\n'
 printf 'Logs: sudo %q logs -f fars-panel\n' "$install_dir/compose.sh"

@@ -199,6 +199,8 @@ const buildUserEditFormValues = (user: UserResponse): UseEditFormValues => ({
   status: user.status === 'active' || user.status === 'on_hold' || user.status === 'disabled' ? (user.status as UseEditFormValues['status']) : 'active',
   data_limit: user.data_limit ? bytesToFormGigabytes(Number(user.data_limit)) : 0,
   speed_limit_bytes_per_second: user.speed_limit_bytes_per_second ?? null,
+  ip_limit: user.ip_limit ?? null,
+  usage_coefficient: user.usage_coefficient ?? 1,
   hwid_limit: user.hwid_limit ?? null,
   expire: normalizeDatePickerValueForEditForm(user.expire),
   note: user.note || '',

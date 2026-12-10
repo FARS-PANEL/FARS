@@ -435,7 +435,9 @@ async def _get_users_for_node_sync(
         select(User)
         .where(admin_filter)
         .options(
-            load_only(User.id, User.admin_id, User.status, User.proxy_settings, User.speed_limit_bytes_per_second),
+            load_only(
+                User.id, User.admin_id, User.status, User.proxy_settings, User.speed_limit_bytes_per_second, User.ip_limit
+            ),
             joinedload(User.admin).joinedload(Admin.role),
             selectinload(User.groups).selectinload(Group.inbounds),
         )
@@ -1307,6 +1309,10 @@ async def modify_user(
     remove_usage_reminder = False
     remove_expiration_reminder = False
 
+    if "usage_coefficient" in modify.model_fields_set:
+        db_user.usage_coefficient = modify.usage_coefficient
+    if "ip_limit" in modify.model_fields_set:
+        db_user.ip_limit = modify.ip_limit or None
     if modify.speed_limit_bytes_per_second is not None:
         db_user.speed_limit_bytes_per_second = modify.speed_limit_bytes_per_second or None
     if modify.proxy_settings is not None:

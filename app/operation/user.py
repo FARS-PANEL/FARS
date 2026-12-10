@@ -356,6 +356,9 @@ class UserOperation(BaseOperation):
         if not users_to_create:
             return []
 
+        if not admin.is_owner and any(user.usage_coefficient != 1.0 for user in users_to_create):
+            await self.raise_error(message="Only the panel owner can change user usage coefficients", code=403, db=db)
+
         existing_usernames = await get_existing_usernames(db, [user.username for user in users_to_create])
         if existing_usernames:
             await self.raise_error(message="User already exists", code=409, db=db)
@@ -644,6 +647,8 @@ class UserOperation(BaseOperation):
     async def create_user(
         self, db: AsyncSession, new_user: UserCreate, admin: AdminDetails, *, skip_role_limits: bool = False
     ) -> UserResponse:
+        if not admin.is_owner and new_user.usage_coefficient != 1.0:
+            await self.raise_error(message="Only the panel owner can change user usage coefficients", code=403, db=db)
         if not skip_role_limits:
             await self._enforce_manual_user_write_access(admin, db)
 
@@ -718,6 +723,12 @@ class UserOperation(BaseOperation):
         skip_role_limits: bool = False,
     ):
         modified_fields = modified_user.model_fields_set
+        if (
+            "usage_coefficient" in modified_fields
+            and not admin.is_owner
+            and modified_user.usage_coefficient != db_user.usage_coefficient
+        ):
+            await self.raise_error(message="Only the panel owner can change user usage coefficients", code=403, db=db)
         hwid_limit_was_changed = "hwid_limit" in modified_fields
         effective_hwid_conf = None
         effective_hwid_limit = modified_user.hwid_limit

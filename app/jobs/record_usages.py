@@ -528,6 +528,7 @@ def _weighted_user_deltas(params: list[dict], node_coefficient: float):
             node_coefficient,
             param.get("inbound_coefficient", 1.0),
             param.get("admin_coefficient", 1.0),
+            param.get("user_coefficient", 1.0),
         )
         rate = 0 if 0 in rates else sum(rate for rate in rates if rate != 1) or 1
         value = param["value"]
@@ -968,7 +969,7 @@ async def get_outbounds_stats(node: PasarGuardNode, node_id: int | None = None):
         return []
 
 
-async def _load_user_billing(uids: set[int]) -> dict[int, tuple[int | None, float]]:
+async def _load_user_billing(uids: set[int]) -> dict[int, tuple[int | None, float, float]]:
     if not uids:
         return {}
 
@@ -977,14 +978,17 @@ async def _load_user_billing(uids: set[int]) -> dict[int, tuple[int | None, floa
         user_admin_pairs = []
         for uid_batch in _chunked(list(uids), USER_ADMIN_LOOKUP_BATCH_SIZE):
             stmt = (
-                select(User.id, User.admin_id, Admin.usage_coefficient)
+                select(User.id, User.admin_id, Admin.usage_coefficient, User.usage_coefficient)
                 .outerjoin(Admin, Admin.id == User.admin_id)
                 .where(User.id.in_(uid_batch))
             )
             result = await db.execute(stmt)
             user_admin_pairs.extend(result.fetchall())
 
-    return {uid: (admin_id, rate if rate is not None else 1.0) for uid, admin_id, rate in user_admin_pairs}
+    return {
+        uid: (admin_id, rate if rate is not None else 1.0, user_rate)
+        for uid, admin_id, rate, user_rate in user_admin_pairs
+    }
 
 
 async def calculate_users_usage(api_params: dict, usage_coefficient: dict) -> list:
@@ -1080,7 +1084,8 @@ async def _record_user_usages_impl():
             for stat in stats:
                 uid = int(stat["uid"])
                 if uid in user_billing:
-                    valid_stats.append({**stat, "admin_coefficient": user_billing[uid][1]})
+                    _, admin_rate, user_rate = user_billing[uid]
+                    valid_stats.append({**stat, "admin_coefficient": admin_rate, "user_coefficient": user_rate})
                     if stat["value"] > 0:
                         online_user_ids.add(uid)
             if valid_stats:
@@ -1090,7 +1095,7 @@ async def _record_user_usages_impl():
         valid_users_usage = [usage for usage in users_usage if usage["value"] > 0]
         admin_usage = defaultdict(int)
         for usage in valid_users_usage:
-            admin_id, _ = user_billing[usage["uid"]]
+            admin_id, _, _ = user_billing[usage["uid"]]
             if admin_id is not None:
                 admin_usage[admin_id] += usage["value"]
 

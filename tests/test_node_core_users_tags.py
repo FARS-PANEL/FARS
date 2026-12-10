@@ -42,6 +42,7 @@ async def test_user_with_many_inbounds_gets_every_tag(session_factory):
     suffix = uuid4().hex[:8]
     # 40 tags of 31 characters: 1279 bytes once joined, past MySQL's default limit.
     tags = [f"VLESS-TCP-REALITY-{suffix}-{i:04d}" for i in range(40)]
+    tags.append(f'VLESS,{suffix}: "تهران"')
     async with session_factory() as db:
         # inserted_primary_key, not RETURNING: MySQL has no INSERT ... RETURNING.
         group_id = (
@@ -57,6 +58,7 @@ async def test_user_with_many_inbounds_gets_every_tag(session_factory):
                 insert(User).values(
                     username=f"many-{suffix}",
                     status=UserStatus.active,
+                    ip_limit=3,
                     created_at=datetime.now(UTC),
                     proxy_settings={"vless": {"id": str(uuid4())}},
                 )
@@ -70,8 +72,9 @@ async def test_user_with_many_inbounds_gets_every_tag(session_factory):
             # The Start shape (one core's tags) and the delivery refresh shape (user ids).
             [start] = await core_users(db, inbound_tags=tags)
             [refresh] = await core_users(db, user_ids=[user_id])
-        assert sorted(start.inbounds) == tags
-        assert sorted(refresh.inbounds) == tags
+        expected = sorted([*tags, "\x00fars-ip-limit:3"])
+        assert sorted(start.inbounds) == expected
+        assert sorted(refresh.inbounds) == expected
     finally:
         async with session_factory() as db:
             await db.execute(delete(users_groups_association).where(users_groups_association.c.user_id == user_id))

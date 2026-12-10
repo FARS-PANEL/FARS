@@ -1,0 +1,19 @@
+[Unit]
+Description=FARS PANEL host terminal session
+
+[Service]
+User=fars-terminal
+Group=fars-terminal
+WorkingDirectory=/var/lib/fars-terminal
+Environment=HOME=/var/lib/fars-terminal
+ExecStart=/usr/bin/python3 /usr/local/lib/fars-terminal/host-pty.py
+StandardInput=socket
+StandardOutput=inherit
+StandardError=journal
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/fars-terminal
+RuntimeMaxSec=1800
+TasksMax=32

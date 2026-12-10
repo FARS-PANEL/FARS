@@ -1,0 +1,11 @@
+services:
+  fars-panel:
+    environment:
+      FARS_HOST_TERMINAL_ENABLED: "true"
+    volumes:
+      - type: bind
+        source: /run/fars-terminal
+        target: /run/fars-terminal
+        read_only: true
+        bind:
+          create_host_path: false

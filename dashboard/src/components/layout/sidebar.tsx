@@ -46,6 +46,7 @@ import {
   Settings,
   Settings2,
   Share2Icon,
+  Terminal,
   UserCog,
   UserKey,
   UserPlus,
@@ -270,6 +271,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             },
           ]
         : []),
+      ...(isOwner(admin) ? [{ title: 'serverTerminal.title', url: '/terminal', icon: Terminal }] : []),
       ...(templateNavItems.length > 0
         ? [
             {

@@ -1,0 +1,70 @@
+--- a/backend/xray/api/account.go
++++ b/backend/xray/api/account.go
+@@ -17,19 +17,33 @@
+ 	"github.com/pasarguard/node/common"
+ )
+ 
+-// The panel transports speed settings in a reserved synthetic inbound tag so
+-// existing gRPC and REST schemas can carry them without changing user IDs.
++// The synthetic inbound tags carry panel limits without changing the user ID or the RPC schema.
+ func managedUserLevel(user *common.User) uint32 {
++	var speed, ipLimit uint32
+ 	for _, inbound := range user.GetInbounds() {
+-		raw, ok := strings.CutPrefix(inbound, "\x00fars-speed:")
+-		if !ok {
+-			continue
++		if raw, ok := strings.CutPrefix(inbound, "\x00fars-speed:"); ok {
++			value, err := strconv.ParseUint(raw, 10, 32)
++			if err == nil && value > 0 && value <= 1_000_000_000 {
++				speed = uint32(value)
++			}
+ 		}
+-		limit, err := strconv.ParseUint(raw, 10, 32)
+-		if err == nil && limit > 0 && limit <= 1_000_000_000 {
+-			return (1 << 31) | uint32(limit)
++		if raw, ok := strings.CutPrefix(inbound, "\x00fars-ip-limit:"); ok {
++			value, err := strconv.ParseUint(raw, 10, 32)
++			if err == nil && value > 0 && value <= 1000 {
++				ipLimit = uint32(value)
++			}
+ 		}
+ 	}
++	if ipLimit > 0 {
++		// 10 bits for IPs, 20 bits for speed. Preserve rates below 1 kB/s exactly.
++		if speed >= 1000 {
++			speed = speed/1000 + 999
++		}
++		return 3<<30 | ipLimit<<20 | speed
++	}
++	if speed > 0 {
++		return 1<<31 | speed
++	}
+ 	return 0
+ }
+ 
+--- /dev/null
++++ b/backend/xray/api/fars_ip_limit_test.go
+@@ -0,0 +1,23 @@
++package api
++
++import (
++	"testing"
++
++	"github.com/pasarguard/node/common"
++)
++
++func TestManagedUserIPLimitWithAndWithoutSpeed(t *testing.T) {
++	for _, test := range []struct {
++		tags []string
++		want uint32
++	}{
++		{[]string{"test", "\x00fars-ip-limit:2"}, 3<<30 | 2<<20},
++		{[]string{"test", "\x00fars-speed:1250000", "\x00fars-ip-limit:2"}, 3<<30 | 2<<20 | 2249},
++		{[]string{"\x00fars-ip-limit:1001", "\x00fars-speed:1250010"}, 1<<31 | 1250010},
++		{[]string{"\x00fars-ip-limit:1", "\x00fars-speed:75"}, 3<<30 | 1<<20 | 75},
++	} {
++		if got := managedUserLevel(&common.User{Email: "27", Inbounds: test.tags}); got != test.want {
++			t.Fatalf("got level %#x, want %#x", got, test.want)
++		}
++	}
++}

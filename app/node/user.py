@@ -1,6 +1,8 @@
+import json
+
 from PasarGuardNodeBridge import create_proxy, create_user
 from PasarGuardNodeBridge.common.service_pb2 import User as ProtoUser
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import Text, and_, cast, func, or_, select
 
 from app.db import AsyncSession
 from app.db.models import (
@@ -57,6 +59,7 @@ async def serialize_user(user: User, allowed_protocols: frozenset[ProxyProtocol]
         inbounds,
         allowed_protocols,
         speed_limit=user.__dict__.get("speed_limit_bytes_per_second"),
+        ip_limit=user.__dict__.get("ip_limit"),
     )
 
 
@@ -77,6 +80,7 @@ def _serialize_user_for_node(
     allowed_protocols: frozenset[ProxyProtocol] | None = None,
     *,
     speed_limit: int | None = None,
+    ip_limit: int | None = None,
 ) -> ProtoUser:
     """Build a node user with the numeric ID as its email and supplied inbounds.
 
@@ -106,9 +110,11 @@ def _serialize_user_for_node(
     if ProxyProtocol.masque in allowed_protocols:
         proxy_kwargs["masque_pass"] = user_settings.get("masque", {}).get("password")
 
-    # The compatible node maps this reserved marker to its Xray rate policy.
+    # Compatible nodes interpret these reserved tags as user traffic policies.
     if inbounds and speed_limit:
         inbounds = [*inbounds, f"\x00fars-speed:{speed_limit}"]
+    if inbounds and ip_limit:
+        inbounds = [*inbounds, f"\x00fars-ip-limit:{ip_limit}"]
 
     return create_user(
         str(id),
@@ -129,18 +135,20 @@ async def core_users(
     dialect = db.bind.dialect.name
     inbound_tags = list(dict.fromkeys(inbound_tags or []))
 
-    # Use dialect-specific aggregation and grouping
+    # Quote each tag before aggregation so punctuation in a tag cannot split it.
     if dialect == "postgresql":
-        inbound_agg = func.string_agg(ProxyInbound.tag.distinct(), ",").label("inbound_tags")
+        encoded_tag = cast(func.to_json(ProxyInbound.tag), Text)
+        inbound_agg = func.string_agg(encoded_tag.distinct(), ",").label("inbound_tags")
     else:
-        # MySQL and SQLite use group_concat
-        inbound_agg = func.group_concat(ProxyInbound.tag.distinct()).label("inbound_tags")
+        encoded_tag = func.json_quote(ProxyInbound.tag)
+        inbound_agg = func.group_concat(encoded_tag.distinct()).label("inbound_tags")
 
     stmt = (
         select(
             User.id,
             User.proxy_settings,
             User.speed_limit_bytes_per_second,
+            User.ip_limit,
             inbound_agg,
         )
         # Users without a matching enabled inbound are omitted from the payload below.
@@ -182,7 +190,7 @@ async def core_users(
     bridge_users: list = []
 
     for row in results:
-        inbound_tags = row.inbound_tags.split(",") if row.inbound_tags else []
+        inbound_tags = json.loads(f"[{row.inbound_tags}]") if row.inbound_tags else []
         if inbound_tags:
             bridge_users.append(
                 _serialize_user_for_node(
@@ -191,6 +199,7 @@ async def core_users(
                     inbound_tags,
                     allowed_protocols,
                     speed_limit=row.speed_limit_bytes_per_second,
+                    ip_limit=row.ip_limit,
                 )
             )
     return bridge_users
@@ -231,6 +240,7 @@ async def serialize_users_for_node(
                 inbounds_list,
                 allowed_protocols,
                 speed_limit=user.__dict__.get("speed_limit_bytes_per_second"),
+                ip_limit=user.__dict__.get("ip_limit"),
             )
         )
 

@@ -162,11 +162,44 @@ sudo /opt/fars-panel/compose.sh logs -f fars-panel
 sudo /opt/fars-panel/compose.sh exec fars-panel fars-panel-cli generate-temp-key
 ```
 
+### 终端管理菜单
+
+安装后运行 `sudo fars-panel` 即可打开管理菜单。菜单支持查看状态、启动、停止或重启面板、查看日志和生成所有者密钥。
+
+如果已经通过旧版安装脚本安装了面板，请在新压缩包目录运行以下命令，无需重启面板即可添加菜单。
+
+```bash
+sudo bash ./install.sh repair-menu
+```
+
+对于手动 Docker Compose 安装，`repair-menu` 会通过面板容器识别项目及 Compose 文件。有多个项目时，请用 `sudo env FARS_COMPOSE_PROJECT=NAME fars-panel` 选择。备份、恢复、更新和自动卸载需要安装器元数据。
+
+运行 `sudo fars-panel help` 查看完整命令列表。`tui` 打开同一个终端菜单。
+
+```bash
+sudo fars-panel status
+sudo fars-panel restart --no-logs
+sudo fars-panel logs --no-follow
+sudo fars-panel backup
+sudo fars-panel restore /path/to/backup.zip --check
+sudo fars-panel backup-service enable '0 3 * * *'
+```
+
+为保持快照一致，备份会短暂停止正在运行的服务。ZIP 包含数据和机密安装配置。`restore --check` 仅验证压缩包。空服务器上请使用 `--fresh`。恢复 FARS PANEL 备份时应使用相同的数据库引擎和 CPU 架构。
+
+定时备份需要 cron，默认保存到本地。若需发送到 Telegram，请在权限为 600 的 `/opt/fars-panel/.backup-telegram.env` 中设置 `BOT_TOKEN` 和 `CHAT_ID`。
+
 面板监听服务器本地的 8000 端口。通过 SSH 转发端口后打开 `http://127.0.0.1:8000/dashboard/`。需要公开访问时，请配置 HTTPS 反向代理。
 
 ```bash
 ssh -L 8000:127.0.0.1:8000 user@server
 ```
+
+### 服务器终端
+
+终端位于节点下方。安装本地套接字后，所有者可通过面板会话访问主机受限账户。
+
+[Host terminal installation](deploy/terminal/README.md)
 
 [流量倍率与兼容节点安装](deploy/inbound-usage/README.md)
 

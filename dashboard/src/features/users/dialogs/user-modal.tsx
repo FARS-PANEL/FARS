@@ -44,7 +44,7 @@ import { normalizeDatePickerValueForSubmit, serializeDatePickerValue, toDatePick
 import { parseDateInput } from '@/utils/dateTimeParsing'
 import { bytesToFormGigabytes, formatBytes, formGigabytesToBytes, gbToBytes } from '@/utils/formatByte'
 import { invalidateUserMetricsQueries, upsertUserInUsersCache } from '@/utils/usersCache'
-import { hasPermission, hasScopeAll } from '@/utils/rbac'
+import { hasPermission, isOwner, hasScopeAll } from '@/utils/rbac'
 import { toWholeSeconds } from '@/utils/timeUnitSeconds'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -323,6 +323,7 @@ const StatusSelectItem = ({ value, children, onSelect }: StatusSelectItemProps) 
 function UserModal({ isDialogOpen, onOpenChange, form, editingUser, editingUserId, editingUserData, onSuccessCallback }: UserModalProps) {
   const { t, i18n } = useTranslation()
   const { admin } = useAdmin()
+  const canSetUsageCoefficient = isOwner(admin)
   const canViewAllUserIps = hasScopeAll(admin, 'users', 'read')
   const canUseResetStrategy = admin?.role?.features?.can_use_reset_strategy !== false
   const canUseNextPlan = admin?.role?.features?.can_use_next_plan !== false
@@ -1040,6 +1041,7 @@ function UserModal({ isDialogOpen, onOpenChange, form, editingUser, editingUserI
         const { next_plan, ...valuesWithoutNextPlan } = values
         const preparedValues = {
           ...valuesWithoutNextPlan,
+          usage_coefficient: canSetUsageCoefficient ? (values.usage_coefficient ?? 1) : undefined,
           data_limit: typeof values.data_limit === 'string' ? parseFloat(values.data_limit) : values.data_limit,
           hwid_limit: typeof values.hwid_limit === 'string' ? parseFloat(values.hwid_limit) : values.hwid_limit,
           on_hold_expire_duration:
@@ -1168,7 +1170,7 @@ function UserModal({ isDialogOpen, onOpenChange, form, editingUser, editingUserI
         setActiveTab('groups')
         setSelectedTemplateId(null)
       } catch (error: any) {
-        const fields = ['username', 'data_limit', 'speed_limit_bytes_per_second', 'hwid_limit', 'expire', 'note', 'data_limit_reset_strategy', 'on_hold_expire_duration', 'on_hold_timeout', 'group_ids']
+        const fields = ['username', 'data_limit', 'speed_limit_bytes_per_second', 'ip_limit', 'usage_coefficient', 'hwid_limit', 'expire', 'note', 'data_limit_reset_strategy', 'on_hold_expire_duration', 'on_hold_timeout', 'group_ids']
         handleError({ error, fields, form, contextKey: 'users' })
       } finally {
         setLoading(false)
@@ -1596,6 +1598,62 @@ function UserModal({ isDialogOpen, onOpenChange, form, editingUser, editingUserI
                       </FormItem>
                     )}
                   />
+                  <FormField
+                    control={form.control}
+                    name="ip_limit"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('userDialog.ipLimit')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            ref={field.ref}
+                            name={field.name}
+                            onBlur={field.onBlur}
+                            type="number"
+                            min={0}
+                            max={1000}
+                            step={1}
+                            value={field.value ?? ''}
+                            placeholder={t('adminRoles.unlimited')}
+                            onChange={event => field.onChange(event.target.value === '' ? null : Number(event.target.value))}
+                          />
+                        </FormControl>
+                        <p className="text-muted-foreground text-xs">{t('userDialog.ipLimitHint')}</p>
+                        {form.formState.errors.ip_limit && (
+                          <p role="alert" className="text-destructive text-sm">{t('userDialog.ipLimitInvalid')}</p>
+                        )}
+                      </FormItem>
+                    )}
+                  />
+                  {canSetUsageCoefficient && (
+                    <FormField
+                      control={form.control}
+                      name="usage_coefficient"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('userDialog.usageCoefficient')}</FormLabel>
+                          <FormControl>
+                            <Input
+                              ref={field.ref}
+                              name={field.name}
+                              onBlur={field.onBlur}
+                              type="number"
+                              min={0}
+                              max={1000}
+                              step="any"
+                              placeholder="1"
+                              value={field.value ?? ''}
+                              onChange={event => field.onChange(event.target.value === '' ? undefined : Number(event.target.value))}
+                            />
+                          </FormControl>
+                          <p className="text-muted-foreground text-xs">{t('userDialog.usageCoefficientHint')}</p>
+                          {form.formState.errors.usage_coefficient && (
+                            <p role="alert" className="text-destructive text-sm">{t('userDialog.usageCoefficientInvalid')}</p>
+                          )}
+                        </FormItem>
+                      )}
+                    />
+                  )}
                   {/* Data limit and expire fields - show data_limit only when no template is selected */}
                   {activeTab === 'groups' && (
                     <div className="flex w-full flex-col gap-4">
@@ -1757,7 +1815,8 @@ function UserModal({ isDialogOpen, onOpenChange, form, editingUser, editingUserI
                               <FormDescription className="text-xs">
                                 {t('userDialog.hwidLimitHint', {
                                   defaultValue: 'Empty = use default policy. 0 = unlimited and exempt from HWID, even when the HWID header is forced.',
-                                })}
+                                })}{' '}
+                                {t('userDialog.hwidExplicitLimitHint')}
                               </FormDescription>
                               <FormMessage />
                             </FormItem>

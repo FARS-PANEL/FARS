@@ -1,0 +1,123 @@
+--- a/app/dispatcher/default.go
++++ b/app/dispatcher/default.go
+@@ -293,6 +293,10 @@
+ 	if !destination.IsValid() {
+ 		panic("Dispatcher: Invalid destination.")
+ 	}
++	releaseIP, err := reserveUserIP(ctx)
++	if err != nil {
++		return nil, err
++	}
+ 	outbounds := session.OutboundsFromContext(ctx)
+ 	if len(outbounds) == 0 {
+ 		outbounds = []*session.Outbound{{}}
+@@ -310,9 +314,13 @@
+ 	sniffingRequest := content.SniffingRequest
+ 	inbound, outbound := d.getLink(ctx)
+ 	if !sniffingRequest.Enabled {
+-		go d.routedDispatch(ctx, outbound, destination)
++		go func() {
++			defer releaseIP()
++			d.routedDispatch(ctx, outbound, destination)
++		}()
+ 	} else {
+ 		go func() {
++			defer releaseIP()
+ 			cReader := &cachedReader{
+ 				reader: outbound.Reader.(*pipe.Reader),
+ 			}
+@@ -350,6 +358,11 @@
+ 	if !destination.IsValid() {
+ 		return errors.New("Dispatcher: Invalid destination.")
+ 	}
++	releaseIP, err := reserveUserIP(ctx)
++	if err != nil {
++		return err
++	}
++	defer releaseIP()
+ 	outbounds := session.OutboundsFromContext(ctx)
+ 	if len(outbounds) == 0 {
+ 		outbounds = []*session.Outbound{{}}
+--- a/app/dispatcher/fars_speed.go
++++ b/app/dispatcher/fars_speed.go
+@@ -32,7 +32,14 @@
+ 	if user == nil || user.Email == "" || user.Level&farsSpeedLevelFlag == 0 {
+ 		return speedLimitKey{}, nil
+ 	}
+-	key := speedLimitKey{user.Email, user.Level &^ farsSpeedLevelFlag}
++	speed := user.Level &^ farsSpeedLevelFlag
++	if user.Level>>30 == 3 {
++		speed = user.Level & ((1 << 20) - 1)
++		if speed >= 1000 {
++			speed = (speed - 999) * 1000
++		}
++	}
++	key := speedLimitKey{user.Email, speed}
+ 	if key.bytesPerSecond == 0 || key.bytesPerSecond > 1_000_000_000 {
+ 		return speedLimitKey{}, nil
+ 	}
+--- /dev/null
++++ b/app/dispatcher/fars_ip_limit.go
+@@ -0,0 +1,62 @@
++package dispatcher
++
++import (
++	"context"
++	"fmt"
++	"net/netip"
++	"sync"
++
++	"github.com/xtls/xray-core/common/session"
++)
++
++// Each user shares a per-node IP budget across all inbounds and destinations.
++var activeUserIPs = struct {
++	sync.Mutex
++	byUser map[string]map[netip.Addr]int
++}{byUser: make(map[string]map[netip.Addr]int)}
++
++func reserveUserIP(ctx context.Context) (func(), error) {
++	noLimit := func() {}
++	inbound := session.InboundFromContext(ctx)
++	if inbound == nil || inbound.User == nil || inbound.User.Email == "" || inbound.User.Level>>30 != 3 {
++		return noLimit, nil
++	}
++	limit := int(inbound.User.Level >> 20 & 1023)
++	if limit == 0 {
++		return noLimit, nil
++	}
++	address := inbound.Source.Address
++	if address == nil || !address.Family().IsIP() {
++		return nil, fmt.Errorf("source address unavailable for IP-limited user")
++	}
++	ip, ok := netip.AddrFromSlice(address.IP())
++	if !ok {
++		return nil, fmt.Errorf("invalid source address for IP-limited user")
++	}
++	ip = ip.Unmap()
++	email := inbound.User.Email
++	activeUserIPs.Lock()
++	active := activeUserIPs.byUser[email]
++	if active[ip] == 0 && len(active) >= limit {
++		activeUserIPs.Unlock()
++		return nil, fmt.Errorf("simultaneous IP limit reached")
++	}
++	if active == nil {
++		active = make(map[netip.Addr]int)
++		activeUserIPs.byUser[email] = active
++	}
++	active[ip]++
++	activeUserIPs.Unlock()
++
++	return func() {
++		activeUserIPs.Lock()
++		defer activeUserIPs.Unlock()
++		active[ip]--
++		if active[ip] == 0 {
++			delete(active, ip)
++		}
++		if len(active) == 0 {
++			delete(activeUserIPs.byUser, email)
++		}
++	}, nil
++}

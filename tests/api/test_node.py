@@ -354,16 +354,11 @@ async def test_sync_users_blocked_admin_lookup_falls_back_when_admin_role_is_not
 
 
 @pytest.mark.asyncio
-async def test_core_users_only_excludes_admins_with_blocking_sync_roles(monkeypatch):
+async def test_core_users_only_excludes_admins_with_blocking_sync_roles():
     inbound_tag = unique_name("sync_inbound")
     group_name = unique_name("sync_group")
     user_prefix = unique_name("sync_core_user")
 
-    monkeypatch.setattr(
-        node_user_module,
-        "_serialize_user_for_node",
-        lambda id, user_settings, inbounds, allowed_protocols=None: {"id": id, "inbounds": inbounds},
-    )
 
     async with TestSession() as session:
         blocking_role = AdminRole(
@@ -450,20 +445,15 @@ async def test_core_users_only_excludes_admins_with_blocking_sync_roles(monkeypa
     async with TestSession() as session:
         users = await node_user_module.core_users(session, inbound_tags=[inbound_tag])
 
-    synced_user_ids = {user["id"] for user in users}
+    synced_user_ids = {int(user.email) for user in users}
     assert synced_user_ids == expected_user_ids
     assert blocked_user_id not in synced_user_ids
-    assert all(user["inbounds"] == [inbound_tag] for user in users)
+    assert all(list(user.inbounds) == [inbound_tag] for user in users)
 
 
-async def test_core_users_can_be_restricted_to_ids_with_one_query(monkeypatch):
+async def test_core_users_can_be_restricted_to_ids_with_one_query():
     inbound_tag = unique_name("state_inbound")
     user_prefix = unique_name("state_user")
-    monkeypatch.setattr(
-        node_user_module,
-        "_serialize_user_for_node",
-        lambda id, user_settings, inbounds, allowed_protocols=None: {"id": id, "inbounds": inbounds},
-    )
     async with TestSession() as session:
         inbound = ProxyInbound(tag=inbound_tag)
         group = Group(name=unique_name("state_group"), inbounds=[inbound])
@@ -491,10 +481,10 @@ async def test_core_users_can_be_restricted_to_ids_with_one_query(monkeypatch):
 
     async with TestSession() as session:
         users = await node_user_module.core_users(session, user_ids=[ids["active"], ids["disabled"], 10**9])
-        assert {user["id"] for user in users} == {ids["active"]}  # disabled and unknown ids are not carried
-        assert users[0]["inbounds"] == [inbound_tag]
+        assert {int(user.email) for user in users} == {ids["active"]}  # disabled and unknown ids are not carried
+        assert list(users[0].inbounds) == [inbound_tag]
         assert await node_user_module.core_users(session, user_ids=[]) == []
-        everyone = {user["id"] for user in await node_user_module.core_users(session, inbound_tags=[inbound_tag])}
+        everyone = {int(user.email) for user in await node_user_module.core_users(session, inbound_tags=[inbound_tag])}
         assert {ids["active"], ids["other"]} <= everyone
 
 

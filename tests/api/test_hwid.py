@@ -150,6 +150,10 @@ async def test_hwid_enabled_applies_to_users_with_explicit_limit(access_token):
     try:
         await _set_user_hwid_limit(user["id"], 1)
 
+        missing = client.get(user["subscription_url"])
+        assert missing.status_code == status.HTTP_403_FORBIDDEN
+        assert missing.json()["detail"] == "HWID header required"
+
         response = client.get(user["subscription_url"], headers={"X-HWID": "explicit-device-1"})
         assert response.status_code == status.HTTP_200_OK
 
@@ -443,7 +447,11 @@ def test_subscription_info_and_raw_omit_proxy_credentials(access_token):
 
 
 @pytest.mark.parametrize("require_hwid_for_manual_sub", [False, True])
-def test_raw_subscription_respects_manual_sub_hwid_gate(access_token, monkeypatch, require_hwid_for_manual_sub):
+@pytest.mark.parametrize("explicit_limit", [False, True])
+@pytest.mark.asyncio
+async def test_raw_subscription_respects_manual_sub_hwid_gate(
+    access_token, monkeypatch, require_hwid_for_manual_sub, explicit_limit
+):
     from app.operation import subscription as subscription_module
 
     async def gated_hwid_settings() -> HWIDSettings:
@@ -463,9 +471,11 @@ def test_raw_subscription_respects_manual_sub_hwid_gate(access_token, monkeypatc
     user = create_user(access_token)
 
     try:
+        if explicit_limit:
+            await _set_user_hwid_limit(user["id"], 1)
         response = client.get(f"{user['subscription_url']}/raw")
         assert response.status_code == status.HTTP_200_OK
-        expected = [] if require_hwid_for_manual_sub else ["vless://gate-check"]
+        expected = [] if explicit_limit or require_hwid_for_manual_sub else ["vless://gate-check"]
         assert response.json()["body"]["links"] == expected
     finally:
         delete_user(access_token, user["username"])

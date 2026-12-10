@@ -423,16 +423,14 @@ class SubscriptionOperation(BaseOperation):
         if effective_hwid_conf is None or not effective_hwid_conf.enabled or user_hwid_limit == 0:
             return
 
-        forced = effective_hwid_conf.forced
-        if is_manual_sub and not global_hwid_conf.require_hwid_for_manual_sub:
-            forced = False
-
+        explicit_limit = user_hwid_limit is not None and user_hwid_limit > 0
+        forced = effective_hwid_conf.forced and (
+            not is_manual_sub or global_hwid_conf.require_hwid_for_manual_sub
+        )
         limit = self.resolve_subscription_hwid_limit(user_hwid_limit, effective_hwid_conf)
 
         if not x_hwid:
-            # Only a forced policy requires the header. A bare limit just caps device
-            # count (enforced below once an X-HWID is actually presented).
-            if forced:
+            if explicit_limit or forced:
                 await self.raise_error(message="HWID header required", code=403)
             return
 
@@ -487,7 +485,8 @@ class SubscriptionOperation(BaseOperation):
             )
             global_hwid_conf: HWIDSettings = await hwid_settings()
             is_allow_browser_config = sub_settings.allow_browser_config and (
-                not is_hwid_enabled or not global_hwid_conf.require_hwid_for_manual_sub
+                not is_hwid_enabled
+                or (db_user.hwid_limit is None and not global_hwid_conf.require_hwid_for_manual_sub)
             )
             links = []
             if is_allow_browser_config:
@@ -706,7 +705,8 @@ class SubscriptionOperation(BaseOperation):
         links = []
         global_hwid_conf: HWIDSettings = await hwid_settings()
         if sub_settings.allow_browser_config and (
-            not is_hwid_enabled or not global_hwid_conf.require_hwid_for_manual_sub
+            not is_hwid_enabled
+            or (db_user.hwid_limit is None and not global_hwid_conf.require_hwid_for_manual_sub)
         ):
             conf, _ = await self.fetch_config(user, ConfigFormat.links)
             links = conf.splitlines()
