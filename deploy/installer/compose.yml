@@ -1,0 +1,23 @@
+services:
+  fars-panel:
+    build: ../..
+    image: fars-panel:1.0.0
+    restart: unless-stopped
+    hostname: fars-panel
+    environment:
+      UVICORN_HOST: fars-panel
+      HEALTHCHECK_HOST: fars-panel
+    env_file: ../../.env
+    ports:
+      - "127.0.0.1:${PANEL_PORT:-8000}:8000"
+    volumes:
+      - panel-data:/var/lib/pasarguard
+    healthcheck:
+      test: ["CMD", "/code/healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 12
+
+volumes:
+  panel-data:

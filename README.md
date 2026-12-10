@@ -110,28 +110,59 @@ FARS PANEL is a user-friendly, feature-rich, and reliable proxy management tool.
 
 # 🚀 Installation guide
 
-### Build and run FARS PANEL from this archive
+### Quick install
 
-The release archive includes the built dashboard. If you cloned the repository, build it first with Bun:
+Run the command for your preferred database on a Linux server. The installer provisions Docker if needed, builds the dashboard, and starts the database and panel.
 
-```bash
-(cd dashboard && bun install --frozen-lockfile)
-./build_dashboard.sh
-```
+**TimescaleDB**
 
 ```bash
-cp -n .env.example .env
-docker compose up --build -d
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database timescaledb
 ```
 
-[Inbound usage coefficient and compatible node setup](deploy/inbound-usage/README.md)
-
-### After installation
-
-Create a one-time owner setup key, then enter it on the dashboard login page.
+**SQLite**
 
 ```bash
-docker compose exec fars-panel fars-panel-cli generate-temp-key
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database sqlite
 ```
+
+**MySQL**
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database mysql
+```
+
+**MariaDB**
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database mariadb
+```
+
+**PostgreSQL**
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database postgresql
+```
+
+If you downloaded the complete archive, extract it and run this command from the project directory. Replace the database name to select another backend.
+
+```bash
+sudo bash ./install.sh install --database sqlite
+```
+
+Configuration is stored in `/opt/fars-panel/.env`, and Docker volumes hold persistent data. Use these commands for logs and the one-time owner setup key.
+
+```bash
+sudo /opt/fars-panel/compose.sh logs -f fars-panel
+sudo /opt/fars-panel/compose.sh exec fars-panel fars-panel-cli generate-temp-key
+```
+
+The dashboard listens on the server’s loopback interface on port 8000. Forward the port from your computer and open `http://127.0.0.1:8000/dashboard/`. For public access, configure an HTTPS reverse proxy.
+
+```bash
+ssh -L 8000:127.0.0.1:8000 user@server
+```
+
+[Usage coefficients and compatible node setup](deploy/inbound-usage/README.md)
 
 [Telegram group](https://t.me/FARSPANELVPN)

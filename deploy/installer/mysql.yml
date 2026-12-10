@@ -1,0 +1,28 @@
+services:
+  fars-panel:
+    depends_on:
+      database:
+        condition: service_healthy
+  database:
+    image: ${DB_IMAGE:?Set DB_IMAGE in .installer.env}
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: fars_panel
+      MYSQL_USER: fars_panel
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .installer.env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in .installer.env}
+    volumes:
+      - database-data:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          client=$$(command -v mariadb || command -v mysql) &&
+          MYSQL_PWD="$$MYSQL_PASSWORD" "$$client" --protocol=tcp -h 127.0.0.1
+          -u fars_panel -D fars_panel -e 'SELECT 1' >/dev/null
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  database-data:

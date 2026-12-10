@@ -7,6 +7,7 @@
 # 4. Direct HTTPS binding
 
 PORT=${UVICORN_PORT:-8000}
+HEALTHCHECK_HOST=${HEALTHCHECK_HOST:-127.0.0.1}
 CERTFILE=${UVICORN_SSL_CERTFILE}
 KEYFILE=${UVICORN_SSL_KEYFILE}
 UDS=${UVICORN_UDS}
@@ -55,14 +56,14 @@ main() {
     # Case 2: Direct HTTP/HTTPS binding
     if [ -n "$CERTFILE" ] && [ -n "$KEYFILE" ] && [ -f "$CERTFILE" ] && [ -f "$KEYFILE" ]; then
         # SSL certificates provided - use HTTPS
-        if check_http_health "https" "127.0.0.1" "$PORT"; then
+        if check_http_health "https" "$HEALTHCHECK_HOST" "$PORT"; then
             exit 0
         else
             exit 1
         fi
     else
         # No SSL certificates - use HTTP
-        if check_http_health "http" "127.0.0.1" "$PORT"; then
+        if check_http_health "http" "$HEALTHCHECK_HOST" "$PORT"; then
             exit 0
         else
             exit 1

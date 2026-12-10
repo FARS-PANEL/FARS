@@ -115,32 +115,63 @@ FARS PANEL یک ابزار مدیریت پروکسی کاربرپسند، غنی
 
 # 🚀 راهنمای نصب
 
-### ساخت و اجرای FARS PANEL از این فایل
+### نصب آسان
 
-داشبورد ساخته‌شده داخل آرشیو است. اگر کد را از GitHub کلون کرده‌اید، ابتدا داشبورد را با Bun بسازید:
+روی سرور لینوکسی، فقط دستور پایگاه دادهٔ دلخواهت را اجرا کن. نصب‌کننده Docker را در صورت نیاز آماده می‌کند و داشبورد و پایگاه داده را راه می‌اندازد.
 
-```bash
-(cd dashboard && bun install --frozen-lockfile)
-./build_dashboard.sh
-```
+**TimescaleDB**
 
 ```bash
-cp -n .env.example .env
-docker compose up --build -d
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database timescaledb
 ```
 
-[راهنمای تنظیم ضریب مصرف اینباند و نصب نود سازگار](deploy/inbound-usage/README.md)
+**SQLite**
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database sqlite
+```
+
+**MySQL**
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database mysql
+```
+
+**MariaDB**
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database mariadb
+```
+
+**PostgreSQL**
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database postgresql
+```
+
+اگر بستهٔ کامل را دانلود کرده‌ای، آن را استخراج کن و از پوشهٔ پروژه دستور زیر را اجرا کن. برای انتخاب پایگاه دادهٔ دیگر، نام آن را جایگزین کن.
+
+```bash
+sudo bash ./install.sh install --database sqlite
+```
+
+تنظیمات در `/opt/fars-panel/.env` و داده‌ها در Volumeهای Docker نگه‌داری می‌شوند. برای مشاهدهٔ لاگ و ساخت کلید یک‌بارمصرف مالک، دستورهای زیر را اجرا کن.
+
+```bash
+sudo /opt/fars-panel/compose.sh logs -f fars-panel
+sudo /opt/fars-panel/compose.sh exec fars-panel fars-panel-cli generate-temp-key
+```
+
+داشبورد روی پورت ۸۰۰۰ خود سرور در دسترس است. از کامپیوتر خودت با SSH پورت را منتقل کن و سپس `http://127.0.0.1:8000/dashboard/` را باز کن. برای دسترسی عمومی یک پراکسی HTTPS تنظیم کن.
+
+```bash
+ssh -L 8000:127.0.0.1:8000 user@server
+```
+
+[راهنمای ضریب مصرف و نصب نود سازگار](deploy/inbound-usage/README.md)
 
 در بخش «مدیران»، مالک پنل می‌تواند هنگام ایجاد یا ویرایش یک مدیر، گزینهٔ «دسترسی ایجاد و مدیریت مدیر زیرمجموعه» را فعال کند. مدیرِ دارای این دسترسی فقط زیرمجموعه‌های مستقیم خودش را مدیریت می‌کند. اگر سهمیهٔ مدیر بالادست محدود است، مجموع سهمیه‌های اختصاص‌یافته به زیرمجموعه‌ها نمی‌تواند از سقف آن بیشتر شود. ساختار دیتابیس در شروع عادی نسخهٔ جدید به‌روزرسانی می‌شود.
 
 برای مدیران غیرمالک می‌توانید «مدت اعتبار مدیر» را به روز تعیین کنید. مدت از زمان ذخیرهٔ مقدار جدید شروع می‌شود و کادر خالی یا مقدار صفر به‌معنی اعتبار نامحدود است. پس از پایان اعتبار، ورود و دسترسی مدیریتی حساب مسدود می‌شود و سرویس کاربرانش به وضعیت قبلی ادامه می‌دهد.
-
-### پس از نصب
-
-کلید یک‌بارمصرف ساخت حساب مالک را بگیرید و آن را در صفحهٔ ورود داشبورد وارد کنید.
-
-```bash
-docker compose exec fars-panel fars-panel-cli generate-temp-key
-```
 
 [گروه تلگرام](https://t.me/FARSPANELVPN)

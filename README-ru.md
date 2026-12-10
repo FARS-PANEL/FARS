@@ -115,26 +115,59 @@ FARS PANEL — это удобный, многофункциональный и 
 
 # 🚀 Руководство по установке
 
-### Сборка и запуск FARS PANEL из архива
+### Быстрая установка
 
-Архив содержит собранную панель. При клонировании репозитория сначала соберите её с помощью Bun:
+На сервере Linux выполните команду для нужной базы данных. Установщик при необходимости устанавливает Docker, собирает интерфейс и запускает панель и базу данных.
 
-```bash
-(cd dashboard && bun install --frozen-lockfile)
-./build_dashboard.sh
-```
+**TimescaleDB**
 
 ```bash
-cp -n .env.example .env
-docker compose up --build -d
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database timescaledb
 ```
 
-### После установки
-
-Создайте одноразовый ключ для настройки владельца и введите его на странице входа в панель.
+**SQLite**
 
 ```bash
-docker compose exec fars-panel fars-panel-cli generate-temp-key
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database sqlite
 ```
+
+**MySQL**
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database mysql
+```
+
+**MariaDB**
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database mariadb
+```
+
+**PostgreSQL**
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database postgresql
+```
+
+Если вы скачали полный архив, распакуйте его и выполните команду из каталога проекта. Для выбора другой базы замените её имя.
+
+```bash
+sudo bash ./install.sh install --database sqlite
+```
+
+Настройки хранятся в `/opt/fars-panel/.env`, данные — в томах Docker. Эти команды выводят журнал и создают одноразовый ключ владельца.
+
+```bash
+sudo /opt/fars-panel/compose.sh logs -f fars-panel
+sudo /opt/fars-panel/compose.sh exec fars-panel fars-panel-cli generate-temp-key
+```
+
+Панель доступна на порту 8000 локального интерфейса сервера. Настройте перенаправление SSH и откройте `http://127.0.0.1:8000/dashboard/`. Для публичного доступа настройте обратный прокси HTTPS.
+
+```bash
+ssh -L 8000:127.0.0.1:8000 user@server
+```
+
+[Коэффициенты трафика и установка совместимого узла](deploy/inbound-usage/README.md)
 
 [Группа в Telegram](https://t.me/FARSPANELVPN)

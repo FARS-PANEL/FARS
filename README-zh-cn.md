@@ -115,26 +115,59 @@ FARS PANEL 是一个用户友好、功能丰富且可靠的代理管理工具。
 
 # 🚀 安装指南
 
-### 从此归档构建并运行 FARS PANEL
+### 快速安装
 
-发布归档包含已构建的仪表板。如果从 GitHub 克隆了仓库，请先使用 Bun 构建仪表板：
+在 Linux 服务器上运行所选数据库对应的命令。安装脚本会按需安装 Docker、构建面板界面并启动面板和数据库。
 
-```bash
-(cd dashboard && bun install --frozen-lockfile)
-./build_dashboard.sh
-```
+**TimescaleDB**
 
 ```bash
-cp -n .env.example .env
-docker compose up --build -d
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database timescaledb
 ```
 
-### 安装后
-
-生成一次性的所有者配置密钥，并在仪表板登录页输入。
+**SQLite**
 
 ```bash
-docker compose exec fars-panel fars-panel-cli generate-temp-key
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database sqlite
 ```
+
+**MySQL**
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database mysql
+```
+
+**MariaDB**
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database mariadb
+```
+
+**PostgreSQL**
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database postgresql
+```
+
+如果下载了完整压缩包，请解压后在项目目录中运行以下命令。替换数据库名称即可选择其他后端。
+
+```bash
+sudo bash ./install.sh install --database sqlite
+```
+
+配置存放在 `/opt/fars-panel/.env`，持久数据存放在 Docker 卷中。使用以下命令查看日志并创建一次性所有者密钥。
+
+```bash
+sudo /opt/fars-panel/compose.sh logs -f fars-panel
+sudo /opt/fars-panel/compose.sh exec fars-panel fars-panel-cli generate-temp-key
+```
+
+面板监听服务器本地的 8000 端口。通过 SSH 转发端口后打开 `http://127.0.0.1:8000/dashboard/`。需要公开访问时，请配置 HTTPS 反向代理。
+
+```bash
+ssh -L 8000:127.0.0.1:8000 user@server
+```
+
+[流量倍率与兼容节点安装](deploy/inbound-usage/README.md)
 
 [Telegram 群组](https://t.me/FARSPANELVPN)
