@@ -23,7 +23,7 @@ from app.db.crud.admin import (
 )
 from app.db.crud.bulk import activate_all_disabled_users, disable_all_active_users
 from app.db.crud.user import get_admin_users_for_node_sync, get_users, remove_users
-from app.db.models import Admin, AdminStatus, User
+from app.db.models import Admin, AdminRole, AdminStatus, User
 from app.models.admin import (
     AdminCreate,
     AdminDetails,
@@ -89,6 +89,19 @@ class AdminOperation(BaseOperation):
         if is_scoped and not is_direct_parent:
             await self.raise_error(message="admins.delegation.targetDenied", code=403)
 
+    async def _ensure_server_tool_role_access(
+        self, db: AsyncSession, admin: AdminDetails, *role_ids: int
+    ) -> None:
+        if admin.is_owner:
+            return
+
+        roles = await db.scalars(select(AdminRole.permissions).where(AdminRole.id.in_(role_ids)))
+        for permissions in roles:
+            system = permissions.get("system") or {}
+            for tool in ("terminal", "phpmyadmin"):
+                if system.get(tool) is True and not admin.can_access_server_tool(tool):
+                    await self.raise_error(message="Server tool permission required to manage this role.", code=403, db=db)
+
     async def _check_sub_admin_quota(
         self,
         db: AsyncSession,
@@ -113,6 +126,12 @@ class AdminOperation(BaseOperation):
 
     async def create_admin(self, db: AsyncSession, new_admin: AdminCreate, admin: AdminDetails) -> AdminDetails:
         """Create a new admin."""
+        if not admin.is_owner and (
+            new_admin.deny_user_edit is not None
+            or new_admin.deny_user_delete is not None
+            or new_admin.can_rename_configs is not None
+        ):
+            await self.raise_error(message="Only the owner can change per-admin user permissions.", code=403)
         if new_admin.role_id == 1:
             await self.raise_error(
                 message="Owner role cannot be assigned via this endpoint. Use the setup flow.", code=403
@@ -148,9 +167,13 @@ class AdminOperation(BaseOperation):
                 update={
                     "role_id": parent.role_id,
                     "permission_overrides": _stored_overrides(parent),
+                    "deny_user_edit": parent.deny_user_edit,
+                    "deny_user_delete": parent.deny_user_delete,
                     "can_manage_sub_admins": False,
                 }
             )
+
+        await self._ensure_server_tool_role_access(db, admin, new_admin.role_id)
 
         if new_admin.telegram_id is not None:
             existing_admins = await find_admins_by_telegram_id(db, new_admin.telegram_id, limit=1)
@@ -158,7 +181,9 @@ class AdminOperation(BaseOperation):
                 await self.raise_error(message="Telegram ID is already assigned to another admin.", code=409, db=db)
 
         try:
-            db_admin = await create_admin(db, new_admin, parent_admin_id=parent_id)
+            db_admin = await create_admin(
+                db, new_admin, parent_admin_id=parent_id, created_by_username=admin.username
+            )
         except IntegrityError:
             await self.raise_error(message="Admin already exists", code=409, db=db)
 
@@ -199,6 +224,14 @@ class AdminOperation(BaseOperation):
             await self.raise_error(message="Admin not found", code=404, db=db)
         db_admin = locked[target_id]
         await self._ensure_owner_target_access(db_admin, current_admin)
+        await self._ensure_server_tool_role_access(
+            db, current_admin, db_admin.role_id, modified_admin.role_id or db_admin.role_id
+        )
+        if not current_admin.is_owner and (
+            modified_admin.deny_user_edit is not None or modified_admin.deny_user_delete is not None
+            or modified_admin.can_rename_configs is not None
+        ):
+            await self.raise_error(message="Only the owner can change per-admin user permissions.", code=403, db=db)
         if modified_admin.usage_coefficient is not None and not current_admin.is_owner:
             await self.raise_error(message="admins.usageCoefficient.ownerOnly", code=403, db=db)
         if modified_admin.can_manage_sub_admins is not None and (
@@ -218,6 +251,8 @@ class AdminOperation(BaseOperation):
                 )
             ):
                 await self.raise_error(message="admins.delegation.targetDenied", code=403, db=db)
+            if modified_admin.deny_user_edit is not None or modified_admin.deny_user_delete is not None:
+                await self.raise_error(message="Sub-admins inherit user permissions from their parent.", code=403, db=db)
             if modified_admin.role_id not in (None, db_admin.role_id) or (
                 modified_admin.permission_overrides is not None
                 and _set_limits(modified_admin.permission_overrides) != _set_limits(_stored_overrides(db_admin))
@@ -392,6 +427,8 @@ class AdminOperation(BaseOperation):
 
     async def _disable_all_active_users_for_admin(self, db: AsyncSession, db_admin: Admin, admin: AdminDetails):
         """Disable all active users under a specific admin."""
+        if not admin.is_owner and admin.deny_user_edit:
+            await self.raise_error(message="This admin is restricted from user edit operations.", code=403, db=db)
         await disable_all_active_users(db=db, admin=db_admin)
         users = await get_admin_users_for_node_sync(db, db_admin.id)
         await sync_users(users)
@@ -414,6 +451,8 @@ class AdminOperation(BaseOperation):
 
     async def _activate_all_disabled_users_for_admin(self, db: AsyncSession, db_admin: Admin, admin: AdminDetails):
         """Activate all disabled users under a specific admin."""
+        if not admin.is_owner and admin.deny_user_edit:
+            await self.raise_error(message="This admin is restricted from user edit operations.", code=403, db=db)
         await activate_all_disabled_users(db=db, admin=db_admin)
         users = await get_admin_users_for_node_sync(db, db_admin.id)
         await sync_users(users)
@@ -436,6 +475,8 @@ class AdminOperation(BaseOperation):
 
     async def _remove_all_users_for_admin(self, db: AsyncSession, db_admin: Admin, admin: AdminDetails) -> int:
         """Delete all users that belong to the specified admin."""
+        if not admin.is_owner and admin.deny_user_delete:
+            await self.raise_error(message="This admin is restricted from user delete operations.", code=403, db=db)
         users = await get_users(db, query=UserListQuery(), admin=db_admin, load_admin_role=True)
         if not users:
             return 0

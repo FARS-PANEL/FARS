@@ -178,6 +178,8 @@ export default function HostsList({
 
     const formData: HostFormValues = {
       remark: host.remark || '',
+      device_limit_remark: host.device_limit_remark ?? '',
+      ip_limit_remark: host.ip_limit_remark ?? '',
       address: Array.isArray(host.address) ? host.address : host.address ? [host.address] : [],
       port: host.port ? Number(host.port) : undefined,
       inbound_tag: host.inbound_tag || '',
@@ -378,6 +380,8 @@ export default function HostsList({
 
       const newHost: CreateHost = {
         remark: `${host.remark || ''} (copy)`,
+        device_limit_remark: host.device_limit_remark ?? '',
+        ip_limit_remark: host.ip_limit_remark ?? '',
         address: host.address || [],
         port: host.port,
         inbound_tag: host.inbound_tag || '',
@@ -587,6 +591,8 @@ export default function HostsList({
       const hostsToUpdate: CreateHost[] = updatedHosts.map((host, index) => ({
         id: host.id,
         remark: host.remark || '',
+        device_limit_remark: host.device_limit_remark ?? '',
+        ip_limit_remark: host.ip_limit_remark ?? '',
         address: host.address || [],
         port: host.port,
         inbound_tag: host.inbound_tag || '',

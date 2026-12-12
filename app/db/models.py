@@ -134,6 +134,10 @@ class Admin(Base, CreatedAtUTCMixin):
     custom_variables: Mapped[list[dict[str, str]] | None] = mapped_column(PostgresJSONB, default=None)
     notification_enable: Mapped[dict | None] = mapped_column(PostgresJSONB, default=None)
     note: Mapped[str | None] = mapped_column(String(500), default=None)
+    can_rename_configs: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    deny_user_edit: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    deny_user_delete: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    created_by_username: Mapped[str | None] = mapped_column(String(34), default=None)
     parent_admin_id: Mapped[int | None] = fk_id_column("admins.id", ondelete="RESTRICT", index=True, default=None)
     usage_coefficient: Mapped[float] = mapped_column(Float, default=1.0, server_default=text("1.0"))
     can_manage_sub_admins: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
@@ -233,6 +237,18 @@ class UserStatus(str, Enum):
     on_hold = "on_hold"
 
 
+class HostDisplayStatus(str, Enum):
+    active = "active"
+    disabled = "disabled"
+    limited = "limited"
+    expired = "expired"
+    on_hold = "on_hold"
+    device_limit_enabled = "device_limit_enabled"
+    device_limit_blocked = "device_limit_blocked"
+    ip_limit_enabled = "ip_limit_enabled"
+    ip_limit_reached = "ip_limit_reached"
+
+
 class DataLimitResetStrategy(str, Enum):
     no_reset = "no_reset"
     day = "day"
@@ -285,6 +301,7 @@ class User(Base, CreatedAtUTCMixin):
     admin_id: Mapped[int | None] = fk_id_column("admins.id", default=None)
     sub_revoked_at: Mapped[dt | None] = mapped_column(DateTime(timezone=True), default=None)
     note: Mapped[str | None] = mapped_column(String(500), default=None)
+    config_name: Mapped[str | None] = mapped_column(String(120), default=None)
     online_at: Mapped[dt | None] = mapped_column(DateTime(timezone=True), default=None)
     on_hold_expire_duration: Mapped[int | None] = mapped_column(BigInteger, default=None)
     on_hold_timeout: Mapped[dt | None] = mapped_column(DateTime(timezone=True), default=None)
@@ -621,6 +638,13 @@ ProxyHostFingerprint = Enum(
 )
 
 
+class AdminHostName(Base):
+    __tablename__ = "admin_host_names"
+    admin_id: Mapped[int] = fk_id_column("admins.id", ondelete="CASCADE", primary_key=True)
+    host_id: Mapped[int] = fk_id_column("hosts.id", ondelete="CASCADE", primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(256))
+
+
 class ProxyHost(Base, IdMixin):
     __tablename__ = "hosts"
     remark: Mapped[str] = mapped_column(String(256), unique=False, nullable=False)
@@ -628,6 +652,8 @@ class ProxyHost(Base, IdMixin):
     path: Mapped[str | None] = mapped_column(String(256), unique=False, nullable=True)
     priority: Mapped[int] = mapped_column(nullable=False)
     allowinsecure: Mapped[bool | None] = mapped_column(nullable=True)
+    device_limit_remark: Mapped[str | None] = mapped_column(String(256), default=None)
+    ip_limit_remark: Mapped[str | None] = mapped_column(String(256), default=None)
     address: Mapped[set[str]] = mapped_column(StringArray(256), default_factory=set, unique=False, nullable=False)
     sni: Mapped[set[str] | None] = mapped_column(StringArray(1000), default_factory=set, unique=False, nullable=True)
     host: Mapped[set[str] | None] = mapped_column(StringArray(1000), default_factory=set, unique=False, nullable=True)
@@ -655,7 +681,7 @@ class ProxyHost(Base, IdMixin):
     http_headers: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), default=None)
     transport_settings: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), default=None)
     mux_settings: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), default=None)
-    status: Mapped[list[UserStatus] | None] = mapped_column(EnumArray(UserStatus, 60), default=list, server_default="")
+    status: Mapped[list[HostDisplayStatus] | None] = mapped_column(EnumArray(HostDisplayStatus, 160), default=list, server_default="")
     ech: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), default=None)
     vless_route: Mapped[str | None] = mapped_column(String(4), default=None)
     pinned_peer_cert_sha256: Mapped[str | None] = mapped_column(String(128), default=None)

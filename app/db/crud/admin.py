@@ -96,9 +96,26 @@ def build_admin_details(
                 restricted[resource] = {action: value}
         role = role.model_copy(update={"is_owner": False, "permissions": RolePermissions.model_validate(restricted)})
 
+    deny_user_edit = bool(getattr(db_admin, "deny_user_edit", False))
+    deny_user_delete = bool(getattr(db_admin, "deny_user_delete", False))
+    if role and not role.is_owner and (deny_user_edit or deny_user_delete):
+        users = role.permissions.users
+        if users is not None:
+            actions = {}
+            if deny_user_edit:
+                actions["update"] = False
+            if deny_user_delete:
+                actions["delete"] = False
+            permissions = role.permissions.model_copy(update={"users": users.model_copy(update=actions)})
+            role = role.model_copy(update={"permissions": permissions})
+
     return AdminDetails(
         id=db_admin.id,
+        can_rename_configs=db_admin.can_rename_configs,
+        deny_user_edit=deny_user_edit,
+        deny_user_delete=deny_user_delete,
         parent_admin_id=parent_id,
+        created_by_username=getattr(db_admin, "created_by_username", None),
         expires_at=getattr(db_admin, "expires_at", None),
         can_manage_sub_admins=bool(getattr(db_admin, "can_manage_sub_admins", False)) and parent_id is None,
         username=db_admin.username,
@@ -181,7 +198,13 @@ def _expiry_date(days: int | None) -> datetime | None:
     return datetime.now(UTC) + timedelta(days=days) if days is not None else None
 
 
-async def create_admin(db: AsyncSession, admin: AdminCreate, *, parent_admin_id: int | None = None) -> Admin:
+async def create_admin(
+    db: AsyncSession,
+    admin: AdminCreate,
+    *,
+    parent_admin_id: int | None = None,
+    created_by_username: str | None = None,
+) -> Admin:
     """
     Creates a new admin in the database.
 
@@ -195,6 +218,7 @@ async def create_admin(db: AsyncSession, admin: AdminCreate, *, parent_admin_id:
     db_admin = Admin(
         **admin.model_dump(exclude={"password", "expires_in_days"}, exclude_none=True),
         parent_admin_id=parent_admin_id,
+        created_by_username=created_by_username,
         expires_at=_expiry_date(admin.expires_in_days),
         hashed_password=await hash_password(admin.password),
     )
@@ -221,6 +245,9 @@ async def update_admin(db: AsyncSession, db_admin: Admin, modified_admin: AdminM
         db_admin.usage_coefficient = modified_admin.usage_coefficient
     if "expires_in_days" in modified_admin.model_fields_set:
         db_admin.expires_at = _expiry_date(modified_admin.expires_in_days)
+    if modified_admin.can_rename_configs is not None:
+        db_admin.can_rename_configs = modified_admin.can_rename_configs
+
     if modified_admin.can_manage_sub_admins is not None:
         db_admin.can_manage_sub_admins = modified_admin.can_manage_sub_admins
     if modified_admin.status is not None and modified_admin.status != db_admin.status:
@@ -247,6 +274,10 @@ async def update_admin(db: AsyncSession, db_admin: Admin, modified_admin: AdminM
         db_admin.password_reset_at = datetime.now(UTC)
     if modified_admin.role_id is not None:
         db_admin.role_id = modified_admin.role_id
+    if modified_admin.deny_user_edit is not None:
+        db_admin.deny_user_edit = modified_admin.deny_user_edit
+    if modified_admin.deny_user_delete is not None:
+        db_admin.deny_user_delete = modified_admin.deny_user_delete
     if modified_admin.permission_overrides is not None:
         db_admin.permission_overrides = modified_admin.permission_overrides.model_dump()
     if modified_admin.telegram_id is not None:
@@ -271,6 +302,10 @@ async def update_admin(db: AsyncSession, db_admin: Admin, modified_admin: AdminM
     inherited = {}
     if modified_admin.role_id is not None:
         inherited["role_id"] = db_admin.role_id
+    if modified_admin.deny_user_edit is not None:
+        inherited["deny_user_edit"] = db_admin.deny_user_edit
+    if modified_admin.deny_user_delete is not None:
+        inherited["deny_user_delete"] = db_admin.deny_user_delete
     if modified_admin.permission_overrides is not None:
         inherited["permission_overrides"] = db_admin.permission_overrides
     if inherited:

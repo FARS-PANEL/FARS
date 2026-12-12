@@ -1,14 +1,16 @@
+import asyncio
 import re
 from datetime import UTC, datetime as dt
 from json import dumps as json_dumps
 from typing import Any, ClassVar
 
-from fastapi import Response
+from fastapi import HTTPException, Response
 from fastapi.responses import HTMLResponse
 
-from app.db import AsyncSession
-from app.db.crud.hwid import get_user_hwid_by_value, register_user_hwid
+from app.db import AsyncSession, GetDB
+from app.db.crud.hwid import get_user_hwid_by_value, get_user_hwid_count, register_user_hwid
 from app.db.crud.user import get_user_usages, user_sub_update
+from app.db.crud.admin_host_name import get_admin_host_names
 from app.db.models import User
 from app.models.admin import AdminDetails
 from app.models.settings import (
@@ -26,6 +28,8 @@ from app.settings import hwid_settings, subscription_settings
 from app.subscription import sub_update_buffer as _sub_update_buffer  # noqa: F401  # registers per-worker flush loop
 from app.subscription.share import (
     apply_custom_format_variables,
+    device_limit_notice,
+    eligible_limit_notice_hosts,
     encode_title,
     generate_subscription,
     get_effective_custom_variables,
@@ -120,8 +124,14 @@ class SubscriptionOperation(BaseOperation):
             user = UsersResponseWithInbounds.model_validate(db_user.__dict__)
         with phase("subscription.inbounds"):
             user.inbounds = await db_user.inbounds()
+        user.host_name_admin_id = getattr(db_user, "admin_id", None)
         user.expire = db_user.expire
         user.lifetime_used_traffic = db_user.lifetime_used_traffic
+        admin = db_user.__dict__.get("admin")
+        role = admin.__dict__.get("role") if admin is not None else None
+        settings = resolve_effective_hwid_settings(await hwid_settings(), role.hwid if role else None)
+        if settings is not None and settings.enabled:
+            user.effective_hwid_limit = SubscriptionOperation.resolve_subscription_hwid_limit(user.hwid_limit, settings)
 
         return user
 
@@ -335,11 +345,46 @@ class SubscriptionOperation(BaseOperation):
         # Only include headers that have values
         return {k: v for k, v in headers.items() if v}
 
+    @staticmethod
+    async def get_ip_count(user: UsersResponseWithInbounds) -> int | None:
+
+        from app.routers.node import node_operator
+
+        try:
+            async with asyncio.timeout(1), GetDB() as db:
+                stats = await node_operator.get_user_ip_list_all_nodes(db, user.id)
+        except (HTTPException, TimeoutError):
+            return None
+        count = max(
+            (sum(connections > 0 for connections in node.ips.values()) for node in stats.nodes.values() if node),
+            default=None,
+        )
+        return count
+
     async def fetch_config(self, user: UsersResponseWithInbounds, client_type: ConfigFormat) -> tuple[str | bytes, str]:
         # Get client configuration
         config = client_config.get(client_type, {})
         sub_settings = await subscription_settings()
         randomize_order = sub_settings.randomize_order
+
+        hosts = await eligible_limit_notice_hosts(user)
+        if user.host_name_admin_id is not None:
+            async with GetDB() as db:
+                user.admin_host_names = await get_admin_host_names(db, user.host_name_admin_id)
+        names = [host.remark for host in hosts] + list(user.admin_host_names.values())
+        ip_count = None
+        if user.ip_limit and (
+            any("{IP_COUNT" in name for name in names)
+            or any(
+                host.ip_limit_remark or {"ip_limit_enabled", "ip_limit_reached"}.intersection(host.status or ())
+                for host in hosts
+            )
+        ):
+            ip_count = await self.get_ip_count(user)
+        device_count = None
+        if any("{DEVICE_COUNT" in name for name in names):
+            async with GetDB() as db:
+                device_count = await get_user_hwid_count(db, user.id)
 
         # Generate subscription content
         return (
@@ -348,6 +393,9 @@ class SubscriptionOperation(BaseOperation):
                 config_format=config.get("config_format", ""),
                 as_base64=config.get("as_base64", ""),
                 randomize_order=randomize_order,
+                ip_count_at_limit=ip_count if ip_count is not None and user.ip_limit and ip_count >= user.ip_limit else None,
+                ip_count=ip_count,
+                device_count=device_count,
             ),
             config["media_type"],
         )
@@ -411,6 +459,7 @@ class SubscriptionOperation(BaseOperation):
         x_ver_os: str | None,
         x_device_model: str | None,
         is_manual_sub: bool = False,
+        user: UsersResponseWithInbounds | None = None,
     ):
         global_hwid_conf: HWIDSettings = await hwid_settings()
         effective_hwid_conf = resolve_effective_hwid_settings(global_hwid_conf, role_hwid_settings)
@@ -443,7 +492,13 @@ class SubscriptionOperation(BaseOperation):
                 return
 
         if not await register_user_hwid(db, user_id, x_hwid, x_device_os, x_ver_os, x_device_model, limit=limit):
-            await self.raise_error(message="Device limit reached", code=403)
+            message = "Device limit reached"
+            if user is not None and limit is not None:
+                hosts = await eligible_limit_notice_hosts(user)
+                if any(host.device_limit_remark or "device_limit_blocked" in (host.status or ()) for host in hosts):
+                    count = await get_user_hwid_count(db, user_id)
+                    message = device_limit_notice(user, hosts, limit, count + 1)
+            await self.raise_error(message=message, code=403)
 
     async def user_subscription(
         self,
@@ -521,6 +576,7 @@ class SubscriptionOperation(BaseOperation):
                 x_device_os,
                 x_ver_os,
                 x_device_model,
+                user=user,
             )
 
             # Update user subscription info
@@ -627,6 +683,7 @@ class SubscriptionOperation(BaseOperation):
             x_ver_os,
             x_device_model,
             is_manual_sub=True,
+            user=user,
         )
 
         response_headers = self.create_response_headers(

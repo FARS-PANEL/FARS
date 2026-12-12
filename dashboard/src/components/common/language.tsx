@@ -6,7 +6,7 @@ import { LanguagesIcon } from 'lucide-react'
 import { useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 
-export const Language: React.FC = () => {
+export function Language({ abovePopover = false }: { abovePopover?: boolean } = {}) {
   const { i18n, t } = useTranslation()
 
   // Safely get sidebar state, defaulting to 'expanded' if not available
@@ -55,11 +55,11 @@ export const Language: React.FC = () => {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon">
+        <Button variant="outline" size="icon" aria-label={t('language.title', { defaultValue: 'Language' })}>
           <LanguagesIcon className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top">
+      <DropdownMenuContent align="start" side="top" className={abovePopover ? 'z-70' : undefined}>
         <DropdownMenuItem onClick={() => changeLanguage('en')}>English</DropdownMenuItem>
         <DropdownMenuItem onClick={() => changeLanguage('fa')}>فارسی</DropdownMenuItem>
         <DropdownMenuItem onClick={() => changeLanguage('zh')}>简体中文</DropdownMenuItem>

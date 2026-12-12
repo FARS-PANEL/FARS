@@ -59,6 +59,11 @@ if database_settings.is_sqlite:
         cursor.close()
 
 elif database_settings.is_mysql:
+    @event.listens_for(engine.sync_engine, "engine_connect")
+    def _require_mysql_server(connection):
+        if getattr(connection.dialect, "is_mariadb", False):
+            raise RuntimeError("FARS PANEL requires a MySQL server.")
+
     # GROUP_CONCAT output is cut at group_concat_max_len (1024 bytes by default on
     # MySQL); node payloads join every inbound tag of a user with it. 16 MiB is
     # far more than any user's tag list and valid on MySQL and MariaDB.

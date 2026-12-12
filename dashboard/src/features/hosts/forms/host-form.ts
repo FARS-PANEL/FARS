@@ -53,10 +53,12 @@ interface MasqueXMuxFormValues {
 export interface HostFormValues {
   id?: number
   remark: string
+  device_limit_remark?: string
+  ip_limit_remark?: string
   address: string[]
   port?: number
   inbound_tag: string
-  status: ('active' | 'disabled' | 'limited' | 'expired' | 'on_hold')[]
+  status: import('@/service/api').HostDisplayStatus[]
   host?: string[]
   sni?: string[]
   path?: string
@@ -497,6 +499,8 @@ const transportSettingsSchema = z
 
 export const HostFormSchema = z.object({
   remark: z.string().min(1, 'Remark is required'),
+  device_limit_remark: z.string().max(256).optional(),
+  ip_limit_remark: z.string().max(256).optional(),
   address: z.array(z.string()).min(1, 'At least one address is required'),
   port: z.number().min(1, 'Port must be at least 1').max(65535, 'Port must be at most 65535').optional().or(z.literal('')),
   inbound_tag: z.string().min(1, 'Inbound tag is required'),
@@ -633,6 +637,8 @@ export const HostFormSchema = z.object({
 
 export const hostFormDefaultValues: HostFormValues = {
   remark: '',
+  device_limit_remark: '',
+  ip_limit_remark: '',
   address: [],
   port: undefined,
   inbound_tag: '',

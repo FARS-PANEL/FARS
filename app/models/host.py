@@ -16,8 +16,8 @@ from pydantic import (
     model_validator,
 )
 
-from app.db.models import ProxyHostALPN, ProxyHostFingerprint, ProxyHostSecurity, UserStatus
-from app.utils.helpers import MAX_FORMAT_SPEC_NUMBER, has_markup_unsafe_chars, has_oversized_format_spec
+from app.db.models import HostDisplayStatus, ProxyHostALPN, ProxyHostFingerprint, ProxyHostSecurity
+from app.utils.helpers import MAX_FORMAT_SPEC_NUMBER, has_oversized_format_spec
 
 from .validators import ListValidator, StringArrayValidator
 
@@ -905,6 +905,8 @@ class SubscriptionTemplates(BaseModel):
 class BaseHost(BaseModel):
     id: int | None = Field(default=None)
     remark: str
+    device_limit_remark: str | None = Field(default=None, max_length=256)
+    ip_limit_remark: str | None = Field(default=None, max_length=256)
     address: set[str] = Field(default_factory=set)
     inbound_tag: str | None = Field(default=None)
     port: int | None = Field(default=None)
@@ -925,7 +927,7 @@ class BaseHost(BaseModel):
     use_sni_as_host: bool = Field(default=False)
     vless_route: str | None = Field(default=None, pattern=r"^$|^[0-9a-fA-F]{4}$")
     priority: int
-    status: set[UserStatus] | None = Field(default_factory=set)
+    status: set[HostDisplayStatus] | None = Field(default_factory=set)
     ech: ECHSettings | None = Field(default=None)
     pinned_peer_cert_sha256: str | None = Field(default=None)
     verify_peer_cert_by_name: set[str] | None = Field(default_factory=set)
@@ -962,6 +964,15 @@ class CreateHost(BaseHost):
         if not v:
             raise ValueError("Remark cannot be empty")
         return validate_format_variables(v)
+
+    @field_validator("device_limit_remark", "ip_limit_remark")
+    @classmethod
+    def validate_limit_remark(cls, value: str | None) -> str | None:
+        if not value or not value.strip():
+            return None
+        if any(ord(char) < 32 or char in "<>\x7f" for char in value):
+            raise ValueError("The limit notice must be a single line of plain text.")
+        return validate_format_variables(value.strip())
 
     @field_validator("alpn", mode="after")
     def remove_duplicates(cls, v):
@@ -1016,3 +1027,21 @@ class HostListQuery(BaseModel):
     ids: list[int] | None = None
     offset: int = 0
     limit: int = 0
+
+
+class AdminHostNameUpdate(BaseModel):
+    name: str = Field(max_length=256)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        value = value.strip()
+        if any(ord(char) < 32 or char in "<>\x7f" for char in value):
+            raise ValueError("The host name must be a single line of plain text.")
+        return validate_format_variables(value)
+
+
+class AdminHostNameRow(BaseModel):
+    id: int
+    original_name: str
+    name: str | None

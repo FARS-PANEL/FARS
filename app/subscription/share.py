@@ -87,13 +87,39 @@ def _build_subscription_config(
     return None
 
 
+async def eligible_limit_notice_hosts(user: UsersResponseWithInbounds) -> list[SubscriptionInboundData]:
+    return [
+        host for host in (await host_manager.get_hosts()).values()
+        if host.inbound_tag in (user.inbounds or ())
+    ]
+
+
+def device_limit_notice(user: UsersResponseWithInbounds, hosts: list[SubscriptionInboundData], limit: int, count: int) -> str:
+    variables = setup_format_variables(user)
+    variables.update({"DEVICE_LIMIT": limit, "DEVICE_COUNT": count})
+    for host in hosts:
+        if host.status and "device_limit_blocked" in host.status:
+            return _format_dynamic_value(host.remark, variables)
+    for host in hosts:
+        if host.device_limit_remark and (not host.status or user.status in host.status):
+            return _format_dynamic_value(host.device_limit_remark, variables)
+    return "Device limit reached"
+
+
 async def generate_subscription(
     user: UsersResponseWithInbounds,
     config_format: str,
     as_base64: bool,
     randomize_order: bool = False,
+    ip_count_at_limit: int | None = None,
+    ip_count: int | None = None,
+    device_count: int | None = None,
 ) -> str | bytes:
-    cache_key = make_sub_config_key(user, config_format, as_base64, randomize_order)
+    cache_key = (
+        *make_sub_config_key(user, config_format, as_base64, randomize_order),
+        ip_count_at_limit, ip_count, device_count, user.ip_limit, user.effective_hwid_limit, user.config_name,
+        tuple(sorted(user.admin_host_names.items())),
+    )
     async def render() -> str | bytes:
         client_templates = await subscription_client_templates()
         xray_template_overrides = await subscription_xray_templates() if config_format == "xray" else None
@@ -104,6 +130,10 @@ async def generate_subscription(
         sub_settings = await subscription_settings()
         custom_variables = get_effective_custom_variables(user, sub_settings.custom_variables)
         format_variables = setup_format_variables(user, sub_settings.custom_variables)
+        format_variables.update({
+            "DEVICE_LIMIT": user.effective_hwid_limit or "—", "DEVICE_COUNT": device_count if device_count is not None else "—",
+            "IP_LIMIT": user.ip_limit or "—", "IP_COUNT": ip_count if ip_count is not None else "—",
+        })
         config = await process_inbounds_and_tags(
             user,
             format_variables,
@@ -112,6 +142,7 @@ async def generate_subscription(
             xray_template_overrides=xray_template_overrides,
             randomize_order=randomize_order,
             custom_variables=custom_variables,
+            ip_count_at_limit=ip_count_at_limit,
         )
         if as_base64 and not isinstance(config, bytes):
             config = base64.b64encode(config.encode()).decode()
@@ -302,8 +333,10 @@ def setup_format_variables(user: UsersResponseWithInbounds, custom_variables: li
     return apply_custom_format_variables(format_variables, custom_variables)
 
 
-async def filter_hosts(hosts: list[SubscriptionInboundData], user_status: UserStatus) -> list[SubscriptionInboundData]:
-    return [host for host in hosts if not host.status or user_status in host.status]
+async def filter_hosts(
+    hosts: list[SubscriptionInboundData], user_status: UserStatus, extra_statuses: tuple[str, ...] = ()
+) -> list[SubscriptionInboundData]:
+    return [host for host in hosts if not host.status or any(value in host.status for value in (user_status, *extra_statuses))]
 
 
 async def process_host(
@@ -455,10 +488,19 @@ async def process_inbounds_and_tags(
     xray_template_overrides: dict[int, str] | None = None,
     randomize_order: bool = False,
     custom_variables: list | tuple | None = None,
+    ip_count_at_limit: int | None = None,
 ) -> str | bytes:
     proxy_settings = user.proxy_settings.dict()
     proxy_settings["_user_id"] = user.id
-    hosts = await filter_hosts(list((await host_manager.get_hosts()).values()), user.status)
+    conditions = []
+    if user.status in (UserStatus.active, UserStatus.on_hold):
+        if user.effective_hwid_limit:
+            conditions.append("device_limit_enabled")
+        if user.ip_limit:
+            conditions.append("ip_limit_reached" if ip_count_at_limit is not None else "ip_limit_enabled")
+    hosts_by_id = await host_manager.get_hosts()
+    host_ids = {id(host): host_id for host_id, host in hosts_by_id.items()} if user.admin_host_names else {}
+    hosts = await filter_hosts(list(hosts_by_id.values()), user.status, tuple(conditions))
     if randomize_order and len(hosts) > 1:
         random.shuffle(hosts)
 
@@ -484,7 +526,25 @@ async def process_inbounds_and_tags(
         inbound_copy, settings = result
 
         # Format remark and address with user variables
-        remark = _format_dynamic_value(inbound_copy.remark, format_variables)
+        limit_remark = inbound_copy.ip_limit_remark if ip_count_at_limit is not None else None
+        variables = (
+            {**format_variables, "IP_LIMIT": user.ip_limit, "IP_COUNT": ip_count_at_limit}
+            if limit_remark else format_variables
+        )
+        remark = _format_dynamic_value(limit_remark or inbound_copy.remark, variables)
+        host_id = host_ids.get(id(host_data))
+        alias = user.admin_host_names.get(host_id) if host_id is not None else None
+        if alias:
+            alias_variables = variables.copy()
+            alias_variables["HOST_NAME"] = remark
+            remark = _format_dynamic_value(alias, alias_variables)
+        elif (
+            user.config_name
+            and user.status in (UserStatus.active, UserStatus.on_hold)
+            and not limit_remark
+            and not (ip_count_at_limit is not None and "ip_limit_reached" in (inbound_copy.status or ()))
+        ):
+            remark = user.config_name.replace("{HOST_NAME}", remark)
         formatted_address = _format_dynamic_value(inbound_copy.address, format_variables)
         if has_markup_unsafe_chars(formatted_address):
             # Never valid, and links print the address unencoded; covers hosts saved before

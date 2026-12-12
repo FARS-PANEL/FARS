@@ -173,6 +173,8 @@ export type SystemPermissionsRead = boolean | {[key: string]: PermissionScope | 
 
 export interface SystemPermissions {
   read?: SystemPermissionsRead;
+  terminal?: boolean | null;
+  phpmyadmin?: boolean | null;
 }
 
 export type HwidsPermissionsRead = boolean | {[key: string]: PermissionScope | number} | null;
@@ -369,6 +371,9 @@ export interface RoleLimits {
  * Model for creating new admin accounts requiring username and password.
  */
 export interface AdminCreate {
+  can_rename_configs?: boolean | null;
+  deny_user_edit?: boolean | null;
+  deny_user_delete?: boolean | null;
   usage_coefficient?: number | null;
   expires_in_days?: number | null;
   can_manage_sub_admins?: boolean | null;
@@ -449,9 +454,13 @@ export interface AdminRoleData {
  * Complete admin model with all fields for database representation and API responses.
  */
 export interface AdminDetails {
+  can_rename_configs?: boolean | null;
+  deny_user_edit?: boolean | null;
+  deny_user_delete?: boolean | null;
   usage_coefficient?: number | null;
   expires_at?: string | null;
   parent_admin_id?: number | null;
+  created_by_username?: string | null;
   can_manage_sub_admins?: boolean;
   id?: number | null;
   username: string;
@@ -484,6 +493,9 @@ export const AdminModifyStatus = {
 } as const;
 
 export interface AdminModify {
+  can_rename_configs?: boolean | null;
+  deny_user_edit?: boolean | null;
+  deny_user_delete?: boolean | null;
   usage_coefficient?: number | null;
   expires_in_days?: number | null;
   can_manage_sub_admins?: boolean | null;
@@ -953,7 +965,16 @@ export interface SubscriptionTemplates {
   xray?: number | null;
 }
 
+export type HostDisplayStatus =
+  | UserStatus
+  | 'device_limit_enabled'
+  | 'device_limit_blocked'
+  | 'ip_limit_enabled'
+  | 'ip_limit_reached'
+
 export interface BaseHost {
+  device_limit_remark?: string | null;
+  ip_limit_remark?: string | null;
   id?: number | null;
   remark: string;
   address?: string[];
@@ -976,7 +997,7 @@ export interface BaseHost {
   use_sni_as_host?: boolean;
   vless_route?: string | null;
   priority: number;
-  status?: UserStatus[] | null;
+  status?: HostDisplayStatus[] | null;
   ech?: ECHSettings | null;
   pinned_peer_cert_sha256?: string | null;
   verify_peer_cert_by_name?: string[] | null;
@@ -1588,6 +1609,8 @@ export interface FinalMask {
  }
 
 export interface CreateHost {
+  device_limit_remark?: string | null;
+  ip_limit_remark?: string | null;
   id?: number | null;
   remark: string;
   address?: string[];
@@ -1610,7 +1633,7 @@ export interface CreateHost {
   use_sni_as_host?: boolean;
   vless_route?: string | null;
   priority: number;
-  status?: UserStatus[] | null;
+  status?: HostDisplayStatus[] | null;
   ech?: ECHSettings | null;
   pinned_peer_cert_sha256?: string | null;
   verify_peer_cert_by_name?: string[] | null;

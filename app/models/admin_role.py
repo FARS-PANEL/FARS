@@ -89,6 +89,8 @@ class SettingsPermissions(_ResourcePermissions):
 
 class SystemPermissions(_ResourcePermissions):
     read: RoleActionValue | None = None
+    terminal: bool | None = None
+    phpmyadmin: bool | None = None
 
 
 class HwidsPermissions(_ResourcePermissions):

@@ -1,9 +1,13 @@
 import asyncio
+import hmac
+import re
+import secrets
 import time
 
 from aiogram.types import Update
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
+from pydantic import HttpUrl, ValidationError
 
 from app.db import AsyncSession, get_db
 from app.db.crud.wireguard import get_subnet_usage
@@ -11,6 +15,7 @@ from app.models.admin import AdminDetails
 from app.models.settings import Telegram
 from app.models.system import (
     InboundSummary,
+    PhpMyAdminConfig,
     SystemResourceStats,
     SystemStats,
     SystemUsersStats,
@@ -27,9 +32,9 @@ from app.settings import telegram_settings
 from app.telegram import get_bot, get_dispatcher
 from app.utils import responses
 from app.utils.logger import EndpointFilter, get_logger
-from config import telegram_env_settings
+from config import database_settings, server_settings, telegram_env_settings
 
-from .authentication import require_permission
+from .authentication import get_current_session, require_permission
 
 system_operator = SystemOperation(operator_type=OperatorType.API)
 router = APIRouter(tags=["System"], prefix="/api", responses={401: responses._401})
@@ -56,6 +61,46 @@ async def get_system_resource_stats(
 ):
     """Fetch system resource stats without user metrics."""
     return await system_operator.get_system_resource_stats()
+
+
+@router.get("/system/phpmyadmin", response_model=PhpMyAdminConfig)
+async def get_phpmyadmin(admin: AdminDetails = Depends(get_current_session)) -> PhpMyAdminConfig:
+    if not admin.can_access_server_tool("phpmyadmin"):
+        raise HTTPException(403, "phpMyAdmin permission required")
+
+    if not database_settings.is_mysql:
+        return PhpMyAdminConfig(supported=False)
+
+    configured = server_settings.phpmyadmin_url
+    if not configured:
+        return PhpMyAdminConfig(supported=True)
+    try:
+        url = HttpUrl(configured)
+    except ValidationError:
+        return PhpMyAdminConfig(supported=True)
+    if (
+        url.scheme != "https"
+        or url.path != "/"
+        or any(part is not None for part in (url.username, url.password, url.query, url.fragment))
+    ):
+        return PhpMyAdminConfig(supported=True)
+    return PhpMyAdminConfig(supported=True, url=url)
+
+
+@router.post("/system/phpmyadmin/ticket")
+async def create_phpmyadmin_ticket(
+    admin: AdminDetails = Depends(get_current_session),
+) -> JSONResponse:
+    configuration = await get_phpmyadmin(admin)
+    secret = server_settings.phpmyadmin_signon_key
+    key = secret.get_secret_value() if secret else ""
+    if not configuration.url or not re.fullmatch(r"[a-f0-9]{64}", key):
+        raise HTTPException(503, "phpMyAdmin single sign-on is not configured")
+
+    payload = f"{int(time.time()) + 30}.{secrets.token_hex(16)}"
+    purpose = "ticket" if admin.is_owner else "ticket-reader"
+    signature = hmac.digest(bytes.fromhex(key), f"{purpose}:{payload}".encode(), "sha256").hex()
+    return JSONResponse({"ticket": f"{payload}.{signature}"}, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/system/users", response_model=SystemUsersStats)

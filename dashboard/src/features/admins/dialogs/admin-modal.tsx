@@ -108,6 +108,8 @@ export default function AdminModal({ isDialogOpen, onOpenChange, editingAdminId,
   const inheritedRoleId = creatingSubAdmin ? currentAdminDetails?.role?.id ?? selectedRoleId : selectedRoleId
   const isEditingCurrentAdmin = Boolean(editingAdmin && currentAdminDetails && ((currentAdminDetails.id != null && editingAdminId === currentAdminDetails.id) || form.getValues('username') === currentAdminDetails.username))
   const canSetUsageCoefficient = isOwner(currentAdminDetails)
+  const canGrantConfigNames = isOwner(currentAdminDetails) && selectedRoleId !== 1
+  const canRestrictUsers = isOwner(currentAdminDetails) && !inheritsRole && selectedRoleId !== 1
   const canSetValidity = selectedRoleId !== 1 && !isEditingCurrentAdmin
   const validityEnd = Date.parse(editingAdminExpiresAt ?? '')
   const validityEndText = Number.isFinite(validityEnd)
@@ -274,6 +276,9 @@ export default function AdminModal({ isDialogOpen, onOpenChange, editingAdminId,
       const validityDays = Number(values.expires_in_days) || null
       const usageCoefficient = typeof values.usage_coefficient === 'number' ? values.usage_coefficient : 1
       const editData = {
+        ...(canGrantConfigNames && form.formState.dirtyFields.can_rename_configs ? { can_rename_configs: Boolean(values.can_rename_configs) } : {}),
+        ...(canRestrictUsers && form.formState.dirtyFields.deny_user_edit ? { deny_user_edit: Boolean(values.deny_user_edit) } : {}),
+        ...(canRestrictUsers && form.formState.dirtyFields.deny_user_delete ? { deny_user_delete: Boolean(values.deny_user_delete) } : {}),
         ...(canSetUsageCoefficient && form.formState.dirtyFields.usage_coefficient ? { usage_coefficient: usageCoefficient } : {}),
         ...(canSetValidity && form.formState.dirtyFields.expires_in_days ? { expires_in_days: validityDays } : {}),
         password: values.password || undefined,
@@ -337,6 +342,8 @@ export default function AdminModal({ isDialogOpen, onOpenChange, editingAdminId,
           notification_enable: values.notification_enable || null,
           role_id: creatingSubAdmin ? inheritedRoleId : values.role_id,
           ...(inheritsRole ? {} : { permission_overrides: normalizePermissionOverrides(values.permission_overrides) }),
+          ...(canGrantConfigNames ? { can_rename_configs: Boolean(values.can_rename_configs) } : {}),
+          ...(canRestrictUsers ? { deny_user_edit: Boolean(values.deny_user_edit), deny_user_delete: Boolean(values.deny_user_delete) } : {}),
           ...(canGrantSubAdmins ? { can_manage_sub_admins: Boolean(values.can_manage_sub_admins) } : {}),
         }
         const createdAdmin = await addAdminMutation.mutateAsync({
@@ -515,6 +522,7 @@ export default function AdminModal({ isDialogOpen, onOpenChange, editingAdminId,
                   )}
                 />
                 <AdminDataLimitField form={form} requiresAssignedQuota={requiresAssignedQuota} />
+                {!inheritsRole && selectedRoleId !== 1 && <AdminUserCountField form={form} />}
                 {canSetUsageCoefficient && (
                   <FormField
                     control={form.control}
@@ -574,22 +582,58 @@ export default function AdminModal({ isDialogOpen, onOpenChange, editingAdminId,
                     )}
                   />
                 )}
-                {canGrantSubAdmins && (
-                  <FormField
-                    control={form.control}
-                    name="can_manage_sub_admins"
-                    render={({ field }) => (
-                      <FormItem className="bg-muted/25 col-span-full flex items-start gap-3 space-y-0 rounded-lg border p-4">
-                        <FormControl>
-                          <Checkbox checked={field.value ?? false} onCheckedChange={value => field.onChange(value === true)} className="mt-0.5" />
-                        </FormControl>
-                        <div className="space-y-1">
-                          <FormLabel className="cursor-pointer font-semibold">{t('admins.delegation.label')}</FormLabel>
-                          <FormDescription>{t('admins.delegation.description')}</FormDescription>
-                        </div>
-                      </FormItem>
+                {(canRestrictUsers || canGrantConfigNames || canGrantSubAdmins) && (
+                  <div className="col-span-full grid gap-2">
+                    {canRestrictUsers && (
+                      <div className="grid gap-2">
+                        {(['deny_user_edit', 'deny_user_delete'] as const).map(name => (
+                          <FormField
+                            key={name}
+                            control={form.control}
+                            name={name}
+                            render={({ field }) => (
+                              <FormItem className="flex items-center gap-2 rounded-md border p-3">
+                                <FormControl><Checkbox checked={Boolean(field.value)} onCheckedChange={value => field.onChange(value === true)} /></FormControl>
+                                <FormLabel>{t(name === 'deny_user_edit' ? 'admins.denyUserEdit' : 'admins.denyUserDelete')}</FormLabel>
+                              </FormItem>
+                            )}
+                          />
+                        ))}
+                      </div>
                     )}
-                  />
+                    {canGrantConfigNames && (
+                      <FormField
+                        control={form.control}
+                        name="can_rename_configs"
+                        render={({ field }) => (
+                          <FormItem className="flex items-center gap-3 rounded-md border p-3">
+                            <FormControl><Checkbox checked={Boolean(field.value)} onCheckedChange={value => field.onChange(value === true)} /></FormControl>
+                            <div>
+                              <FormLabel>{t('admins.renameConfigs')}</FormLabel>
+                              <FormDescription>{t('admins.renameConfigsHelp')}</FormDescription>
+                            </div>
+                          </FormItem>
+                        )}
+                      />
+                    )}
+                    {canGrantSubAdmins && (
+                      <FormField
+                        control={form.control}
+                        name="can_manage_sub_admins"
+                        render={({ field }) => (
+                          <FormItem className="flex items-start gap-3 space-y-0 rounded-md border p-3">
+                            <FormControl>
+                              <Checkbox checked={field.value ?? false} onCheckedChange={value => field.onChange(value === true)} className="mt-0.5" />
+                            </FormControl>
+                            <div className="space-y-1">
+                              <FormLabel className="cursor-pointer font-semibold">{t('admins.delegation.label')}</FormLabel>
+                              <FormDescription>{t('admins.delegation.description')}</FormDescription>
+                            </div>
+                          </FormItem>
+                        )}
+                      />
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -995,20 +1039,18 @@ export default function AdminModal({ isDialogOpen, onOpenChange, editingAdminId,
 
 type AdminForm = UseFormReturn<AdminFormValuesInput>
 
-function PermissionOverridesFields({ form }: { form: AdminForm }) {
+function AdminUserCountField({ form }: { form: AdminForm }) {
   const { t } = useTranslation()
-
   return (
-    <div className="space-y-3">
       <FormField
         control={form.control}
         name="permission_overrides.max_users"
         render={({ field }) => (
-          <FormItem>
-            <FormLabel className="text-xs">{t('adminRoles.limitFields.max_users', { defaultValue: 'Max users' })}</FormLabel>
+          <FormItem className="col-span-full">
+            <FormLabel className="text-xs">{t('admins.userCountLimit')}</FormLabel>
             <FormControl>
               <DecimalInput
-                placeholder={t('adminRoles.unlimited', { defaultValue: 'Unlimited' })}
+                placeholder={t('admins.inheritRoleLimit')}
                 value={typeof field.value === 'number' ? field.value : null}
                 emptyValue={null as any}
                 zeroValue={0}
@@ -1019,7 +1061,13 @@ function PermissionOverridesFields({ form }: { form: AdminForm }) {
           </FormItem>
         )}
       />
+  )
+}
 
+function PermissionOverridesFields({ form }: { form: AdminForm }) {
+
+  return (
+    <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <BytesLimitField form={form} name="permission_overrides.data_limit_min" labelKey="adminRoles.limitFields.data_limit_min" />
         <BytesLimitField form={form} name="permission_overrides.data_limit_max" labelKey="adminRoles.limitFields.data_limit_max" />

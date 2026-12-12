@@ -944,11 +944,9 @@ dependencies = [
     { name = "aiohttp" },
     { name = "aiohttp-socks" },
     { name = "aiorwlock" },
-    { name = "aiosqlite" },
     { name = "alembic" },
     { name = "apscheduler" },
     { name = "asyncmy", marker = "sys_platform != 'win32'" },
-    { name = "asyncpg" },
     { name = "bcrypt" },
     { name = "certifi" },
     { name = "click" },
@@ -980,6 +978,8 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "aiosqlite" },
+    { name = "asyncpg" },
     { name = "httpx" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pymysql" },
@@ -999,11 +999,9 @@ requires-dist = [
     { name = "aiohttp", specifier = ">=3.14.5" },
     { name = "aiohttp-socks", specifier = ">=0.12.0" },
     { name = "aiorwlock", specifier = ">=1.5.0" },
-    { name = "aiosqlite", specifier = ">=0.21.0" },
     { name = "alembic", specifier = ">=1.20.1" },
     { name = "apscheduler", specifier = ">=3.11.3" },
     { name = "asyncmy", marker = "sys_platform != 'win32'", specifier = ">=0.2.17" },
-    { name = "asyncpg", specifier = ">=0.32.0" },
     { name = "bcrypt", specifier = "==5.0.0" },
     { name = "certifi", specifier = ">=2026.10.23" },
     { name = "click", specifier = ">=8.5.0" },
@@ -1035,6 +1033,8 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "aiosqlite", specifier = ">=0.21.0" },
+    { name = "asyncpg", specifier = ">=0.32.0" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.6" },
     { name = "pymysql", specifier = ">=1.2.3" },

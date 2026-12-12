@@ -116,6 +116,13 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     ],
   },
   {
+    labelKey: 'serverTools',
+    actions: [
+      { resource: 'system', action: 'terminal' },
+      { resource: 'system', action: 'phpmyadmin' },
+    ],
+  },
+  {
     labelKey: 'settings',
     actions: [
       { resource: 'settings', action: 'read' },

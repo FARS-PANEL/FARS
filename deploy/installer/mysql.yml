@@ -17,8 +17,7 @@ services:
       test:
         - CMD-SHELL
         - >-
-          client=$$(command -v mariadb || command -v mysql) &&
-          MYSQL_PWD="$$MYSQL_PASSWORD" "$$client" --protocol=tcp -h 127.0.0.1
+          MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=tcp -h 127.0.0.1
           -u fars_panel -D fars_panel -e 'SELECT 1' >/dev/null
       interval: 5s
       timeout: 5s

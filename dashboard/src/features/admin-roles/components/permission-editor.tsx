@@ -138,7 +138,7 @@ export function PermissionEditor({ permissions, onPermissionsChange, className, 
                 return (
                   <div key={`${item.resource}.${item.action}`} className="bg-muted/40 flex min-h-10 items-center justify-between gap-3 rounded-md px-3 py-2">
                     <div className="flex min-w-0 flex-col gap-0.5">
-                      <span className="truncate text-xs font-medium">{showResourcePrefix ? `${resourceLabel} - ${actionLabel}` : actionLabel}</span>
+                      <span className={cn("text-xs font-medium", group.labelKey === "serverTools" ? "break-words" : "truncate")}>{showResourcePrefix ? `${resourceLabel} - ${actionLabel}` : actionLabel}</span>
                       {item.scoped && <span className="text-muted-foreground text-[10px]">{t('adminRoles.scopedBadge', { defaultValue: 'Scoped' })}</span>}
                     </div>
                     {item.scoped ? (
@@ -153,7 +153,7 @@ export function PermissionEditor({ permissions, onPermissionsChange, className, 
                         </SelectContent>
                       </Select>
                     ) : (
-                      <Switch checked={boolValue} onCheckedChange={checked => setPermission(item, checked)} />
+                      <Switch className="shrink-0" aria-label={actionLabel} checked={boolValue} onCheckedChange={checked => setPermission(item, checked)} />
                     )}
                   </div>
                 )

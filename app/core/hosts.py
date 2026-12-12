@@ -191,6 +191,8 @@ async def _prepare_subscription_inbound_data(
 
         return SubscriptionInboundData(
             remark=host.remark,
+            device_limit_remark=host.device_limit_remark,
+            ip_limit_remark=host.ip_limit_remark,
             inbound_tag=host.inbound_tag,
             protocol=protocol,
             address=list(host.address) if host.address else ["{SERVER_IP}"],
@@ -521,6 +523,8 @@ async def _prepare_subscription_inbound_data(
 
     return SubscriptionInboundData(
         remark=host.remark,
+        device_limit_remark=host.device_limit_remark,
+        ip_limit_remark=host.ip_limit_remark,
         inbound_tag=host.inbound_tag,
         protocol=protocol,
         masque_remote_dns=masque_remote_dns,

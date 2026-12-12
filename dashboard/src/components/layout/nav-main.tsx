@@ -18,7 +18,11 @@ import { useTranslation } from 'react-i18next'
 
 export function NavMain({
   items,
+  onNavigate,
+  showLabel = true,
 }: {
+  onNavigate?: () => void
+  showLabel?: boolean
   items: {
     title: string
     url: string
@@ -38,12 +42,13 @@ export function NavMain({
   const { setOpenMobile } = useSidebar()
 
   const handleNavigation = () => {
-    setOpenMobile(false)
+    if (onNavigate) onNavigate()
+    else setOpenMobile(false)
   }
 
   return (
     <SidebarGroup>
-      <SidebarGroupLabel>{t('platform')}</SidebarGroupLabel>
+      {showLabel && <SidebarGroupLabel>{t('platform')}</SidebarGroupLabel>}
       <SidebarMenu>
         {items.map(item => (
           <Collapsible key={item.title} defaultOpen={item.isActive || location.pathname.startsWith(item.url)}>

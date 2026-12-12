@@ -1,3 +1,4 @@
+import { MobileBottomNav } from '@/components/layout/mobile-bottom-nav'
 import { Footer } from '@/components/layout/footer'
 import { AppSidebar } from '@/components/layout/sidebar'
 import PageTransition from '@/components/layout/page-transition'
@@ -31,7 +32,7 @@ export default function DashboardLayout() {
         <CommandPalette />
         <div className="flex w-full flex-col lg:flex-row">
           <AppSidebar />
-          <SidebarInset className="dashboard-scroll scroll-smooth">
+          <SidebarInset className="dashboard-scroll scroll-smooth pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
             <VersionUpdateBanner />
             <div className="flex min-h-0 w-full flex-1 flex-col justify-between gap-y-4">
               <PageTransition duration={250} className="flex min-h-0 flex-1 flex-col">
@@ -40,6 +41,7 @@ export default function DashboardLayout() {
               <Footer />
             </div>
           </SidebarInset>
+          <MobileBottomNav />
         </div>
       </RouteGuard>
     </SidebarProvider>

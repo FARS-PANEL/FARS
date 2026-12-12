@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import { AdminDetails } from '@/service/api'
 import { ColumnDef, Row, Table } from '@tanstack/react-table'
 import { ChevronDown, MoreVertical, Pen, Power, PowerOff, RefreshCw, Trash2, Users, UserCheck, UserMinus, UserRound, UserRoundKey, UserX } from 'lucide-react'
@@ -10,7 +11,7 @@ import { cn } from '@/lib/utils'
 import { isOwner } from '@/utils/rbac'
 
 interface ColumnSetupProps {
-  t: (key: string) => string
+  t: TFunction
   handleSort: (column: string) => void
   filters: { sort?: string }
   currentAdminUsername?: string
@@ -128,6 +129,9 @@ export const setupColumns = ({
               <div className="flex items-center gap-x-1.5 overflow-hidden">
                 <span className="overflow-hidden text-sm font-medium text-ellipsis whitespace-nowrap">{row.getValue('username')}</span>
               </div>
+              <span className="text-muted-foreground truncate text-xs font-normal">
+                {t('admins.createdBy', { username: row.original.created_by_username || '—' })}
+              </span>
             </div>
           </div>
         </div>

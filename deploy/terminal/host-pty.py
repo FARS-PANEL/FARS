@@ -56,6 +56,7 @@ def bridge(fd: int) -> None:
 def main() -> None:
     pid, fd = pty.fork()
     if pid == 0:
+        os.chdir("/")
         os.environ["TERM"] = "xterm-256color"
         os.execv("/bin/bash", ["bash", "--noprofile", "--norc", "-i"])
     try:

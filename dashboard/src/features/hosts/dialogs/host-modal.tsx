@@ -16,7 +16,7 @@ import { CustomVariablesPopover, VariablesList, VariablesPopover } from '@/compo
 import useDirDetection from '@/hooks/use-dir-detection'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { cn } from '@/lib/utils'
-import { ClientTemplateType, type InboundSummary, UserStatus, getGetHostsQueryKey, getHosts, useGetClientTemplatesSimple } from '@/service/api'
+import { ClientTemplateType, type InboundSummary, type HostDisplayStatus, UserStatus, getGetHostsQueryKey, getHosts, useGetClientTemplatesSimple } from '@/service/api'
 import { queryClient } from '@/utils/query-client'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Cable, ChevronsLeftRightEllipsis, Copy, Pencil, GlobeLock, Info, Loader2, Lock, Network, Plus, Route, Trash2, X, ListTodo } from 'lucide-react'
@@ -116,6 +116,10 @@ const statusOptions = [
   { value: UserStatus.limited, label: 'hostsDialog.status.limited' },
   { value: UserStatus.expired, label: 'hostsDialog.status.expired' },
   { value: UserStatus.on_hold, label: 'hostsDialog.status.onHold' },
+  { value: 'device_limit_enabled' as const, label: 'hostsDialog.status.device_limit_enabled' },
+  { value: 'device_limit_blocked' as const, label: 'hostsDialog.status.device_limit_blocked' },
+  { value: 'ip_limit_enabled' as const, label: 'hostsDialog.status.ip_limit_enabled' },
+  { value: 'ip_limit_reached' as const, label: 'hostsDialog.status.ip_limit_reached' },
 ] as const
 
 const XRAY_TEMPLATE_INBOUND_DEFAULT_VALUE = '__xray_template_inbound_default__'
@@ -1073,7 +1077,7 @@ const HostModal: React.FC<HostModalProps> = ({ isDialogOpen, onOpenChange, onSub
                       </div>
                       <Select
                         value=""
-                        onValueChange={(value: UserStatus) => {
+                        onValueChange={(value: HostDisplayStatus) => {
                           if (!value) return
                           const currentValue = field.value || []
                           if (!currentValue.includes(value)) {
@@ -1120,7 +1124,7 @@ const HostModal: React.FC<HostModalProps> = ({ isDialogOpen, onOpenChange, onSub
                   <FormItem>
                     <div className="flex items-center gap-2">
                       <FormLabel>{t('remark')}</FormLabel>
-                      <VariablesPopover includeProtocolTransport />
+                      <VariablesPopover hostNameHelp includeProtocolTransport includeLimitVariables />
                       <CustomVariablesPopover />
                     </div>
                     <FormControl>

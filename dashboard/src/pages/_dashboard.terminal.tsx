@@ -11,25 +11,27 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useAdmin } from '@/hooks/use-admin'
 import { fetcher } from '@/service/http'
 import { getAuthToken } from '@/utils/authStorage'
-import { firstAllowedRoute, isOwner } from '@/utils/rbac'
+import { canAccessServerTool, firstAllowedRoute } from '@/utils/rbac'
 
-type TerminalState = 'idle' | 'connecting' | 'connected' | 'closed' | 'error'
+type TerminalState = 'idle' | 'connecting' | 'connected' | 'closed' | 'error' | 'proxyError' | 'hostError' | 'sessionError'
 
 export default function ServerTerminalPage() {
   const { t } = useTranslation()
   const { admin } = useAdmin()
-  const owner = isOwner(admin)
+  const allowed = canAccessServerTool(admin, 'terminal')
   const element = useRef<HTMLDivElement>(null)
-  const [requested, setRequested] = useState(false)
+  const [requested, setRequested] = useState(true)
   const [state, setState] = useState<TerminalState>('idle')
   const { data, isPending, isError } = useQuery({
     queryKey: ['host-terminal', admin?.id],
     queryFn: ({ signal }) => fetcher<{ enabled: boolean }>('/api/system/terminal', { signal }),
-    enabled: owner,
+    enabled: allowed,
     staleTime: 0,
     gcTime: 0,
   })
-  const enabled = owner && data?.enabled === true
+  const secureOrigin = location.protocol === 'https:' ||
+    (location.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname))
+  const enabled = allowed && secureOrigin && data?.enabled === true
 
   useEffect(() => {
     const target = element.current
@@ -51,6 +53,12 @@ export default function ServerTerminalPage() {
     terminal.loadAddon(fit)
     terminal.open(target)
     let ready = false
+    const deadline = window.setTimeout(() => {
+      socket.onclose = null
+      socket.close()
+      setState('proxyError')
+      setRequested(false)
+    }, 12000)
     const sendSize = () => {
       if (ready && socket.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ cols: Math.min(terminal.cols, 512), rows: Math.min(terminal.rows, 256) }))
@@ -64,6 +72,7 @@ export default function ServerTerminalPage() {
     socket.onopen = () => socket.send(token)
     socket.onmessage = event => {
       if (event.data === 'ready') {
+        window.clearTimeout(deadline)
         ready = true
         setState('connected')
         fit.fit()
@@ -73,10 +82,14 @@ export default function ServerTerminalPage() {
         terminal.write(new Uint8Array(event.data))
       }
     }
-    socket.onerror = () => setState('error')
     socket.onclose = event => {
+      window.clearTimeout(deadline)
+      const wasReady = ready
       ready = false
-      setState(event.code === 1000 ? 'closed' : 'error')
+      if (event.code === 1008) setState('sessionError')
+      else if (event.code === 1011) setState('hostError')
+      else if (event.code === 1000 && wasReady) setState('closed')
+      else setState(wasReady ? 'error' : 'proxyError')
       setRequested(false)
     }
     const encoder = new TextEncoder()
@@ -85,6 +98,7 @@ export default function ServerTerminalPage() {
     })
 
     return () => {
+      window.clearTimeout(deadline)
       socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null
       socket.close()
       observer.disconnect()
@@ -93,7 +107,7 @@ export default function ServerTerminalPage() {
     }
   }, [enabled, requested])
 
-  if (!owner) return <Navigate to={firstAllowedRoute(admin)} replace />
+  if (!allowed) return <Navigate to={firstAllowedRoute(admin)} replace />
 
   return (
     <div className="space-y-4 p-4 sm:p-6">
@@ -110,6 +124,8 @@ export default function ServerTerminalPage() {
             <p role="status">{t('serverTerminal.loading')}</p>
           ) : isError ? (
             <p role="alert">{t('serverTerminal.loadError')}</p>
+          ) : !secureOrigin ? (
+            <p role="alert">{t('serverTerminal.requiresHttps')}</p>
           ) : !enabled ? (
             <p>{t('serverTerminal.unconfigured')}</p>
           ) : (

@@ -119,40 +119,16 @@ FARS PANEL — это удобный, многофункциональный и 
 
 На сервере Linux выполните команду для нужной базы данных. Установщик при необходимости устанавливает Docker, собирает интерфейс и запускает панель и базу данных.
 
-**TimescaleDB**
-
-```bash
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database timescaledb
-```
-
-**SQLite**
-
-```bash
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database sqlite
-```
-
 **MySQL**
 
 ```bash
 sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database mysql
 ```
 
-**MariaDB**
-
-```bash
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database mariadb
-```
-
-**PostgreSQL**
-
-```bash
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database postgresql
-```
-
 Если вы скачали полный архив, распакуйте его и выполните команду из каталога проекта. Для выбора другой базы замените её имя.
 
 ```bash
-sudo bash ./install.sh install --database sqlite
+sudo bash ./install.sh install --database mysql
 ```
 
 Настройки хранятся в `/opt/fars-panel/.env`, данные — в томах Docker. Эти команды выводят журнал и создают одноразовый ключ владельца.
@@ -200,6 +176,8 @@ ssh -L 8000:127.0.0.1:8000 user@server
 Терминал находится под разделом узлов. После установки локального сокета владелец входит в ограниченную учётную запись хоста.
 
 [Host terminal installation](deploy/terminal/README.md)
+
+[Установка phpMyAdmin для MySQL](deploy/phpmyadmin/README.md)
 
 [Коэффициенты трафика и установка совместимого узла](deploy/inbound-usage/README.md)
 

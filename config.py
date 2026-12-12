@@ -1,7 +1,7 @@
 from functools import cached_property
 from typing import Any
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from role import Role
@@ -29,13 +29,24 @@ runtime_settings = RuntimeSettings()
 
 
 class DatabaseSettings(EnvSettings):
-    url: str = Field(default="sqlite+aiosqlite:///db.sqlite3", validation_alias="SQLALCHEMY_DATABASE_URL")
+    model_config = SettingsConfigDict(hide_input_in_errors=True)
+
+    url: str = Field(default="mysql+asyncmy://fars_panel@127.0.0.1:3306/fars_panel", validation_alias="SQLALCHEMY_DATABASE_URL")
     pool_size: int = Field(default=5, ge=1, validation_alias="SQLALCHEMY_POOL_SIZE")
     max_overflow: int = Field(default=5, ge=0, validation_alias="SQLALCHEMY_MAX_OVERFLOW")
     pool_recycle: int = Field(default=300, ge=-1, validation_alias="SQLALCHEMY_POOL_RECYCLE")
     pool_timeout: int = Field(default=5, gt=0, validation_alias="SQLALCHEMY_POOL_TIMEOUT")
     connect_timeout: int = Field(default=5, gt=0, validation_alias="SQLALCHEMY_CONNECT_TIMEOUT")
     echo_queries: bool = Field(default=False, validation_alias="ECHO_SQL_QUERIES")
+
+    @field_validator("url")
+    @classmethod
+    def validate_supported_database(cls, value: str) -> str:
+        if not runtime_settings.testing and not value.startswith(("mysql://", "mysql+")):
+            raise ValueError("FARS PANEL requires MySQL (SQLALCHEMY_DATABASE_URL).")
+        if value.startswith("mysql://"):
+            return "mysql+asyncmy://" + value.removeprefix("mysql://")
+        return value
 
     @cached_property
     def is_postgresql(self) -> bool:
@@ -71,6 +82,9 @@ class ServerSettings(EnvSettings):
     forwarded_allow_ips: str | list[str] = Field(default="127.0.0.1", validation_alias="UVICORN_FORWARDED_ALLOW_IPS")
     gzip_enabled: bool = Field(default=True, validation_alias="GZIP_ENABLED")
     host_terminal_enabled: bool = Field(default=False, validation_alias="FARS_HOST_TERMINAL_ENABLED")
+    host_terminal_origin: str | None = Field(default=None, validation_alias="FARS_HOST_TERMINAL_ORIGIN")
+    phpmyadmin_url: str | None = Field(default=None, validation_alias="FARS_PHPMYADMIN_URL")
+    phpmyadmin_signon_key: SecretStr | None = Field(default=None, validation_alias="FARS_PHPMYADMIN_SIGNON_KEY")
     gzip_minimum_size: int = Field(default=1000, ge=1, validation_alias="GZIP_MINIMUM_SIZE")
 
     @field_validator("ssl_ca_type")

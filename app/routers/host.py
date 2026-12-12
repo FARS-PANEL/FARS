@@ -1,17 +1,44 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.db import AsyncSession, get_db
+from app.db.crud.admin_host_name import list_admin_hosts, save_admin_host_name
 from app.models.admin import AdminDetails
-from app.models.host import BaseHost, BulkHostsActionResponse, BulkHostSelection, CreateHost, RemoveHostsResponse
+from app.models.host import AdminHostNameRow, AdminHostNameUpdate, BaseHost, BulkHostsActionResponse, BulkHostSelection, CreateHost, RemoveHostsResponse
 from app.operation import OperatorType
 from app.operation.host import HostOperation
 from app.utils import responses
 
-from .authentication import require_permission
+from .authentication import get_current, require_permission
 from .dependencies import get_host_list_query
 
 host_operator = HostOperation(operator_type=OperatorType.API)
 router = APIRouter(tags=["Host"], prefix="/api/host", responses={401: responses._401, 403: responses._403})
+
+
+async def require_my_hosts(admin: AdminDetails = Depends(get_current)) -> int:
+    if admin.id is None or admin.custom_api_key_id is not None or not (admin.is_owner or admin.can_rename_configs):
+        raise HTTPException(status_code=403, detail="Host name customization is disabled for this admin")
+    return admin.id
+
+
+@router.get("/mine", response_model=list[AdminHostNameRow])
+async def my_hosts(db: AsyncSession = Depends(get_db), admin_id: int = Depends(require_my_hosts)):
+    return [
+        AdminHostNameRow(id=host_id, original_name=original_name, name=name)
+        for host_id, original_name, name in await list_admin_hosts(db, admin_id)
+    ]
+
+
+@router.put("/mine/{host_id}", status_code=204)
+async def set_my_host_name(
+    host_id: int,
+    body: AdminHostNameUpdate,
+    db: AsyncSession = Depends(get_db),
+    admin_id: int = Depends(require_my_hosts),
+):
+    if not await save_admin_host_name(db, admin_id, host_id, body.name):
+        raise HTTPException(status_code=404, detail="Host not found")
+    return Response(status_code=204)
 
 
 @router.get("/{host_id}", response_model=BaseHost)

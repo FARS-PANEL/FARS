@@ -1277,6 +1277,50 @@ def test_custom_role_with_admin_update_can_modify_administrator(access_token):
         client.delete(f"/api/admin-role/{role['id']}", headers=auth_headers(access_token))
 
 
+def test_admin_manager_cannot_grant_or_take_over_server_tool_access(access_token):
+    owner = auth_headers(access_token)
+    role_ids = []
+    usernames = []
+    try:
+        for permissions in ({"admins": {"create": True, "update": True}}, {"system": {"terminal": True}}):
+            response = client.post(
+                "/api/admin-role",
+                headers=owner,
+                json={"name": unique_name("server_tool_role"), "permissions": permissions},
+            )
+            assert response.status_code == status.HTTP_201_CREATED
+            role_ids.append(response.json()["id"])
+
+        actor = create_admin(access_token, role_id=role_ids[0])
+        usernames.append(actor["username"])
+        target = create_admin(access_token, role_id=role_ids[1])
+        usernames.append(target["username"])
+        ordinary = create_admin(access_token, role_id=2)
+        usernames.append(ordinary["username"])
+        operator = auth_headers(_login(actor["username"], actor["password"]))
+
+        response = client.post(
+            "/api/admin",
+            headers=operator,
+            json={"username": unique_name("terminal_admin"), "password": strong_password("TerminalAccess"), "role_id": role_ids[1]},
+        )
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        assert response.json()["detail"] == "Server tool permission required to manage this role."
+        response = client.put(
+            f"/api/admin/{ordinary['username']}", headers=operator, json={"role_id": role_ids[1]}
+        )
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+        response = client.put(
+            f"/api/admin/{target['username']}", headers=operator, json={"password": strong_password("ResetAccess")}
+        )
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+    finally:
+        for username in usernames:
+            delete_admin(access_token, username)
+        for role_id in role_ids:
+            client.delete(f"/api/admin-role/{role_id}", headers=owner)
+
+
 # ---------------------------------------------------------------------------
 # Admin data_limit, status, and limited-access tests
 # ---------------------------------------------------------------------------
@@ -1555,6 +1599,7 @@ def test_delegated_admins_are_scoped_and_share_an_allocation(access_token):
         },
     )
     assert parent.status_code == 201, parent.text
+    assert parent.json()["created_by_username"] == "testadmin"
     parent_id = parent.json()["id"]
     unrelated = create_admin(access_token, username=unrelated_name)
 
@@ -1583,6 +1628,7 @@ def test_delegated_admins_are_scoped_and_share_an_allocation(access_token):
         assert child.status_code == 201, child.text
         child_id = child.json()["id"]
         assert child.json()["parent_admin_id"] == parent_id
+        assert child.json()["created_by_username"] == parent_name
         assert child.json()["role"]["id"] == 3
         assert not child.json()["can_manage_sub_admins"]
         assert not child.json()["role"]["permissions"]["admins"]
@@ -1591,6 +1637,7 @@ def test_delegated_admins_are_scoped_and_share_an_allocation(access_token):
         assert listing.status_code == 200, listing.text
         assert listing.json()["total"] == 1
         assert [row["id"] for row in listing.json()["admins"]] == [child_id]
+        assert listing.json()["admins"][0]["created_by_username"] == parent_name
 
         assert add_child(delegated, admin_username("overquota"), 401).status_code == 400
         assert add_child(delegated, admin_username("unlimited"), 0).status_code == 400

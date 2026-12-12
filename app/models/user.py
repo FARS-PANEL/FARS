@@ -172,6 +172,10 @@ class SubscriptionUserResponse(UserResponse):
 
 
 class UsersResponseWithInbounds(SubscriptionUserResponse):
+    config_name: str | None = Field(None, exclude=True)
+    host_name_admin_id: int | None = Field(None, exclude=True)
+    admin_host_names: dict[int, str] = Field(default_factory=dict, exclude=True)
+    effective_hwid_limit: int | None = Field(default=None, exclude=True)
     inbounds: list[str] | None = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)

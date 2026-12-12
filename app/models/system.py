@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, HttpUrl
 
 
 class InboundSummary(BaseModel):
@@ -7,6 +7,11 @@ class InboundSummary(BaseModel):
     network: str | None = None
     security: str | None = None
     fingerprint: str | None = None
+
+
+class PhpMyAdminConfig(BaseModel):
+    supported: bool
+    url: HttpUrl | None = None
 
 
 class SystemResourceStats(BaseModel):

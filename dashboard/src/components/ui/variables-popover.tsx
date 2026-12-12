@@ -4,7 +4,7 @@ import { useClipboard } from '@/hooks/use-clipboard'
 import { getGetGeneralSettingsQueryKey, useGetGeneralSettings } from '@/service/api'
 import type { General } from '@/service/api'
 import { useQueryClient } from '@tanstack/react-query'
-import { Braces, Info } from 'lucide-react'
+import { Braces, CircleAlert, Info } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -65,6 +65,9 @@ function useGeneralCustomVariables(customVariables?: CustomVariableDefinition[],
 interface VariablesPopoverProps {
   /** Whether to show protocol and transport variables (default: false) */
   includeProtocolTransport?: boolean
+  includeLimitVariables?: boolean
+  hostNameHelp?: boolean
+  includeOriginalHostName?: boolean
   /** Whether to show profile title variable (default: false) */
   includeProfileTitle?: boolean
   /** Whether to show format variable (default: false) */
@@ -81,6 +84,9 @@ interface VariablesPopoverProps {
 
 export function VariablesPopover({
   includeProtocolTransport = false,
+  includeLimitVariables = false,
+  hostNameHelp = false,
+  includeOriginalHostName = false,
   includeProfileTitle = false,
   includeFormat = false,
   customVariables,
@@ -94,15 +100,15 @@ export function VariablesPopover({
   const visibleCustomVariables = useGeneralCustomVariables(customVariables, open)
 
   const handleCopy = async (text: string) => {
-    await copy(text)
-    toast.success(t('usersTable.copied'))
+    if (await copy(text)) toast.success(t('usersTable.copied'))
+    else toast.error(t('myHosts.copyFailed'))
   }
 
   const VariableItem = ({ variable, translationKey }: { variable: string; translationKey: string }) => (
     <div className="flex min-w-0 items-center gap-1.5">
-      <code className="bg-muted/50 hover:bg-muted shrink-0 cursor-pointer rounded-sm px-1.5 py-0.5 text-[11px] transition-colors" onClick={() => handleCopy(variable)} title={t('copy')}>
+      <button type="button" className="bg-muted/50 hover:bg-muted shrink-0 cursor-pointer rounded-sm px-1.5 py-0.5 font-mono text-[11px] transition-colors" onClick={() => handleCopy(variable)} title={t('copy')}>
         {variable}
-      </code>
+      </button>
       <span className="text-muted-foreground min-w-0 truncate text-[11px]" title={t(translationKey)}>
         {t(translationKey)}
       </span>
@@ -112,9 +118,9 @@ export function VariablesPopover({
     const token = `{${variable.key}}`
     return (
       <div className="flex min-w-0 items-center gap-1.5">
-        <code className="bg-muted/50 hover:bg-muted shrink-0 cursor-pointer rounded-sm px-1.5 py-0.5 text-[11px] transition-colors" onClick={() => handleCopy(token)} title={t('copy')}>
+        <button type="button" className="bg-muted/50 hover:bg-muted shrink-0 cursor-pointer rounded-sm px-1.5 py-0.5 font-mono text-[11px] transition-colors" onClick={() => handleCopy(token)} title={t('copy')}>
           {token}
-        </code>
+        </button>
         <span className="text-muted-foreground min-w-0 truncate text-[11px]" title={variable.value}>
           {variable.value || t('hostsDialog.customVariables.emptyValue', { defaultValue: 'Empty value' })}
         </span>
@@ -124,6 +130,7 @@ export function VariablesPopover({
 
   const variablesList = (
     <div className="space-y-1">
+      {includeOriginalHostName && <VariableItem variable="{HOST_NAME}" translationKey="myHosts.originalVariable" />}
       {includeProfileTitle && (
         <>
           <VariableItem variable="{PROFILE_TITLE}" translationKey="hostsDialog.variables.profile_title" />
@@ -147,6 +154,14 @@ export function VariablesPopover({
           <VariableItem variable="{TRANSPORT}" translationKey="hostsDialog.variables.transport" />
         </>
       )}
+      {includeLimitVariables && (
+        <>
+          <VariableItem variable="{DEVICE_LIMIT}" translationKey="hostsDialog.variables.device_limit" />
+          <VariableItem variable="{DEVICE_COUNT}" translationKey="hostsDialog.variables.device_count" />
+          <VariableItem variable="{IP_LIMIT}" translationKey="hostsDialog.variables.ip_limit" />
+          <VariableItem variable="{IP_COUNT}" translationKey="hostsDialog.variables.ip_count" />
+        </>
+      )}
       <VariableItem variable="{ADMIN_USERNAME}" translationKey="hostsDialog.variables.admin_username" />
       {visibleCustomVariables.length > 0 && (
         <div className="mt-2 space-y-1 border-t pt-2">
@@ -162,8 +177,8 @@ export function VariablesPopover({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="icon" className="h-auto w-auto p-0 hover:bg-transparent">
-          <Info className="text-muted-foreground h-3.5 w-3.5" />
+        <Button type="button" variant="ghost" size="icon" aria-label={t('myHosts.variableHelp')} className="h-7 w-7">
+          {hostNameHelp ? <CircleAlert className="text-muted-foreground size-4" /> : <Info className="text-muted-foreground size-3.5" />}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[280px] p-3 sm:w-[320px]" side={side} align={align} sideOffset={sideOffset}>

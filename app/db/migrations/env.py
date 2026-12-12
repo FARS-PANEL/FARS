@@ -108,6 +108,8 @@ def run_migrations_offline() -> None:
     with context.begin_transaction():
         context.run_migrations()
 def do_run_migrations(connection: Connection) -> None:
+    if getattr(connection.dialect, "is_mariadb", False):
+        raise RuntimeError("FARS PANEL requires a MySQL server.")
     context.configure(
         connection=connection,
         target_metadata=target_metadata,

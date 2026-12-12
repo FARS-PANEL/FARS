@@ -7,7 +7,6 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 
 from app.db import GetDB
-from app.db.models import AdminStatus
 from app.models.admin import AdminDetails, admin_access_expired
 from app.utils.logger import get_logger
 from config import server_settings
@@ -21,26 +20,38 @@ SOCKET_PATH = Path("/run/fars-terminal/terminal.sock")
 
 @router.get("")
 async def terminal_status(admin: AdminDetails = Depends(get_current_session)) -> dict[str, bool]:
-    if not admin.is_owner:
-        raise HTTPException(403, "Only the owner can access the host terminal")
+    if not admin.can_access_server_tool("terminal"):
+        raise HTTPException(403, "Host terminal permission required")
     return {"enabled": server_settings.host_terminal_enabled and SOCKET_PATH.is_socket()}
 
 
+def _origin_parts(value: str) -> tuple[str, str, int] | None:
+    origin = urlsplit(value)
+    if (
+        origin.hostname is None
+        or origin.username is not None
+        or origin.password is not None
+        or origin.path not in ("", "/")
+        or origin.query
+        or origin.fragment
+    ):
+        return None
+    if origin.scheme == "https":
+        return origin.scheme, origin.hostname, origin.port or 443
+    if origin.scheme == "http" and origin.hostname in ("localhost", "127.0.0.1", "::1"):
+        return origin.scheme, origin.hostname, origin.port or 80
+    return None
+
+
 def _allowed_origin(ws: WebSocket) -> bool:
-    origin = urlsplit(ws.headers.get("origin", ""))
-    host = ws.headers.get("host", "")
-    return bool(
-        origin.netloc
-        and origin.netloc.lower() == host.lower()
-        and origin.username is None
-        and (
-            origin.scheme == "https"
-            or (origin.scheme == "http" and origin.hostname in ("localhost", "127.0.0.1", "::1"))
-        )
-    )
+    origin = _origin_parts(ws.headers.get("origin", ""))
+    if origin is None:
+        return False
+    expected = server_settings.host_terminal_origin or f"{origin[0]}://{ws.headers.get('host', '')}"
+    return origin == _origin_parts(expected)
 
 
-async def _owner_session(token: str) -> AdminDetails | None:
+async def _terminal_session(token: str) -> AdminDetails | None:
     async with GetDB() as db:
         try:
             admin = await get_admin(db, token)
@@ -48,7 +59,7 @@ async def _owner_session(token: str) -> AdminDetails | None:
             if exc.status_code not in (401, 403):
                 raise
             return None
-    if admin and admin.is_owner and admin.status == AdminStatus.active and not admin_access_expired(admin.expires_at):
+    if admin and admin.can_access_server_tool("terminal") and not admin_access_expired(admin.expires_at):
         return admin
     return None
 
@@ -87,7 +98,7 @@ async def _forward_output(ws: WebSocket, reader: asyncio.StreamReader) -> None:
 async def _watch_session(token: str) -> None:
     while True:
         await asyncio.sleep(15)
-        if not await _owner_session(token):
+        if not await _terminal_session(token):
             return
 
 
@@ -107,12 +118,17 @@ async def terminal_connect(ws: WebSocket) -> None:
     close_code = 1000
     try:
         token = await asyncio.wait_for(ws.receive_text(), timeout=5)
-        admin = await _owner_session(token) if len(token) <= 8192 else None
+        admin = await _terminal_session(token) if len(token) <= 8192 else None
         if not admin:
             close_code = 1008
             return
-        reader, writer = await asyncio.wait_for(asyncio.open_unix_connection(SOCKET_PATH), timeout=3)
-        logger.info("Host terminal opened by owner %s", admin.username)
+        try:
+            reader, writer = await asyncio.wait_for(asyncio.open_unix_connection(SOCKET_PATH), timeout=3)
+        except (OSError, TimeoutError) as exc:
+            logger.warning("Host terminal socket unavailable: %s", exc)
+            close_code = 1011
+            return
+        logger.info("Host terminal opened by admin %s", admin.username)
         await ws.send_text("ready")
         tasks = {
             asyncio.create_task(_forward_input(ws, writer)),

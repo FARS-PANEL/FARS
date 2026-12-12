@@ -3,9 +3,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
+from pydantic import ConfigDict
+from sqlalchemy import select
 
 from app import notification
 from app.db import AsyncSession, get_db
+from app.db.base import begin_immediate_if_sqlite
+from app.db.models import Admin
 from app.models.admin import (
     ADMIN_ACCESS_EXPIRED,
     AdminCreate,
@@ -23,6 +27,7 @@ from app.models.admin import (
     Token,
     admin_access_expired,
 )
+from app.models.notification_enable import UserNotificationEnable
 from app.models.stats import UserUsageStatsList
 from app.operation import OperatorType
 from app.operation.admin import AdminOperation
@@ -32,6 +37,7 @@ from app.utils.request import get_client_ip
 
 from .authentication import (
     get_current,
+    get_current_session,
     get_current_with_metrics,
     require_permission,
     validate_admin,
@@ -184,6 +190,30 @@ async def remove_admin_by_id(
 def get_current_admin(admin: AdminDetails = Depends(get_current_with_metrics)):
     """Retrieve the current authenticated admin."""
     return admin
+
+
+class PersonalNotificationSettings(UserNotificationEnable):
+    model_config = ConfigDict(extra="forbid")
+
+
+@router.patch("/me/notifications", response_model=UserNotificationEnable)
+async def change_personal_notifications(
+    settings: PersonalNotificationSettings,
+    db: AsyncSession = Depends(get_db),
+    admin: AdminDetails = Depends(get_current_session),
+):
+    if admin.id is None:
+        raise HTTPException(403, "A stored panel account is required")
+    await begin_immediate_if_sqlite(db)
+    account = await db.scalar(
+        select(Admin).where(Admin.id == admin.id).with_for_update().execution_options(populate_existing=True)
+    )
+    if account is None:
+        raise HTTPException(403, "Panel account unavailable")
+    updated = (account.notification_enable or {}) | settings.model_dump(exclude_unset=True)
+    account.notification_enable = UserNotificationEnable.model_validate(updated).model_dump()
+    await db.commit()
+    return updated
 
 
 @router.get("s", response_model=AdminsResponse)

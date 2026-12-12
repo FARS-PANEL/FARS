@@ -3,7 +3,7 @@
 from fastapi import status
 
 from tests.api import client
-from tests.api.helpers import auth_headers, create_admin, delete_admin, unique_name
+from tests.api.helpers import auth_headers, create_admin, create_user, delete_admin, delete_user, unique_name
 
 # What the dashboard admin dialog sends on save when the admin has no overrides.
 DASHBOARD_EMPTY_OVERRIDES = {
@@ -25,7 +25,10 @@ def _limited_admin(access_token: str) -> tuple[dict, dict, str]:
         headers=auth_headers(access_token),
         json={
             "name": unique_name("role_self_limits"),
-            "permissions": {"admins": {"read": True, "update": True}},
+            "permissions": {
+                "admins": {"read": True, "update": True},
+                "users": {"create": True, "read": True, "update": True, "delete": True},
+            },
             "limits": {"max_users": 5},
             "features": {},
             "access": {},
@@ -108,4 +111,34 @@ def test_limited_admin_can_resend_unchanged_non_null_override(access_token):
         assert response.status_code == status.HTTP_200_OK, response.text
         assert response.json()["note"] == "edited by myself"
     finally:
+        _cleanup(access_token, role, admin)
+
+
+def test_per_admin_user_controls_apply_to_api_requests(access_token):
+    role, admin, token = _limited_admin(access_token)
+    user = None
+    try:
+        user = create_user(token)
+        response = client.put(
+            f"/api/admin/by-id/{admin['id']}",
+            headers=auth_headers(access_token),
+            json={"deny_user_edit": True, "deny_user_delete": True, "permission_overrides": {"max_users": 1}},
+        )
+        assert response.status_code == status.HTTP_200_OK, response.text
+        headers = auth_headers(token)
+        user_url = f"/api/user/by-id/{user['id']}"
+        assert client.put(user_url, headers=headers, json={"note": "blocked"}).status_code == status.HTTP_403_FORBIDDEN
+        assert client.delete(user_url, headers=headers).status_code == status.HTTP_403_FORBIDDEN
+        response = client.post(
+            "/api/user", headers=headers, json={"username": unique_name("over_limit"), "proxy_settings": {}}
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST, response.text
+        assert "User limit reached" in response.text
+        response = client.put(
+            f"/api/admin/by-id/{admin['id']}", headers=headers, json={"deny_user_edit": False}
+        )
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+    finally:
+        if user:
+            delete_user(access_token, user["username"])
         _cleanup(access_token, role, admin)

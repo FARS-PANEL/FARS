@@ -24,7 +24,7 @@ i18n
         caches: ['localStorage'],
       },
       backend: {
-        loadPath: joinURL(import.meta.env.BASE_URL, `statics/locales/{{lng}}.json`),
+        loadPath: joinURL(import.meta.env.BASE_URL, `statics/locales/{{lng}}.json?v=${__LOCALE_REVISION__}`),
       },
     },
     function (err) {

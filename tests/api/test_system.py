@@ -1,13 +1,16 @@
 import asyncio
+import hmac
 import socket
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import AsyncMock
 
 from fastapi import WebSocketDisconnect, status
-from pytest import MonkeyPatch, raises
+from pydantic import SecretStr
+from pytest import MonkeyPatch, mark, raises
 
 from app.db.models import Admin, AdminRole, System
 from app.models.admin import hash_password as _hash_password
@@ -53,7 +56,7 @@ def test_system_resource_stats_excludes_user_metrics(access_token, monkeypatch: 
     assert "online_users" not in body
 
 
-def test_system_users_stats_requires_users_read_not_system_read():
+def test_system_users_stats_requires_users_read_not_system_read(monkeypatch):
     username = unique_name("system_users_admin")
     password = "SystemUsers#123"
     role_name = unique_name("system_users_role")
@@ -102,6 +105,10 @@ def test_system_users_stats_requires_users_read_not_system_read():
         resources_response = client.get("/api/system/resources", headers=headers)
         assert resources_response.status_code == status.HTTP_403_FORBIDDEN
 
+        phpmyadmin_response = client.get("/api/system/phpmyadmin", headers=headers)
+        assert phpmyadmin_response.status_code == status.HTTP_403_FORBIDDEN
+        assert client.post("/api/system/phpmyadmin/ticket", headers=headers).status_code == status.HTTP_403_FORBIDDEN
+
         terminal_response = client.get("/api/system/terminal", headers=headers)
         assert terminal_response.status_code == status.HTTP_403_FORBIDDEN
         monkeypatch = MonkeyPatch()
@@ -115,6 +122,32 @@ def test_system_users_stats_requires_users_read_not_system_read():
 
         legacy_response = client.get("/api/system", headers=headers)
         assert legacy_response.status_code == status.HTTP_403_FORBIDDEN
+
+        async def set_server_permissions(**permissions):
+            async with TestSession() as session:
+                role = await session.get(AdminRole, role_id)
+                role.permissions = {"users": {"read": True}, "system": permissions}
+                await session.commit()
+
+        from app.routers import system
+
+        key = bytes.fromhex("ac" * 32)
+        monkeypatch.setattr(system, "database_settings", type(system.database_settings)(SQLALCHEMY_DATABASE_URL="mysql+asyncmy://db/fars_panel"))
+        monkeypatch.setattr(system.server_settings, "phpmyadmin_url", "https://db.example.test/")
+        monkeypatch.setattr(system.server_settings, "phpmyadmin_signon_key", SecretStr(key.hex()))
+
+        asyncio.run(set_server_permissions(terminal=True, phpmyadmin=False))
+        assert client.get("/api/system/terminal", headers=headers).status_code == status.HTTP_200_OK
+        assert client.post("/api/system/phpmyadmin/ticket", headers=headers).status_code == status.HTTP_403_FORBIDDEN
+
+        asyncio.run(set_server_permissions(terminal=False, phpmyadmin=True))
+        assert client.get("/api/system/terminal", headers=headers).status_code == status.HTTP_403_FORBIDDEN
+        assert client.get("/api/system/phpmyadmin", headers=headers).status_code == status.HTTP_200_OK
+        response = client.post("/api/system/phpmyadmin/ticket", headers=headers)
+        assert response.status_code == status.HTTP_200_OK
+        payload, signature = response.json()["ticket"].rsplit(".", 1)
+        assert hmac.compare_digest(signature, hmac.digest(key, f"ticket-reader:{payload}".encode(), "sha256").hex())
+        assert not hmac.compare_digest(signature, hmac.digest(key, f"ticket:{payload}".encode(), "sha256").hex())
     finally:
         asyncio.run(_cleanup(role_id, admin_id))
 
@@ -137,6 +170,31 @@ def test_host_terminal_owner_status_and_origin(access_token, monkeypatch, tmp_pa
         ws.send_text("invalid-session")
         with raises(WebSocketDisconnect) as error:
             ws.receive_text()
+    assert error.value.code == 1008
+
+
+def test_host_terminal_proxy_origin_and_unavailable_socket(access_token, monkeypatch, tmp_path):
+    from app.routers import terminal
+
+    monkeypatch.setattr(terminal, "SOCKET_PATH", tmp_path / "missing.sock")
+    monkeypatch.setattr(terminal.server_settings, "host_terminal_enabled", True)
+    with client.websocket_connect("/api/system/terminal/connect", headers={"origin": "https://testserver:443"}) as ws:
+        ws.send_text(access_token)
+        with raises(WebSocketDisconnect) as error:
+            ws.receive_text()
+    assert error.value.code == 1011
+
+    monkeypatch.setattr(terminal.server_settings, "host_terminal_origin", "https://panel.example.com")
+    with client.websocket_connect("/api/system/terminal/connect", headers={"origin": "https://panel.example.com"}) as ws:
+        ws.send_text(access_token)
+        with raises(WebSocketDisconnect) as error:
+            ws.receive_text()
+    assert error.value.code == 1011
+
+    with raises(WebSocketDisconnect) as error, client.websocket_connect(
+        "/api/system/terminal/connect", headers={"origin": "https://testserver"}
+    ):
+        pass
     assert error.value.code == 1008
 
 
@@ -179,3 +237,53 @@ def test_host_terminal_connects_to_real_pty(access_token, monkeypatch, tmp_path)
                     ws.receive_bytes()
             assert closed.value.code == 1000
         service.result(timeout=12)
+
+
+@mark.parametrize(
+    ("driver", "configured", "expected"),
+    [
+        ("sqlite+aiosqlite", "https://db.example.test/", {"supported": False, "url": None}),
+        ("postgresql+asyncpg", "https://db.example.test/", {"supported": False, "url": None}),
+        ("mysql+asyncmy", "https://db.example.test/", {"supported": True, "url": "https://db.example.test/"}),
+        ("mariadb+asyncmy", "https://db.example.test/", {"supported": True, "url": "https://db.example.test/"}),
+        ("mysql+asyncmy", None, {"supported": True, "url": None}),
+        ("mysql+asyncmy", "https://db.example.test/nested/", {"supported": True, "url": None}),
+        ("mysql+asyncmy", "http://db.example.test/", {"supported": True, "url": None}),
+        ("mysql+asyncmy", "https://user:pass@db.example.test/", {"supported": True, "url": None}),
+        ("mysql+asyncmy", "https://db.example.test/?token=demo", {"supported": True, "url": None}),
+    ],
+)
+def test_phpmyadmin_owner_checks_database_type(access_token, monkeypatch, driver, configured, expected):
+    from app.routers import system
+
+    monkeypatch.setattr(system, "database_settings", type(system.database_settings)(SQLALCHEMY_DATABASE_URL=f"{driver}://db/fars_panel"))
+    monkeypatch.setattr(system.server_settings, "phpmyadmin_url", configured)
+
+    assert client.get("/api/system/phpmyadmin").status_code == status.HTTP_401_UNAUTHORIZED
+    response = client.get("/api/system/phpmyadmin", headers=auth_headers(access_token))
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == expected
+
+
+def test_phpmyadmin_owner_ticket_is_short_lived_and_signed(access_token, monkeypatch):
+    from app.routers import system
+
+    monkeypatch.setattr(system, "database_settings", type(system.database_settings)(SQLALCHEMY_DATABASE_URL="mysql+asyncmy://db/fars_panel"))
+    monkeypatch.setattr(system.server_settings, "phpmyadmin_url", "https://db.example.test/")
+    monkeypatch.setattr(system.server_settings, "phpmyadmin_signon_key", None)
+    headers = auth_headers(access_token)
+    endpoint = "/api/system/phpmyadmin/ticket"
+    assert client.post(endpoint).status_code == status.HTTP_401_UNAUTHORIZED
+    assert client.post(endpoint, headers=headers).status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+
+    key = bytes.fromhex("ac" * 32)
+    monkeypatch.setattr(system.server_settings, "phpmyadmin_signon_key", SecretStr(key.hex()))
+    response = client.post(endpoint, headers=headers)
+    assert response.status_code == status.HTTP_200_OK
+    assert response.headers["cache-control"] == "no-store"
+    payload, signature = response.json()["ticket"].rsplit(".", 1)
+    expiry, nonce = payload.split(".")
+    assert 0 < int(expiry) - int(time.time()) <= 30
+    assert len(nonce) == 32
+    assert hmac.compare_digest(signature, hmac.digest(key, f"ticket:{payload}".encode(), "sha256").hex())
+    assert client.post(endpoint, headers=headers).json()["ticket"] != response.json()["ticket"]

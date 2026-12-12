@@ -7,7 +7,7 @@ import { Monitor, Moon, Sun } from 'lucide-react'
 import { useCallback, useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 
-export function ThemeToggle() {
+export function ThemeToggle({ abovePopover = false }: { abovePopover?: boolean } = {}) {
   const { setTheme } = useTheme()
   const { t } = useTranslation()
 
@@ -32,7 +32,7 @@ export function ThemeToggle() {
           <Button variant="outline" size="icon" className="h-8 w-8 transition-colors duration-200">
             <Sun className="transition-all duration-300 ease-in-out dark:hidden" />
             <Moon className="hidden transition-all duration-300 ease-in-out dark:block" />
-            <span className="sr-only">{t('theme.toggle')}</span>
+            <span className="sr-only">{t('theme.selectTheme')}</span>
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-48 p-2" side="right" align="start">
@@ -63,10 +63,10 @@ export function ThemeToggle() {
         <Button variant="outline" size="icon" className="transition-colors duration-200">
           <Sun className="transition-all duration-300 ease-in-out dark:hidden" />
           <Moon className="hidden transition-all duration-300 ease-in-out dark:block" />
-          <span className="sr-only">{t('theme.toggle')}</span>
+          <span className="sr-only">{t('theme.selectTheme')}</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top" className="transition-all duration-200 ease-in-out">
+      <DropdownMenuContent align="start" side="top" className={abovePopover ? 'z-70' : undefined}>
         <DropdownMenuItem onClick={() => toggleTheme('light')} className="hover:bg-accent transition-colors duration-150">
           <Sun className="mr-2 h-4 w-4 transition-transform duration-200 hover:scale-110" />
           {t('theme.light')}

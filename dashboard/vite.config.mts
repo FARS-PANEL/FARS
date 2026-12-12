@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
@@ -7,7 +9,14 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 const shellJavaScript = new Set<string>()
 
+const localeHash = createHash('sha256')
+for (const lang of ['en', 'fa', 'ru', 'zh']) {
+  localeHash.update(readFileSync(path.resolve(import.meta.dirname, `public/statics/locales/${lang}.json`)))
+}
+const localeRevision = localeHash.digest('hex').slice(0, 12)
+
 export default defineConfig({
+  define: { __LOCALE_REVISION__: JSON.stringify(localeRevision) },
   base: process.env.BASE_URL,
   clearScreen: false,
   server: {

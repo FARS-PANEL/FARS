@@ -25,6 +25,8 @@ const BulkExpirePage = lazyWithChunkRecovery(() => import('../pages/_dashboard.b
 const BulkGroupsPage = lazyWithChunkRecovery(() => import('../pages/_dashboard.bulk.groups'))
 const BulkProxyPage = lazyWithChunkRecovery(() => import('../pages/_dashboard.bulk.proxy'))
 const Groups = lazyWithChunkRecovery(() => import('../pages/_dashboard.groups'))
+const PersonalNotifications = lazyWithChunkRecovery(() => import('../pages/_dashboard.notifications'))
+const MyHosts = lazyWithChunkRecovery(() => import('../pages/_dashboard.my-hosts'))
 const Hosts = lazyWithChunkRecovery(() => import('../pages/_dashboard.hosts'))
 const Nodes = lazyWithChunkRecovery(() => import('../pages/_dashboard.nodes'))
 const NodesPage = lazyWithChunkRecovery(() => import('../pages/_dashboard.nodes._index'))
@@ -42,6 +44,7 @@ const Statistics = lazyWithChunkRecovery(() => import('../pages/_dashboard.stati
 const TemplatesLayout = lazyWithChunkRecovery(() => import('../pages/_dashboard.templates'))
 const UserTemplates = lazyWithChunkRecovery(() => import('../pages/_dashboard.templates.user'))
 const ClientTemplates = lazyWithChunkRecovery(() => import('../pages/_dashboard.templates.client'))
+const PhpMyAdmin = lazyWithChunkRecovery(() => import('../pages/_dashboard.phpmyadmin'))
 const ServerTerminal = lazyWithChunkRecovery(() => import('../pages/_dashboard.terminal'))
 const Users = lazyWithChunkRecovery(() => import('../pages/_dashboard.users'))
 const Login = lazyWithChunkRecovery(() => import('../pages/login'))
@@ -130,10 +133,34 @@ export const router = createHashRouter([
         ),
       },
       {
+        path: '/notifications',
+        element: (
+          <Suspense fallback={<LoadingSpinner />}>
+            <PersonalNotifications />
+          </Suspense>
+        ),
+      },
+      {
+        path: '/my-hosts',
+        element: (
+          <Suspense fallback={<LoadingSpinner />}>
+            <MyHosts />
+          </Suspense>
+        ),
+      },
+      {
         path: '/hosts',
         element: (
           <Suspense fallback={<LoadingSpinner />}>
             <Hosts />
+          </Suspense>
+        ),
+      },
+      {
+        path: '/phpmyadmin',
+        element: (
+          <Suspense fallback={<LoadingSpinner />}>
+            <PhpMyAdmin />
           </Suspense>
         ),
       },

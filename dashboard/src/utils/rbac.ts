@@ -13,6 +13,9 @@ const SUB_ADMIN_ACTIONS = new Set(['read', 'read_simple', 'create', 'update', 'd
 const READ_ACTIONS = new Set(['read', 'read_simple', 'read_general', 'logs', 'stats'])
 
 export const isOwner = (admin: AdminDetails | null | undefined) => admin?.role?.is_owner === true
+export const canAccessServerTool = (admin: AdminDetails | null | undefined, tool: 'terminal' | 'phpmyadmin') =>
+  !!admin && admin.status === 'active' && (isOwner(admin) || admin.role?.permissions?.system?.[tool] === true)
+
 export const isLimited = (admin: AdminDetails | null | undefined) => admin?.status === 'limited' || admin?.is_limited === true
 
 export const hasPermission = (admin: AdminDetails | null | undefined, resource: string, action: string) => {
@@ -69,9 +72,15 @@ export const firstAllowedRoute = (admin: AdminDetails | null | undefined) => {
   return '/settings/theme'
 }
 
+export const canManageMyHosts = (admin: AdminDetails | null | undefined) =>
+  admin?.id != null && (isOwner(admin) || admin.can_rename_configs === true)
+
 export const canAccessRoute = (admin: AdminDetails | null | undefined, pathname: string) => {
   if (!admin) return false
-  if (pathname === '/terminal') return isOwner(admin)
+  if (pathname === '/notifications') return admin.id != null
+  if (pathname === '/my-hosts') return canManageMyHosts(admin)
+  if (pathname === '/terminal') return canAccessServerTool(admin, 'terminal')
+  if (pathname === '/phpmyadmin') return canAccessServerTool(admin, 'phpmyadmin')
   if (pathname === '/') return hasPermission(admin, 'system', 'read')
   if (pathname.startsWith('/theme') || pathname.startsWith('/settings/theme')) return true
   if (pathname.startsWith('/users')) return hasPermission(admin, 'users', 'read')

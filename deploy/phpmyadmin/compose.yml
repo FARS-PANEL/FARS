@@ -1,0 +1,129 @@
+services:
+  fars-panel:
+    environment:
+      FARS_PHPMYADMIN_SIGNON_KEY: "${FARS_PHPMYADMIN_SIGNON_KEY:?Generate a phpMyAdmin sign-on key}"
+  phpmyadmin:
+    image: phpmyadmin:5.2-apache
+    restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      PMA_HOST: database
+      PMA_PORT: "3306"
+      FARS_PMA_READER_PASSWORD: "${FARS_PHPMYADMIN_READER_PASSWORD:-}"
+      FARS_PMA_DB_PASSWORD: "${DB_PASSWORD:?Set DB_PASSWORD in .installer.env}"
+      FARS_PHPMYADMIN_SIGNON_KEY: "${FARS_PHPMYADMIN_SIGNON_KEY:?Generate a phpMyAdmin sign-on key}"
+      FARS_PANEL_FRAME_ORIGIN: "${FARS_PANEL_FRAME_ORIGIN:-'none'}"
+    entrypoint:
+      - bash
+      - -ec
+      - |
+        origin="$$FARS_PANEL_FRAME_ORIGIN"
+        if [[ "$$origin" != "'none'" && ! "$$origin" =~ ^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?$$ ]]; then
+          echo 'FARS_PANEL_FRAME_ORIGIN must be an HTTPS origin without a path.' >&2
+          exit 1
+        fi
+        a2enmod headers >/dev/null
+        exec /docker-entrypoint.sh apache2-foreground
+    configs:
+      - source: fars-phpmyadmin-config
+        target: /etc/phpmyadmin/config.user.inc.php
+      - source: fars-phpmyadmin-sign-on
+        target: /etc/phpmyadmin/fars-sso.inc.php
+      - source: fars-phpmyadmin-login
+        target: /var/www/html/fars-login.php
+      - source: fars-phpmyadmin-frame
+        target: /etc/apache2/conf-enabled/fars-panel-frame.conf
+    ports:
+      - "127.0.0.1:${FARS_PHPMYADMIN_PORT:-8089}:80"
+
+configs:
+  fars-phpmyadmin-config:
+    content: |
+      <?php
+      require_once '/etc/phpmyadmin/fars-sso.inc.php';
+      $$session = $$_COOKIE['__Host-fars-pma'] ?? null;
+      $$owner = fars_verify($$session, 'session', 900) !== false;
+      $$readerPassword = getenv('FARS_PMA_READER_PASSWORD');
+      if (!$$owner && (!$$readerPassword || fars_verify($$session, 'session-reader', 900) === false)) {
+          fars_forbid();
+      }
+      $$cfg['AllowThirdPartyFraming'] = true;
+      $$cfg['Servers'][1]['auth_type'] = 'config';
+      $$cfg['Servers'][1]['user'] = $$owner ? 'fars_panel' : 'fars_console_reader';
+      $$cfg['Servers'][1]['password'] = $$owner ? getenv('FARS_PMA_DB_PASSWORD') : $$readerPassword;
+  fars-phpmyadmin-sign-on:
+    content: |
+      <?php
+      function fars_key() {
+          $$key = getenv('FARS_PHPMYADMIN_SIGNON_KEY') ?: '';
+          return preg_match('/\A[a-f0-9]{64}\z/', $$key) === 1 ? hex2bin($$key) : false;
+      }
+      
+      function fars_verify($$value, $$purpose, $$maximum) {
+          $$key = fars_key();
+          if ($$key === false || !is_string($$value)
+              || preg_match('/\A([0-9]{1,10})\.([a-f0-9]{32})\.([a-f0-9]{64})\z/', $$value, $$fields) !== 1) {
+              return false;
+          }
+          $$expiry = (int) $$fields[1];
+          if ($$expiry < time() || $$expiry > time() + $$maximum) {
+              return false;
+          }
+          $$expected = hash_hmac('sha256', $$purpose . ':' . $$fields[1] . '.' . $$fields[2], $$key);
+          return hash_equals($$expected, $$fields[3]) ? $$fields[2] : false;
+      }
+      
+      function fars_forbid() {
+          http_response_code(403);
+          header('Cache-Control: no-store');
+          exit('Open phpMyAdmin from the FARS PANEL dashboard.');
+      }
+  fars-phpmyadmin-login:
+    content: |
+      <?php
+      require '/etc/phpmyadmin/fars-sso.inc.php';
+      header('Cache-Control: no-store');
+      if (($$_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
+          || ($$_SERVER['HTTP_ORIGIN'] ?? '') !== getenv('FARS_PANEL_FRAME_ORIGIN')) {
+          fars_forbid();
+      }
+      $$nonce = fars_verify($$_POST['ticket'] ?? null, 'ticket', 30);
+      $$purpose = 'session';
+      if ($$nonce === false && getenv('FARS_PMA_READER_PASSWORD')) {
+          $$nonce = fars_verify($$_POST['ticket'] ?? null, 'ticket-reader', 30);
+          $$purpose = 'session-reader';
+      }
+      if ($$nonce === false) {
+          fars_forbid();
+      }
+      umask(0077);
+      $$directory = sys_get_temp_dir() . '/fars-phpmyadmin-tickets';
+      if (!is_dir($$directory) && !@mkdir($$directory, 0700) && !is_dir($$directory)) {
+          fars_forbid();
+      }
+      foreach (glob($$directory . '/*') ?: [] as $$file) {
+          if (filemtime($$file) < time() - 60) {
+              @unlink($$file);
+          }
+      }
+      $$used = @fopen($$directory . '/' . $$nonce, 'x');
+      if ($$used === false) {
+          fars_forbid();
+      }
+      fclose($$used);
+      $$expiry = time() + 900;
+      $$payload = $$expiry . '.' . bin2hex(random_bytes(16));
+      $$session = $$payload . '.' . hash_hmac('sha256', $$purpose . ':' . $$payload, fars_key());
+      setcookie('__Host-fars-pma', $$session, [
+          'expires' => $$expiry,
+          'path' => '/',
+          'secure' => true,
+          'httponly' => true,
+          'samesite' => 'Strict',
+      ]);
+      header('Location: /', true, 303);
+  fars-phpmyadmin-frame:
+    content: |
+      Header always add Content-Security-Policy "frame-ancestors ${FARS_PANEL_FRAME_ORIGIN:-'none'}"

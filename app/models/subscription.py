@@ -284,6 +284,8 @@ class SubscriptionInboundData(BaseModel):
 
     # Basic info
     remark: str
+    device_limit_remark: str | None = None
+    ip_limit_remark: str | None = None
     inbound_tag: str
     protocol: str
     address: list[str] | str = Field(default_factory=list)

@@ -700,6 +700,8 @@ export const PaginationControls = ({ currentPage, totalPages, itemsPerPage, isLo
               <SelectItem value="30">30</SelectItem>
               <SelectItem value="40">40</SelectItem>
               <SelectItem value="50">50</SelectItem>
+              <SelectItem value="100">100</SelectItem>
+              <SelectItem value="200">200</SelectItem>
             </SelectGroup>
           </SelectContent>
         </Select>

@@ -77,6 +77,9 @@ export const adminFormSchema = z
         subscription_revoked: z.boolean().optional(),
       })
       .optional(),
+    can_rename_configs: z.boolean().optional(),
+    deny_user_edit: z.boolean().optional(),
+    deny_user_delete: z.boolean().optional(),
     permission_overrides: z
       .object({
         max_users: z.union([z.literal('').transform(() => null), z.null(), z.coerce.number()]).optional(),

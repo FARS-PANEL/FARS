@@ -119,40 +119,16 @@ FARS PANEL 是一个用户友好、功能丰富且可靠的代理管理工具。
 
 在 Linux 服务器上运行所选数据库对应的命令。安装脚本会按需安装 Docker、构建面板界面并启动面板和数据库。
 
-**TimescaleDB**
-
-```bash
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database timescaledb
-```
-
-**SQLite**
-
-```bash
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database sqlite
-```
-
 **MySQL**
 
 ```bash
 sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database mysql
 ```
 
-**MariaDB**
-
-```bash
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database mariadb
-```
-
-**PostgreSQL**
-
-```bash
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database postgresql
-```
-
 如果下载了完整压缩包，请解压后在项目目录中运行以下命令。替换数据库名称即可选择其他后端。
 
 ```bash
-sudo bash ./install.sh install --database sqlite
+sudo bash ./install.sh install --database mysql
 ```
 
 配置存放在 `/opt/fars-panel/.env`，持久数据存放在 Docker 卷中。使用以下命令查看日志并创建一次性所有者密钥。
@@ -200,6 +176,8 @@ ssh -L 8000:127.0.0.1:8000 user@server
 终端位于节点下方。安装本地套接字后，所有者可通过面板会话访问主机受限账户。
 
 [Host terminal installation](deploy/terminal/README.md)
+
+[为 MySQL 配置 phpMyAdmin](deploy/phpmyadmin/README.md)
 
 [流量倍率与兼容节点安装](deploy/inbound-usage/README.md)
 
