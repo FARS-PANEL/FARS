@@ -7,6 +7,8 @@ import svgr from 'vite-plugin-svgr'
 import path from 'path'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const adTemplate = path.resolve(import.meta.dirname, '../Ad.ntml')
+
 const shellJavaScript = new Set<string>()
 
 const localeHash = createHash('sha256')
@@ -58,6 +60,18 @@ export default defineConfig({
     exclude: ['monaco-editor', '@monaco-editor/react', 'ace-builds', 'react-ace', 'lucide-react'],
   },
   plugins: [
+    {
+      name: 'advertising-template',
+      configureServer(server) {
+        server.middlewares.use('/statics/Ad.ntml', (_request, response) => {
+          response.setHeader('Content-Type', 'text/plain; charset=utf-8')
+          response.end(readFileSync(adTemplate))
+        })
+      },
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'statics/Ad.ntml', source: readFileSync(adTemplate) })
+      },
+    },
     tailwindcss(),
     react(),
     svgr(),
@@ -81,10 +95,9 @@ export default defineConfig({
       registerType: 'prompt',
       injectRegister: false,
       workbox: {
-        navigateFallback: '/index.html',
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        globPatterns: ['**/*.{js,css,ico,png,svg,woff2}'],
         globIgnores: ['statics/editor.api*.js', 'statics/ts.worker*.js'],
-        // Preserve the shell offline without downloading every lazy chunk on install.
+        // Cache shell assets without downloading every lazy chunk on install.
         manifestTransforms: [
           async entries => ({
             manifest: entries.filter(entry => !entry.url.endsWith('.js') || shellJavaScript.has(entry.url)),

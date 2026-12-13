@@ -1,0 +1,13 @@
+[Unit]
+Description=FARS PANEL owner root terminal session
+
+[Service]
+User=root
+Group=root
+WorkingDirectory=/root
+Environment=HOME=/root
+ExecStart=/usr/bin/python3 /usr/local/lib/fars-terminal/host-pty.py
+StandardInput=socket
+StandardOutput=inherit
+StandardError=journal
+RuntimeMaxSec=1800

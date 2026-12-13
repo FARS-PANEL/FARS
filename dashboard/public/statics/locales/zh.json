@@ -1,4 +1,7 @@
 {
+  "advertising.title": "广告",
+  "advertising.contact": "广告合作请私信 Telegram 频道。",
+  "serverTerminal.rootDescription": "以 root 身份连接面板主机。",
   "personalNotifications.enabledTypes": "已启用的通知类型",
   "personalNotifications.enableAll": "全部开启",
   "personalNotifications.disableAll": "全部关闭",

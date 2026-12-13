@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <title>تبلیغات</title>
+  <meta name="description" content="جهت تبلیغات به دایرکت کانال پیام بدید.">
+  <meta name="advertising-url" content="https://t.me/FARSPANELVPN">
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body { display: grid; place-items: center; background: linear-gradient(145deg, #0b1528, #142d50); color: #fff; font: 15px system-ui, sans-serif; text-align: center; }
+    main { padding: 1.25rem; }
+    h1 { margin: .75rem 0 .4rem; font-size: 1.25rem; }
+    p { margin: 0; line-height: 1.8; color: #d3e6fb; }
+    .play { display: inline-grid; place-items: center; width: 3rem; height: 3rem; border: 1px solid #7ba5cc; border-radius: .75rem; background: #254368; }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="play" aria-hidden="true">▶</span>
+    <h1>تبلیغات</h1>
+    <p>جهت تبلیغات به دایرکت کانال پیام بدید.</p>
+  </main>
+</body>
+</html>

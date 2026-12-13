@@ -7,28 +7,30 @@ import { getPlatformNavigation } from '@/components/layout/platform-navigation'
 import { NavMain } from '@/components/layout/nav-main'
 import { NavSecondary } from '@/components/layout/nav-secondary'
 import { NavUser } from '@/components/layout/nav-user'
+import { SidebarAdvertising } from '@/components/layout/sidebar-advertising'
 import { SidebarTriggerWithBadge } from '@/components/layout/sidebar-trigger-with-badge'
 import { VersionBadge } from '@/components/layout/version-badge'
 import { Button } from '@/components/ui/button'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail, useSidebar } from '@/components/ui/sidebar'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { DOCUMENTATION, REPO_URL, TELEGRAM_GROUP_URL } from '@/constants/Project'
+import { useAdvertising } from '@/hooks/use-advertising'
 import { useAdmin } from '@/hooks/use-admin'
 import useDirDetection from '@/hooks/use-dir-detection'
 import { useSystemVersion } from '@/hooks/use-system-version'
 import { useVersionCheck } from '@/hooks/use-version-check'
 import { cn } from '@/lib/utils'
 import { hasPermission, isOwner } from '@/utils/rbac'
-import { BookOpen, ChevronsLeft, ChevronsRight, GithubIcon, Send } from 'lucide-react'
+import { BookOpen, ChevronsLeft, ChevronsRight, GithubIcon, Play, Send } from 'lucide-react'
 import * as React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const isRTL = useDirDetection() === 'rtl'
   const { t } = useTranslation()
   const { admin } = useAdmin()
+  const advertising = useAdvertising()
   const canReadSystem = hasPermission(admin, 'system', 'read')
   const { currentVersion: systemVersion } = useSystemVersion({ enabled: canReadSystem })
   const { setOpenMobile, openMobile, state, isMobile, toggleSidebar } = useSidebar()
@@ -115,22 +117,31 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
   return (
     <>
-      <div className="sticky top-0 z-30 shrink-0 lg:hidden">
-        <div className="bg-sidebar h-[env(safe-area-inset-top)]" />
-        <div className="border-sidebar-border bg-sidebar/80 supports-[backdrop-filter]:bg-sidebar/65 flex items-center justify-between border-b px-4 py-3 backdrop-blur-md">
-          <Link to="/" className="flex items-center gap-2">
-            <img
-              src={resolvedTheme === 'dark' ? window.location.pathname + 'statics/favicon/logo.png' : window.location.pathname + 'statics/favicon/logo-dark.png'}
-              alt="FARS PANEL Logo"
-              className="h-8 w-8 object-contain"
-            />
-            <span dir={isRTL ? 'rtl' : 'ltr'} className="text-sm font-bold">
-              {t('fars-panel')}
+      <header className="sticky top-0 z-30 shrink-0 px-3 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 lg:hidden">
+        <div className="mx-auto flex max-w-md items-center gap-2 rounded-2xl border border-foreground/15 bg-card/95 p-1.5 shadow-lg supports-[backdrop-filter]:bg-card/65 supports-[backdrop-filter]:backdrop-blur-lg supports-[backdrop-filter]:backdrop-saturate-150">
+          <SidebarTriggerWithBadge showUpdateBadge={canReadSystem && hasUpdate} className="size-10 rounded-full border border-foreground/10 bg-foreground/5" />
+          <a
+            href={advertising.url}
+            lang="fa"
+            dir="rtl"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-sky-300/25 bg-linear-to-br from-slate-950 via-blue-950 to-slate-800 px-2 text-white hover:border-sky-300/60 focus-visible:outline-2 focus-visible:outline-sky-300"
+          >
+            <Play className="size-4 shrink-0 fill-current text-sky-200" aria-hidden="true" />
+            <span className="min-w-0 leading-tight">
+              <span className="block text-xs font-semibold">{advertising.title}</span>
+              <span className="block truncate text-[10px] text-sky-100">{advertising.message}</span>
             </span>
-          </Link>
-          <SidebarTriggerWithBadge showUpdateBadge={canReadSystem && hasUpdate} />
+          </a>
+          <Button asChild variant="ghost" size="icon" className="size-10 shrink-0 rounded-full border border-foreground/10 bg-foreground/5">
+            <a href={REPO_URL} target="_blank" rel="noopener noreferrer" aria-label="GitHub">
+              <GithubIcon className="size-5" aria-hidden="true" />
+            </a>
+          </Button>
+          <NavUser admin={admin} username={data.user} iconOnly />
         </div>
-      </div>
+      </header>
       <Sidebar variant="sidebar" collapsible="icon" {...props} className="border-sidebar-border p-0" side={isRTL ? 'right' : 'left'}>
         <Snowfall className="snowfall--sidebar" />
         <SidebarRail />
@@ -269,6 +280,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <SidebarContent>
           <NavMain items={getPlatformNavigation(admin)} />
           {isOwner(admin) && <NavSecondary items={data.community} label={t('community')} />}
+          {(isMobile || state !== 'collapsed') && <SidebarAdvertising />}
           <div className="flex items-center justify-between px-2 [&>:first-child]:[direction:ltr]">
             {state !== 'collapsed' && <GithubStar />}
             {state !== 'collapsed' && (

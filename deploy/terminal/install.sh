@@ -4,6 +4,8 @@ set -euo pipefail
 [[ $(id -u) == 0 ]] || { echo 'Run this installer with sudo.' >&2; exit 1; }
 [[ -x /usr/bin/python3 && -d /run/systemd/system ]] || { echo 'Python 3 and a running systemd are required.' >&2; exit 1; }
 
+[[ $# -eq 0 || ( $# -eq 1 && $1 == --enable-root ) ]] || { echo 'Usage: install.sh [--enable-root]' >&2; exit 2; }
+
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 if ! id fars-terminal >/dev/null 2>&1; then
   useradd --system --user-group --home-dir /var/lib/fars-terminal --shell /usr/sbin/nologin fars-terminal
@@ -20,3 +22,9 @@ install -m 644 "$source_dir/fars-terminal.socket" "$source_dir/fars-terminal@.se
 systemctl daemon-reload
 systemctl enable --now fars-terminal.socket
 echo 'The host socket is ready. Start the panel with the deploy/terminal/compose.yml overlay.'
+
+if [[ ${1:-} == --enable-root ]]; then
+  install -m 644 "$source_dir/fars-terminal-root.socket" "$source_dir/fars-terminal-root@.service" /etc/systemd/system/
+  systemctl daemon-reload
+  systemctl enable --now fars-terminal-root.socket
+fi

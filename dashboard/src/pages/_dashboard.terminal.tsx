@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { Navigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { startHttpTerminal } from '@/features/nodes/components/http-terminal-transport'
 import { useAdmin } from '@/hooks/use-admin'
 import { fetcher } from '@/service/http'
 import { getAuthToken } from '@/utils/authStorage'
@@ -24,7 +25,7 @@ export default function ServerTerminalPage() {
   const [state, setState] = useState<TerminalState>('idle')
   const { data, isPending, isError } = useQuery({
     queryKey: ['host-terminal', admin?.id],
-    queryFn: ({ signal }) => fetcher<{ enabled: boolean }>('/api/system/terminal', { signal }),
+    queryFn: ({ signal }) => fetcher<{ enabled: boolean; root?: boolean }>('/api/system/terminal', { signal }),
     enabled: allowed,
     staleTime: 0,
     gcTime: 0,
@@ -53,17 +54,33 @@ export default function ServerTerminalPage() {
     terminal.loadAddon(fit)
     terminal.open(target)
     let ready = false
-    const deadline = window.setTimeout(() => {
-      socket.onclose = null
-      socket.close()
-      setState('proxyError')
+    let http: ReturnType<typeof startHttpTerminal> | undefined
+    const end = (reason: TerminalState) => {
+      ready = false
+      setState(reason)
       setRequested(false)
-    }, 12000)
-    const sendSize = () => {
-      if (ready && socket.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify({ cols: Math.min(terminal.cols, 512), rows: Math.min(terminal.rows, 256) }))
-      }
     }
+    const sendSize = () => {
+      if (!ready) return
+      const cols = Math.min(terminal.cols, 512)
+      const rows = Math.min(terminal.rows, 256)
+      if (http) http.resize(cols, rows)
+      else if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ cols, rows }))
+    }
+    const connected = () => {
+      ready = true
+      setState('connected')
+      fit.fit()
+      sendSize()
+      terminal.focus()
+    }
+    const tryHttpsFallback = () => {
+      if (http) return
+      socket.onopen = socket.onmessage = socket.onclose = null
+      socket.close()
+      http = startHttpTerminal(token, { ready: connected, output: bytes => terminal.write(bytes), end })
+    }
+    const deadline = window.setTimeout(tryHttpsFallback, 5000)
     const observer = new ResizeObserver(() => {
       fit.fit()
       sendSize()
@@ -73,34 +90,31 @@ export default function ServerTerminalPage() {
     socket.onmessage = event => {
       if (event.data === 'ready') {
         window.clearTimeout(deadline)
-        ready = true
-        setState('connected')
-        fit.fit()
-        sendSize()
-        terminal.focus()
+        connected()
       } else if (event.data instanceof ArrayBuffer) {
         terminal.write(new Uint8Array(event.data))
       }
     }
     socket.onclose = event => {
       window.clearTimeout(deadline)
-      const wasReady = ready
-      ready = false
-      if (event.code === 1008) setState('sessionError')
-      else if (event.code === 1011) setState('hostError')
-      else if (event.code === 1000 && wasReady) setState('closed')
-      else setState(wasReady ? 'error' : 'proxyError')
-      setRequested(false)
+      if (event.code === 1008) end('sessionError')
+      else if (event.code === 1011) end('hostError')
+      else if (ready) end(event.code === 1000 ? 'closed' : 'error')
+      else tryHttpsFallback()
     }
     const encoder = new TextEncoder()
     const input = terminal.onData(text => {
-      if (ready && socket.readyState === WebSocket.OPEN) socket.send(encoder.encode(text))
+      if (!ready) return
+      const bytes = encoder.encode(text)
+      if (http) http.input(bytes)
+      else if (socket.readyState === WebSocket.OPEN) socket.send(bytes)
     })
 
     return () => {
       window.clearTimeout(deadline)
-      socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null
+      socket.onopen = socket.onmessage = socket.onclose = null
       socket.close()
+      http?.close()
       observer.disconnect()
       input.dispose()
       terminal.dispose()
@@ -117,7 +131,7 @@ export default function ServerTerminalPage() {
             <Terminal className="size-5" aria-hidden="true" />
             {t('serverTerminal.title')}
           </CardTitle>
-          <CardDescription>{t('serverTerminal.description')}</CardDescription>
+          <CardDescription>{t(data?.root ? 'serverTerminal.rootDescription' : 'serverTerminal.description')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {isPending ? (

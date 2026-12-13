@@ -1,0 +1,14 @@
+[Unit]
+Description=FARS PANEL owner host terminal socket
+
+[Socket]
+ListenStream=/run/fars-terminal/root.sock
+Accept=yes
+SocketMode=0600
+SocketUser=root
+SocketGroup=root
+MaxConnections=2
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

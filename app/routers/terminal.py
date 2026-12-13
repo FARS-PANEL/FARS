@@ -1,10 +1,13 @@
 import asyncio
+import hashlib
+import secrets
+from dataclasses import dataclass
 import json
 import struct
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 
 from app.db import GetDB
 from app.models.admin import AdminDetails, admin_access_expired
@@ -18,11 +21,22 @@ logger = get_logger("host-terminal")
 SOCKET_PATH = Path("/run/fars-terminal/terminal.sock")
 
 
+ROOT_SOCKET_PATH = Path("/run/fars-terminal/root.sock")
+
+
+def _socket_for_admin(admin: AdminDetails) -> Path:
+    if admin.is_owner and ROOT_SOCKET_PATH.is_socket():
+        return ROOT_SOCKET_PATH
+    return SOCKET_PATH
+
+
 @router.get("")
 async def terminal_status(admin: AdminDetails = Depends(get_current_session)) -> dict[str, bool]:
     if not admin.can_access_server_tool("terminal"):
         raise HTTPException(403, "Host terminal permission required")
-    return {"enabled": server_settings.host_terminal_enabled and SOCKET_PATH.is_socket()}
+    path = _socket_for_admin(admin)
+    enabled = server_settings.host_terminal_enabled and path.is_socket()
+    return {"enabled": enabled, **({"root": True} if enabled and path == ROOT_SOCKET_PATH else {})}
 
 
 def _origin_parts(value: str) -> tuple[str, str, int] | None:
@@ -95,10 +109,11 @@ async def _forward_output(ws: WebSocket, reader: asyncio.StreamReader) -> None:
         await ws.send_bytes(data)
 
 
-async def _watch_session(token: str) -> None:
+async def _watch_session(token: str, socket_path: Path) -> None:
     while True:
         await asyncio.sleep(15)
-        if not await _terminal_session(token):
+        admin = await _terminal_session(token)
+        if not admin or _socket_for_admin(admin) != socket_path:
             return
 
 
@@ -122,8 +137,9 @@ async def terminal_connect(ws: WebSocket) -> None:
         if not admin:
             close_code = 1008
             return
+        socket_path = _socket_for_admin(admin)
         try:
-            reader, writer = await asyncio.wait_for(asyncio.open_unix_connection(SOCKET_PATH), timeout=3)
+            reader, writer = await asyncio.wait_for(asyncio.open_unix_connection(socket_path), timeout=3)
         except (OSError, TimeoutError) as exc:
             logger.warning("Host terminal socket unavailable: %s", exc)
             close_code = 1011
@@ -133,7 +149,7 @@ async def terminal_connect(ws: WebSocket) -> None:
         tasks = {
             asyncio.create_task(_forward_input(ws, writer)),
             asyncio.create_task(_forward_output(ws, reader)),
-            asyncio.create_task(_watch_session(token)),
+            asyncio.create_task(_watch_session(token, socket_path)),
         }
         done, _ = await asyncio.wait(tasks, timeout=1800, return_when=asyncio.FIRST_COMPLETED)
         for task in done:
@@ -155,3 +171,132 @@ async def terminal_connect(ws: WebSocket) -> None:
             await ws.close(code=close_code)
         except (RuntimeError, WebSocketDisconnect):
             pass
+
+
+@dataclass
+class HttpTerminal:
+    owner: bytes
+    reader: asyncio.StreamReader
+    writer: asyncio.StreamWriter
+    read_lock: asyncio.Lock
+    write_lock: asyncio.Lock
+    expires_at: float
+    idle_timer: asyncio.TimerHandle | None = None
+
+
+_http_terminals: dict[str, HttpTerminal] = {}
+_http_terminal_lock = asyncio.Lock()
+_NO_STORE = {"Cache-Control": "no-store"}
+
+
+def _close_http_terminal(session_id: str) -> None:
+    session = _http_terminals.pop(session_id, None)
+    if session:
+        if session.idle_timer:
+            session.idle_timer.cancel()
+        session.writer.close()
+
+
+def _touch_http_terminal(session_id: str, session: HttpTerminal) -> None:
+    loop = asyncio.get_running_loop()
+    if session.idle_timer:
+        session.idle_timer.cancel()
+    session.idle_timer = loop.call_at(min(loop.time() + 40, session.expires_at), _close_http_terminal, session_id)
+
+
+async def _http_terminal_owner(request: Request, admin: AdminDetails = Depends(get_current_session)) -> tuple[bytes, Path]:
+    if not server_settings.host_terminal_enabled or not admin.can_access_server_tool("terminal"):
+        raise HTTPException(403, "Host terminal permission required")
+    if server_settings.workers != 1:
+        raise HTTPException(503, "HTTP terminal requires one panel worker")
+    try:
+        browser_origin = _origin_parts(request.headers.get("x-fars-terminal-origin", ""))
+        origin = request.headers.get("origin")
+        same_site = request.headers.get("sec-fetch-site", "same-origin") == "same-origin"
+        if not browser_origin or not same_site or (origin and _origin_parts(origin) != browser_origin):
+            raise HTTPException(403, "Terminal request origin rejected")
+    except ValueError:
+        raise HTTPException(403, "Terminal request origin rejected") from None
+    authorization = request.headers.get("authorization", "")
+    if not authorization.lower().startswith("bearer "):
+        raise HTTPException(401, "A panel session is required")
+    path = _socket_for_admin(admin)
+    return hashlib.sha256(f"{path}\0{authorization}".encode()).digest(), path
+
+
+def _get_http_terminal(session_id: str, owner: bytes) -> HttpTerminal:
+    session = _http_terminals.get(session_id)
+    if not session or not secrets.compare_digest(session.owner, owner):
+        raise HTTPException(404, "Terminal session closed")
+    _touch_http_terminal(session_id, session)
+    return session
+
+
+@router.post("/http-session", status_code=201)
+async def create_http_terminal(response: Response, identity: tuple[bytes, Path] = Depends(_http_terminal_owner)):
+    owner, socket_path = identity
+    async with _http_terminal_lock:
+        if len(_http_terminals) >= 4 or any(session.owner == owner for session in _http_terminals.values()):
+            raise HTTPException(429, "Close the existing HTTP terminal or wait for it to expire")
+        try:
+            reader, writer = await asyncio.wait_for(asyncio.open_unix_connection(socket_path), timeout=3)
+        except (OSError, TimeoutError):
+            raise HTTPException(503, "Could not open the terminal socket") from None
+        session_id = secrets.token_urlsafe(24)
+        session = HttpTerminal(owner, reader, writer, asyncio.Lock(), asyncio.Lock(), asyncio.get_running_loop().time() + 1800)
+        _http_terminals[session_id] = session
+        _touch_http_terminal(session_id, session)
+    response.headers.update(_NO_STORE)
+    return {"id": session_id}
+
+
+@router.get("/http-session/{session_id}")
+async def read_http_terminal(session_id: str, identity: tuple[bytes, Path] = Depends(_http_terminal_owner)):
+    session = _get_http_terminal(session_id, identity[0])
+    if session.read_lock.locked():
+        raise HTTPException(409, "Terminal output request already pending")
+    async with session.read_lock:
+        try:
+            data = await asyncio.wait_for(session.reader.read(16384), timeout=8)
+        except TimeoutError:
+            return Response(status_code=204, headers=_NO_STORE)
+        except OSError:
+            data = b""
+    if not data:
+        _close_http_terminal(session_id)
+        return Response(status_code=410, headers=_NO_STORE)
+    return Response(data, media_type="application/octet-stream", headers=_NO_STORE)
+
+
+@router.post("/http-session/{session_id}", status_code=204)
+async def write_http_terminal(session_id: str, request: Request, identity: tuple[bytes, Path] = Depends(_http_terminal_owner)):
+    session = _get_http_terminal(session_id, identity[0])
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 65537:
+            raise HTTPException(413, "Terminal input too large")
+        body.extend(chunk)
+    if not body:
+        raise HTTPException(400, "Empty terminal frame")
+    kind, data = body[0], body[1:]
+    if kind == 1 and len(data) == 4:
+        cols, rows = struct.unpack("!HH", data)
+        if not (1 <= cols <= 512 and 1 <= rows <= 256):
+            raise HTTPException(400, "Invalid terminal dimensions")
+    elif kind != 0:
+        raise HTTPException(400, "Invalid terminal frame")
+    async with session.write_lock:
+        try:
+            session.writer.write(struct.pack("!BI", kind, len(data)) + data)
+            await asyncio.wait_for(session.writer.drain(), timeout=3)
+        except (OSError, TimeoutError):
+            _close_http_terminal(session_id)
+            return Response(status_code=410, headers=_NO_STORE)
+    return Response(status_code=204, headers=_NO_STORE)
+
+
+@router.delete("/http-session/{session_id}", status_code=204)
+async def delete_http_terminal(session_id: str, identity: tuple[bytes, Path] = Depends(_http_terminal_owner)):
+    _get_http_terminal(session_id, identity[0])
+    _close_http_terminal(session_id)
+    return Response(status_code=204, headers=_NO_STORE)

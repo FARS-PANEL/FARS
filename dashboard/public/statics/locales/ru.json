@@ -1,4 +1,7 @@
 {
+  "advertising.title": "Реклама",
+  "advertising.contact": "По вопросам рекламы пишите в личные сообщения канала Telegram.",
+  "serverTerminal.rootDescription": "Подключение к серверу панели от имени root.",
   "personalNotifications.enabledTypes": "Включённые типы уведомлений",
   "personalNotifications.enableAll": "Включить все",
   "personalNotifications.disableAll": "Выключить все",

@@ -25,3 +25,10 @@ using **Admin Roles → Server tools → Host terminal**. All terminal sessions 
 the same unprivileged host account, including its shared home directory.
 
 If a reverse proxy rewrites Host, set `FARS_HOST_TERMINAL_ORIGIN=https://panel.example.com` in the panel .env to the exact public HTTPS origin and recreate the panel container. The proxy must forward WebSocket upgrade requests.
+
+
+When a proxy does not support WebSocket upgrades, the dashboard retries on the same origin using authenticated HTTPS requests. This fallback requires the default single panel worker. It uses the same restricted host account and permission as the WebSocket terminal.
+
+## Owner root access
+
+Explicitly opt in from a trusted root shell with `sudo bash deploy/terminal/install.sh --enable-root`. The panel container needs the existing terminal socket-directory mount. Only the panel owner is routed to the root socket. Administrators with ordinary terminal permission use the restricted account. Turning on the root socket gives software with root access inside the panel container a route to host root. Disable new root connections with `sudo systemctl disable --now fars-terminal-root.socket`.

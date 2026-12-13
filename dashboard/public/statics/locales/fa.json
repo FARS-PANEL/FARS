@@ -1,4 +1,7 @@
 {
+  "advertising.title": "تبلیغات",
+  "advertising.contact": "جهت تبلیغات به دایرکت کانال پیام بدید.",
+  "serverTerminal.rootDescription": "با حساب روت به میزبان پنل وصل می‌شوید.",
   "personalNotifications.enabledTypes": "نوع اعلان فعال",
   "personalNotifications.enableAll": "فعال‌کردن همه",
   "personalNotifications.disableAll": "غیرفعال‌کردن همه",

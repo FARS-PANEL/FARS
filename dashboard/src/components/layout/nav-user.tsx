@@ -55,11 +55,13 @@ const getProgressPct = (used: number, total: number) => {
 export function NavUser({
   username,
   admin,
+  iconOnly = false,
 }: {
   username: {
     name: string
   }
   admin: AdminDetails | null
+  iconOnly?: boolean
 }) {
   const { t } = useTranslation()
   const { state, isMobile } = useSidebar()
@@ -86,7 +88,7 @@ export function NavUser({
 
   // Collapsed state (desktop only) - admin icon with popover
   // On mobile, always use expanded UI since there's no collapsed sidebar concept
-  if (state === 'collapsed' && !isMobile) {
+  if (state === 'collapsed' && !isMobile && !iconOnly) {
     return (
       <SidebarMenu>
         <SidebarMenuItem>
@@ -170,35 +172,44 @@ export function NavUser({
 
   // Expanded state - full dropdown
   return (
-    <SidebarMenu>
+    <SidebarMenu className={iconOnly ? 'w-auto shrink-0' : undefined}>
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground pl-3">
-              <div className="grid flex-1 text-left text-sm leading-tight">
-                <div className="flex items-center gap-2">
-                  <span className="truncate font-semibold">{username.name}</span>
+            {iconOnly ? (
+              <Button type="button" variant="ghost" size="icon" aria-label={username.name} className="size-10 rounded-full border border-foreground/10 bg-foreground/5">
+                <UserCircle className="size-5" aria-hidden="true" />
+              </Button>
+            ) : (
+              <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground pl-3">
+                <div className="grid flex-1 text-left text-sm leading-tight">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate font-semibold">{username.name}</span>
+                    {admin && (
+                      <Badge variant={isOwner(admin) ? 'secondary' : 'outline'} className="hidden h-4 px-1 py-0 text-[10px] lg:hidden">
+                        <RoleIcon className="mr-1 size-3" />
+                        {roleLabel(admin)}
+                      </Badge>
+                    )}
+                  </div>
                   {admin && (
-                    <Badge variant={isOwner(admin) ? 'secondary' : 'outline'} className="hidden h-4 px-1 py-0 text-[10px] lg:hidden">
-                      <RoleIcon className="mr-1 size-3" />
-                      {roleLabel(admin)}
-                    </Badge>
+                    <div className="text-muted-foreground flex items-center gap-2 text-xs">
+                      <ChartPie className="size-3" />
+                      <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                        {formatBytes(usedTraffic)}
+                        {hasDataLimit ? ` / ${formatBytes(dataLimit)}` : ''}
+                      </span>
+                    </div>
                   )}
                 </div>
-                {admin && (
-                  <div className="text-muted-foreground flex items-center gap-2 text-xs">
-                    <ChartPie className="size-3" />
-                    <span dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                      {formatBytes(usedTraffic)}
-                      {hasDataLimit ? ` / ${formatBytes(dataLimit)}` : ''}
-                    </span>
-                  </div>
-                )}
-              </div>
-              <ChevronsUpDown className="ml-auto size-4" />
-            </SidebarMenuButton>
+                <ChevronsUpDown className="ml-auto size-4" />
+              </SidebarMenuButton>
+            )}
           </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg" side="bottom" align="end" sideOffset={4}>
+          <DropdownMenuContent className={cn(
+            'w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg',
+            iconOnly && 'border-foreground/25 bg-popover/90 shadow-xl supports-[backdrop-filter]:bg-popover/65 supports-[backdrop-filter]:backdrop-blur-lg',
+          )} side="bottom" align="end" sideOffset={4}>
             <DropdownMenuLabel className="p-0 font-normal">
               <div className="flex flex-col gap-2 px-1 py-1.5 text-left text-sm">
                 <div className="grid flex-1 text-left text-sm leading-tight">

@@ -152,6 +152,24 @@ def test_system_users_stats_requires_users_read_not_system_read(monkeypatch):
         asyncio.run(_cleanup(role_id, admin_id))
 
 
+def test_host_terminal_root_socket_is_selected_only_for_owner(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from app.routers import terminal
+
+    root_path = tmp_path / "root.sock"
+    restricted_path = tmp_path / "restricted.sock"
+    monkeypatch.setattr(terminal, "ROOT_SOCKET_PATH", root_path)
+    monkeypatch.setattr(terminal, "SOCKET_PATH", restricted_path)
+    owner = SimpleNamespace(is_owner=True)
+    operator = SimpleNamespace(is_owner=False)
+    assert terminal._socket_for_admin(owner) == restricted_path
+    with socket.socket(socket.AF_UNIX) as root_socket:
+        root_socket.bind(str(root_path))
+        assert terminal._socket_for_admin(owner) == root_path
+        assert terminal._socket_for_admin(operator) == restricted_path
+
+
 def test_host_terminal_owner_status_and_origin(access_token, monkeypatch, tmp_path):
     from app.routers import terminal
 
@@ -236,6 +254,65 @@ def test_host_terminal_connects_to_real_pty(access_token, monkeypatch, tmp_path)
                 while True:
                     ws.receive_bytes()
             assert closed.value.code == 1000
+        service.result(timeout=12)
+
+
+def test_host_terminal_http_fallback(access_token, monkeypatch, tmp_path):
+    import httpx
+
+    from app.routers import terminal
+
+    sock_path = tmp_path / "terminal-http.sock"
+    monkeypatch.setattr(terminal, "SOCKET_PATH", sock_path)
+    monkeypatch.setattr(terminal.server_settings, "host_terminal_enabled", True)
+    script = Path(__file__).resolve().parents[2] / "deploy/terminal/host-pty.py"
+    path = "/api/system/terminal/http-session"
+    headers = {
+        **auth_headers(access_token),
+        "X-Fars-Terminal-Origin": "https://panel.example.com",
+        "Origin": "https://panel.example.com",
+    }
+
+    def run_host(listener):
+        connection, _ = listener.accept()
+        with connection:
+            process = subprocess.Popen([sys.executable, str(script)], stdin=connection, stdout=connection)
+        try:
+            assert process.wait(timeout=10) == 0
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+
+    async def exercise():
+        transport = httpx.ASGITransport(app=client.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://upstream.test") as browser:
+            assert (await browser.post(path)).status_code == 401
+            assert (await browser.post(path, headers={**headers, "Origin": "https://other.example.com"})).status_code == 403
+            created = await browser.post(path, headers=headers)
+            assert created.status_code == 201, created.text
+            assert created.headers["cache-control"] == "no-store"
+            session = f"{path}/{created.json()['id']}"
+            try:
+                written = await browser.post(session, headers=headers, content=b"\0pwd; printf '\\110\\124\\124\\120\\137\\120\\124\\131\\n'; exit\n")
+                assert written.status_code == 204
+                output = b""
+                for _ in range(10):
+                    chunk = await browser.get(session, headers=headers)
+                    if chunk.status_code == 410:
+                        break
+                    assert chunk.status_code in (200, 204)
+                    output += chunk.content
+                assert b"HTTP_PTY" in output and b"\r/\r\n" in output
+            finally:
+                await browser.delete(session, headers=headers)
+
+    with socket.socket(socket.AF_UNIX) as listener, ThreadPoolExecutor(max_workers=1) as pool:
+        listener.bind(str(sock_path))
+        listener.listen(1)
+        listener.settimeout(8)
+        service = pool.submit(run_host, listener)
+        asyncio.run(exercise())
         service.result(timeout=12)
 
 

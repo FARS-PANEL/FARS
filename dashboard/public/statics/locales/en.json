@@ -1,4 +1,7 @@
 {
+  "advertising.title": "Advertising",
+  "advertising.contact": "For advertising, send a direct message to the Telegram channel.",
+  "serverTerminal.rootDescription": "Connect to the panel host as root.",
   "personalNotifications.enabledTypes": "Enabled notification types",
   "personalNotifications.enableAll": "Turn all on",
   "personalNotifications.disableAll": "Turn all off",

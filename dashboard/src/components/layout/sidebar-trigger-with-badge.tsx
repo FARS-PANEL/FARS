@@ -5,9 +5,10 @@ import { cn } from '@/lib/utils'
 
 interface SidebarTriggerWithBadgeProps {
   showUpdateBadge?: boolean
+  className?: string
 }
 
-export function SidebarTriggerWithBadge({ showUpdateBadge = true }: SidebarTriggerWithBadgeProps) {
+export function SidebarTriggerWithBadge({ showUpdateBadge = true, className }: SidebarTriggerWithBadgeProps) {
   const { currentVersion } = useSystemVersion({ enabled: showUpdateBadge })
   const normalizedVersion = currentVersion ? currentVersion.replace(/[^0-9.]/g, '') : null
   const { hasUpdate, isLoading } = useVersionCheck(normalizedVersion, { enabled: showUpdateBadge })
@@ -18,7 +19,7 @@ export function SidebarTriggerWithBadge({ showUpdateBadge = true }: SidebarTrigg
 
   return (
     <div className="relative inline-block">
-      <SidebarTrigger />
+      <SidebarTrigger className={className} />
       {showBadge && <span className={cn('absolute -top-1 -right-1 h-3 w-3 rounded-full', 'bg-amber-500 dark:bg-amber-400', 'border-background border-2')} aria-label="Update available" />}
     </div>
   )

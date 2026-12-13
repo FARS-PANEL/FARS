@@ -4,6 +4,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import on_startup
@@ -12,11 +13,21 @@ from config import dashboard_settings, runtime_settings, server_settings
 base_dir = Path(__file__).parent
 build_dir = base_dir / "build"
 statics_dir = build_dir / "statics"
-NO_CACHE_FILENAMES = {"index.html", "404.html", "sw.js", "manifest.webmanifest"}
+advertising_config = statics_dir / "Ad.ntml"
+NO_CACHE_FILENAMES = {"index.html", "404.html", "sw.js", "manifest.webmanifest", "Ad.ntml"}
 HASHED_ASSET_RE = re.compile(r".+-[A-Za-z0-9_-]{6,}\.[A-Za-z0-9]+$")
 
 
 class DashboardStaticFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        if not advertising_config.is_file():
+            return PlainTextResponse(
+                "FARS PANEL dashboard unavailable: missing statics/Ad.ntml.",
+                status_code=503,
+                headers={"Cache-Control": "no-store"},
+            )
+        return await super().get_response(path, scope)
+
     def file_response(self, full_path, stat_result, scope, status_code=200):
         response = super().file_response(full_path, stat_result, scope, status_code)
         file_name = Path(full_path).name
