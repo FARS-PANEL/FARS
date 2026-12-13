@@ -25,6 +25,7 @@ Usage: fars-panel [command]
   install [--database mysql]  Install FARS PANEL
   update [--check] [--from PATH]
                         Check or apply a local ZIP or extracted bundle
+  update-github         Download and apply the latest stable GitHub release
   repair FILE.zip       Update, then offer verified backup and recovery if needed
   uninstall [--purge]   Remove containers; --purge also deletes persistent volumes
   install-script        Reinstall the global management command
@@ -357,6 +358,47 @@ for container in old:
 PYTHON
 }
 
+update_from_github() (
+  [[ $# -eq 0 ]] || die 'Usage: fars-panel update-github'
+  command -v curl >/dev/null || die 'GitHub updates require curl.'
+  command -v python3 >/dev/null || die 'GitHub updates require Python 3.'
+
+  local stage download_url
+  stage=$(mktemp -d)
+  trap 'rm -rf -- "$stage"' EXIT
+
+  curl --fail --silent --show-error --proto '=https' --connect-timeout 10 --max-time 60 \
+    https://api.github.com/repos/FARS-PANEL/FARS/releases/latest -o "$stage/release.json" ||
+    die 'Could not find a published stable release in FARS-PANEL/FARS.'
+
+  download_url=$(python3 - "$stage/release.json" <<'PYTHON'
+import json
+import re
+import sys
+from pathlib import Path
+
+release = json.loads(Path(sys.argv[1]).read_text())
+tag = release.get("tag_name", "")
+if release.get("draft") or release.get("prerelease") or not re.fullmatch(r"v?[0-9]+\.[0-9]+\.[0-9]+", tag):
+    sys.exit("FARS PANEL: Expected a stable release tag, for example v1.0.2.")
+
+name = f"FARS-PANEL-{tag.removeprefix('v')}.zip"
+asset_url = f"https://github.com/FARS-PANEL/FARS/releases/download/{tag}/{name}"
+assets = release.get("assets", [])
+if any(asset.get("name") == name and asset.get("browser_download_url") == asset_url for asset in assets):
+    print(asset_url)
+else:
+    print(f"https://codeload.github.com/FARS-PANEL/FARS/zip/refs/tags/{tag}")
+PYTHON
+  ) || die 'Could not read the GitHub release information.'
+
+  printf 'Downloading %s\n' "$download_url"
+  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+    --connect-timeout 10 --max-time 300 --max-filesize 268435456 \
+    "$download_url" -o "$stage/release.zip" || die 'GitHub release download failed.'
+  update_panel --from "$stage/release.zip"
+)
+
 update_panel() (
   local stage source_dir image=fars-panel:1.0.0 managed=true check=false relocated_project=false resolved_project='' containers
   local -a ids=()
@@ -532,7 +574,7 @@ write_completion() {
   mkdir -p -- "$directory"
   cat > "$directory/fars-panel" <<'COMPLETION'
 _fars_panel_completion() {
-  local choices='up down restart status logs cli tui install update repair uninstall install-script install-node backup backup-service restore edit edit-env ssl dependencies version-script completion owner-key help'
+  local choices='up down restart status logs cli tui install update update-github repair uninstall install-script install-node backup backup-service restore edit edit-env ssl dependencies version-script completion owner-key help'
   if [[ ${COMP_WORDS[COMP_CWORD-1]} == --database ]]; then
     choices='mysql'
   elif (( COMP_CWORD > 1 )); then
@@ -1284,7 +1326,8 @@ show_menu() {
     'Restart and follow logs — Restart, then show live logs'
     'Logs — Follow recent service logs'
     'Owner setup key — Generate a one-time owner key'
-    'Update / repair from local ZIP — Apply a release from this server'
+    'Update from GitHub — Download the latest stable release'
+    'Manual update — Apply a local ZIP and offer recovery if needed'
     'Backup — Save a local MySQL backup'
     'Restore backup — Recover a managed MySQL installation'
     'Edit environment — Open the panel .env file'
@@ -1305,32 +1348,33 @@ show_menu() {
   )
   while select_menu 'FARS PANEL — Management' "${labels[@]}"; do
     case "$menu_choice" in
-      0|24|q|Q) return 0 ;;
+      0|25|q|Q) return 0 ;;
       1) bash "$script_file" status || true ;;
       2) bash "$script_file" up -n || true ;;
       3) bash "$script_file" down || true ;;
       4) exec bash "$script_file" restart ;;
       5) exec bash "$script_file" logs ;;
       6) bash "$script_file" owner-key || true ;;
-      7)
+      7) bash "$script_file" update-github || true ;;
+      8)
         printf 'Local ZIP path: '
         if IFS= read -r choice && [[ -n $choice ]]; then
           bash "$script_file" repair "$choice" || true
         fi
         ;;
-      8) bash "$script_file" backup || true ;;
-      9) printf 'Backup path: '; IFS= read -r choice && [[ -n $choice ]] && bash "$script_file" restore "$choice" || true ;;
-      10) bash "$script_file" edit-env || true ;;
-      11) bash "$script_file" edit || true ;;
-      12) if confirm 'Run the official node installer?'; then bash "$script_file" install-node || true; fi ;;
-      13) bash "$script_file" backup-service || true ;;
-      14) bash "$script_file" completion || true ;;
-      15) usage ;;
-      16) bash "$script_file" uninstall || true ;;
-      17) bash "$script_file" install-script || true ;;
-      18) bash "$script_file" version-script || true ;;
-      19) bash "$script_file" install --database mysql || true ;;
-      20)
+      9) bash "$script_file" backup || true ;;
+      10) printf 'Backup path: '; IFS= read -r choice && [[ -n $choice ]] && bash "$script_file" restore "$choice" || true ;;
+      11) bash "$script_file" edit-env || true ;;
+      12) bash "$script_file" edit || true ;;
+      13) if confirm 'Run the official node installer?'; then bash "$script_file" install-node || true; fi ;;
+      14) bash "$script_file" backup-service || true ;;
+      15) bash "$script_file" completion || true ;;
+      16) usage ;;
+      17) bash "$script_file" uninstall || true ;;
+      18) bash "$script_file" install-script || true ;;
+      19) bash "$script_file" version-script || true ;;
+      20) bash "$script_file" install --database mysql || true ;;
+      21)
         bash "$script_file" cli --help || true
         if [[ -t 0 && -t 1 && ${TERM:-dumb} != dumb ]]; then
           local -a cli_args=()
@@ -1340,13 +1384,13 @@ show_menu() {
           fi
         fi
         ;;
-      21) bash "$script_file" ssl || true ;;
-      22) bash "$script_file" dependencies || true ;;
-      23)
+      22) bash "$script_file" ssl || true ;;
+      23) bash "$script_file" dependencies || true ;;
+      24)
         printf 'Local ZIP path or extracted release directory: '
         if IFS= read -r choice && [[ -n $choice ]]; then bash "$script_file" update --check --from "$choice" || true; fi
         ;;
-      *) printf 'Choose a number from 0 to 24.\n' ;;
+      *) printf 'Choose a number from 0 to 25.\n' ;;
     esac
     if [[ -t 0 && -t 1 && ${TERM:-dumb} != dumb ]]; then
       printf '\nPress Enter to return to the menu. '
@@ -1372,6 +1416,7 @@ run_command() {
     tui|menu) show_menu ;;
     install) run_installer install "$@" ;;
     update) update_panel "$@" ;;
+    update-github) update_from_github "$@" ;;
     repair) update_and_recover "$@" ;;
     uninstall) uninstall_panel "$@" ;;
     install-script) reinstall_command "$@" ;;
