@@ -7,7 +7,7 @@ import { getPlatformNavigation } from '@/components/layout/platform-navigation'
 import { NavMain } from '@/components/layout/nav-main'
 import { NavSecondary } from '@/components/layout/nav-secondary'
 import { NavUser } from '@/components/layout/nav-user'
-import { SidebarAdvertising } from '@/components/layout/sidebar-advertising'
+import { AdvertisingFrame, SidebarAdvertising } from '@/components/layout/sidebar-advertising'
 import { SidebarTriggerWithBadge } from '@/components/layout/sidebar-trigger-with-badge'
 import { VersionBadge } from '@/components/layout/version-badge'
 import { Button } from '@/components/ui/button'
@@ -122,17 +122,24 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           <SidebarTriggerWithBadge showUpdateBadge={canReadSystem && hasUpdate} className="size-10 rounded-full border border-foreground/10 bg-foreground/5" />
           <a
             href={advertising.url}
+            aria-label={`${advertising.title}، ${advertising.message}`}
             lang="fa"
             dir="rtl"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-sky-300/25 bg-linear-to-br from-slate-950 via-blue-950 to-slate-800 px-2 text-white hover:border-sky-300/60 focus-visible:outline-2 focus-visible:outline-sky-300"
+            className="relative flex h-10 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-xl border border-sky-300/25 bg-linear-to-br from-slate-950 via-blue-950 to-slate-800 px-2 text-white hover:border-sky-300/60 focus-visible:outline-2 focus-visible:outline-sky-300"
           >
-            <Play className="size-4 shrink-0 fill-current text-sky-200" aria-hidden="true" />
-            <span className="min-w-0 leading-tight">
-              <span className="block text-xs font-semibold">{advertising.title}</span>
-              <span className="block truncate text-[10px] text-sky-100">{advertising.message}</span>
-            </span>
+            {advertising.html ? (
+              <AdvertisingFrame title={advertising.title} html={advertising.html} />
+            ) : (
+              <>
+                  <Play className="size-4 shrink-0 fill-current text-sky-200" aria-hidden="true" />
+                  <span className="min-w-0 leading-tight">
+                    <span className="block text-xs font-semibold">{advertising.title}</span>
+                    <span className="block truncate text-[10px] text-sky-100">{advertising.message}</span>
+                  </span>
+              </>
+            )}
           </a>
           <Button asChild variant="ghost" size="icon" className="size-10 shrink-0 rounded-full border border-foreground/10 bg-foreground/5">
             <a href={REPO_URL} target="_blank" rel="noopener noreferrer" aria-label="GitHub">

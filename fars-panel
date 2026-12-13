@@ -4,7 +4,7 @@ set -euo pipefail
 # Managed by the FARS PANEL installer
 
 install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
-script_version=1.0.2
+script_version=1.0.3
 script_file=${BASH_SOURCE[0]}
 command_dir=${FARS_COMMAND_DIR:-/usr/local/bin}
 
@@ -1015,8 +1015,10 @@ backup_service() {
         printf -v caption '📦 Backup Information\n🌐 Server IP: %s\n📁 Backup File: %s\n⏰ Backup Time: %s' \
           "${server_ip:-Unavailable}" "${file##*/}" "$timestamp"
         local delivery
+        local reply_markup='{"inline_keyboard":[[{"text":"رزرو تبلیغات در پنل","url":"https://t.me/FARSPANELVPN"}]]}'
         delivery=$(printf 'url = "https://api.telegram.org/bot%s/sendDocument"\n' "$token" |
-          curl -fsS --config - --form-string "chat_id=$chat" --form-string "caption=$caption" --form "document=@$file") ||
+          curl -fsS --config - --form-string "chat_id=$chat" --form-string "caption=$caption" \
+            --form-string "reply_markup=$reply_markup" --form "document=@$file") ||
           die "Telegram delivery failed. The backup remains at $file."
         if ! python3 -c '
 import json, sys

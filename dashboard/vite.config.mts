@@ -7,7 +7,7 @@ import svgr from 'vite-plugin-svgr'
 import path from 'path'
 import { VitePWA } from 'vite-plugin-pwa'
 
-const adTemplate = path.resolve(import.meta.dirname, '../Ad.ntml')
+const adTemplate = path.resolve(import.meta.dirname, '../ad.html')
 
 const shellJavaScript = new Set<string>()
 

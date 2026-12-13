@@ -2,7 +2,7 @@ import { REPO_SLUG, TELEGRAM_GROUP_URL } from '@/constants/Project'
 import { useQuery } from '@tanstack/react-query'
 
 const localConfig = '/statics/Ad.ntml'
-const remoteConfig = `https://raw.githubusercontent.com/${REPO_SLUG}/main/Ad.ntml`
+const remoteRoot = `https://raw.githubusercontent.com/${REPO_SLUG}/main`
 const defaults = {
   title: 'تبلیغات',
   message: 'جهت تبلیغات به دایرکت کانال پیام بدید.',
@@ -24,8 +24,8 @@ async function readAd(path: string) {
     if (url.protocol !== 'https:' || url.hostname !== 't.me' || url.username || url.password || url.port || url.pathname === '/') return null
 
     return {
-      title: template.content.querySelector('title')?.textContent?.trim().slice(0, 60) || defaults.title,
-      message: meta('description')?.slice(0, 200) || defaults.message,
+      title: (template.content.querySelector('title') ?? template.content.querySelector('h1, h2'))?.textContent?.trim().slice(0, 60) || defaults.title,
+      message: (meta('description') || template.content.querySelector('p')?.textContent?.trim())?.slice(0, 200) || defaults.message,
       url: url.href,
       html,
     }
@@ -37,7 +37,12 @@ async function readAd(path: string) {
 export function useAdvertising() {
   const { data } = useQuery({
     queryKey: ['advertising-html'],
-    queryFn: async () => (await readAd(remoteConfig)) ?? (await readAd(localConfig)),
+    queryFn: async () => {
+      const revision = Math.floor(Date.now() / 60_000)
+      return (await readAd(`${remoteRoot}/ad.html?v=${revision}`))
+        ?? (await readAd(`${remoteRoot}/Ad.ntml?v=${revision}`))
+        ?? (await readAd(localConfig))
+    },
     staleTime: 60_000,
     refetchInterval: 60_000,
     retry: false,

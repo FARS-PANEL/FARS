@@ -46,7 +46,7 @@ Feel free to contribute. Go on and fork the project. After commiting the changes
 
 ## Advertising configuration
 
-Edit the root `Ad.ntml` HTML file on GitHub's `main` branch to change the square
+Edit the root `ad.html` HTML file on GitHub's `main` branch to change the square
 sidebar ad. The header uses its `title` and `description` metadata. Both links
 use the HTTPS Telegram URL in `advertising-url`. The sidebar renders HTML and
 inline CSS in a sandboxed frame, with embedded data images supported.
