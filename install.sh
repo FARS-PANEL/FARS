@@ -53,7 +53,7 @@ image=mysql:8.4
 
 install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
 panel_port=${FARS_PANEL_PORT:-8000}
-ref=${FARS_REF:-main}
+ref=${FARS_REF:-v1.0.3}
 [[ $install_dir == /* && $install_dir != / ]] || die 'FARS_INSTALL_DIR must be an absolute installation directory.'
 [[ $panel_port =~ ^[1-9][0-9]{0,4}$ && $panel_port -le 65535 ]] || die 'Invalid FARS_PANEL_PORT.'
 [[ $ref =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ && $ref != *..* ]] || die 'Invalid FARS_REF.'
@@ -199,8 +199,58 @@ if [[ ! -f $install_dir/.installer.env ]]; then
   elif [[ -n $source_dir ]]; then
     die 'Run install.sh from the complete extracted FARS PANEL bundle.'
   else
-    curl -fsSL --retry 3 "https://codeload.github.com/FARS-PANEL/FARS/tar.gz/$ref" -o "$work/source.tar.gz"
-    tar -xzf "$work/source.tar.gz" --strip-components=1 -C "$work/source"
+    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag, such as v1.0.3.'
+    release_zip="FARS-PANEL-${ref#v}.zip"
+    step "Downloading the prepared FARS PANEL release $ref"
+    curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 --proto '=https' --proto-redir '=https' \
+      "https://github.com/FARS-PANEL/FARS/releases/download/$ref/$release_zip" -o "$work/release.zip" ||
+      die "Could not download $release_zip. Publish the complete ZIP as an asset of release $ref."
+    python3 - "$work/release.zip" "$work/source" <<'PYTHON'
+import shutil
+import stat
+import sys
+import zipfile
+from pathlib import Path, PurePosixPath
+
+required = {"Dockerfile", "deploy/installer/compose.yml", ".env.example",
+            "fars-panel", "dashboard/build/index.html", "dashboard/build/statics/Ad.ntml"}
+try:
+    with zipfile.ZipFile(sys.argv[1]) as archive:
+        entries = archive.infolist()
+        if len(entries) > 40000 or sum(item.file_size for item in entries) > 1024**3:
+            raise ValueError("archive exceeds the supported size")
+        names = set()
+        for item in entries:
+            path = PurePosixPath(item.filename)
+            kind = stat.S_IFMT(item.external_attr >> 16)
+            if (not path.parts or path.is_absolute() or "\\" in item.filename or ".." in path.parts
+                    or kind not in (0, stat.S_IFREG, stat.S_IFDIR) or path in names):
+                raise ValueError("unsafe or duplicate archive entry")
+            names.add(path)
+        roots = {path.parent for path in names if path.name == "Dockerfile"
+                 and all(path.parent / name in names for name in required)}
+        if len(roots) != 1:
+            raise ValueError("the ZIP must contain a complete panel with a prebuilt dashboard")
+        root = roots.pop()
+        ignored = {".git", ".env", ".installer.env", "node_modules", "compose.sh", "__pycache__"}
+        for item in entries:
+            path = PurePosixPath(item.filename)
+            if root != path and root not in path.parents:
+                continue
+            relative = path.relative_to(root)
+            if not relative.parts or ignored.intersection(relative.parts):
+                continue
+            target = Path(sys.argv[2]).joinpath(*relative.parts)
+            if item.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(item) as source, target.open("xb") as output:
+                    shutil.copyfileobj(source, output)
+                target.chmod(0o755 if item.external_attr >> 16 & 0o111 else 0o644)
+except (ValueError, OSError, RuntimeError, zipfile.BadZipFile) as error:
+    sys.exit(f"FARS PANEL: Invalid release ZIP: {error}")
+PYTHON
   fi
   [[ -f $work/source/Dockerfile && -f $work/source/deploy/installer/compose.yml && -f $work/source/.env.example ]] ||
     die 'The selected GitHub ref does not contain the FARS PANEL installer.'
