@@ -151,8 +151,33 @@ if (( ${#missing_tools[@]} )); then
 fi
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
   [[ $(id -u) == 0 ]] || die 'Installing Docker requires root. Rerun with sudo.'
-  curl -fsSL --retry 3 https://get.docker.com -o "$work/docker-install.sh"
-  sh "$work/docker-install.sh"
+  docker_os=$(
+    if [[ -r /etc/os-release ]]; then
+      . /etc/os-release
+      printf '%s:%s' "${ID:-}" "${VERSION_CODENAME:-}"
+    fi
+  )
+  if [[ $docker_os == ubuntu:focal ]]; then
+    step "Installing Docker and Compose from the Docker APT repository for Ubuntu 20.04"
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl
+    if [[ ! -s /etc/apt/sources.list.d/docker.list ]]; then
+      install -m 0755 -d /etc/apt/keyrings
+      curl -fsSL --retry 3 https://download.docker.com/linux/ubuntu/gpg -o "$work/docker.asc"
+      install -m 0644 "$work/docker.asc" /etc/apt/keyrings/docker.asc
+      printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu focal stable\n' \
+        "$(dpkg --print-architecture)" > /etc/apt/sources.list.d/docker.list
+      apt-get update
+    fi
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      docker-ce docker-ce-cli containerd.io docker-compose-plugin docker-buildx-plugin
+    if command -v systemctl >/dev/null && ! docker info >/dev/null 2>&1; then
+      systemctl enable --now docker
+    fi
+  else
+    curl -fsSL --retry 3 https://get.docker.com -o "$work/docker-install.sh"
+    sh "$work/docker-install.sh"
+  fi
 fi
 docker info >/dev/null 2>&1 || die 'Docker Engine is unavailable. Start Docker and check your permissions.'
 docker compose version >/dev/null 2>&1 || die 'Docker Compose v2 is required.'
