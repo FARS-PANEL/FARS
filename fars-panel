@@ -4,7 +4,7 @@ set -euo pipefail
 # Managed by the FARS PANEL installer
 
 install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
-script_version=1.0.4
+script_version=1.0.6
 script_file=${BASH_SOURCE[0]}
 command_dir=${FARS_COMMAND_DIR:-/usr/local/bin}
 

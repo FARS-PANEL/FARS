@@ -20,7 +20,7 @@ import (
 	"github.com/FARS-PANEL/FARS/deploy/fars-node/pkg/sysstats"
 )
 
-const NodeVersion = "1.0.4"
+const NodeVersion = "0.5.1"
 
 // keepAliveGrace is added to the configured keep-alive so a panel whose
 // health interval equals keep_alive does not trip the watchdog on jitter.

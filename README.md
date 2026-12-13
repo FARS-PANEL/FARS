@@ -133,6 +133,18 @@ sudo /opt/fars-panel/compose.sh logs -f fars-panel
 sudo /opt/fars-panel/compose.sh exec fars-panel fars-panel-cli generate-temp-key
 ```
 
+### Install FARS PANEL Node
+
+Run on the node server with Docker Engine and Compose v2 already installed:
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install-node.sh)" @ install
+```
+
+The online installer downloads `FARS-PANEL-node-0.5.1.zip` from release `v0.5.1`.
+
+The installer builds the node image from the bundled source and detects the node address automatically and reuses the address of an existing node certificate. Register the node under **Nodes** with **gRPC**, port **62050**, and the certificate and API key from the paths shown by the installer. To install on the panel host, use `sudo fars-panel install-node`.
+
 ### Terminal management menu
 
 After installing, run `sudo fars-panel` to open the management menu. It shows service status and can start, stop, or restart the panel, show logs, and generate the owner key.

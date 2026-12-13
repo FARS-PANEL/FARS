@@ -53,7 +53,7 @@ image=mysql:8.4
 
 install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
 panel_port=${FARS_PANEL_PORT:-8000}
-ref=${FARS_REF:-v1.0.4}
+ref=${FARS_REF:-v1.0.6}
 [[ $install_dir == /* && $install_dir != / ]] || die 'FARS_INSTALL_DIR must be an absolute installation directory.'
 [[ $panel_port =~ ^[1-9][0-9]{0,4}$ && $panel_port -le 65535 ]] || die 'Invalid FARS_PANEL_PORT.'
 [[ $ref =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ && $ref != *..* ]] || die 'Invalid FARS_REF.'
@@ -235,7 +235,7 @@ if [[ ! -f $install_dir/.installer.env ]]; then
   elif [[ -n $source_dir ]]; then
     die 'Run install.sh from the complete extracted FARS PANEL bundle.'
   else
-    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag, such as v1.0.4.'
+    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag, such as v1.0.6.'
     release_zip="FARS-PANEL-${ref#v}.zip"
     step "Downloading the prepared FARS PANEL release $ref"
     curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 --proto '=https' --proto-redir '=https' \

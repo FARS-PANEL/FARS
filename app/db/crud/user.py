@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
@@ -796,22 +796,44 @@ async def remove_expired_users(
     return usernames, [row for row in rows if row.status in (UserStatus.active, UserStatus.on_hold)]
 
 
-async def get_active_to_expire_users(db: AsyncSession) -> list[User]:
-    stmt = _review_user_select_stmt().where(User.status == UserStatus.active).where(User.is_expired)
+async def iter_user_job_batches(
+    db: AsyncSession, fetch_page: Callable[..., Awaitable[list[User]]], *, batch_size: int = 500
+) -> AsyncIterator[list[User]]:
+    """Page by primary key so changing the selected rows cannot skip subsequent users."""
+    after_id = 0
+    while users := await fetch_page(db, after_id=after_id, limit=batch_size):
+        # Processing can commit or roll back, expiring ORM attributes.
+        after_id = users[-1].id
+        yield users
 
+
+async def _fetch_user_job_page(
+    db: AsyncSession, stmt: Select, after_id: int, limit: int | None
+) -> list[User]:
+    if limit is not None:
+        stmt = stmt.where(User.id > after_id).order_by(User.id).limit(limit)
     return list((await db.execute(stmt)).unique().scalars().all())
 
 
-async def get_active_to_limited_users(db: AsyncSession) -> list[User]:
-    stmt = _review_user_select_stmt().where(User.status == UserStatus.active).where(User.is_limited)
+async def get_active_to_expire_users(
+    db: AsyncSession, *, after_id: int = 0, limit: int | None = None
+) -> list[User]:
+    stmt = _review_user_select_stmt().where(User.status == UserStatus.active, User.is_expired)
+    return await _fetch_user_job_page(db, stmt, after_id, limit)
 
-    return list((await db.execute(stmt)).unique().scalars().all())
+
+async def get_active_to_limited_users(
+    db: AsyncSession, *, after_id: int = 0, limit: int | None = None
+) -> list[User]:
+    stmt = _review_user_select_stmt().where(User.status == UserStatus.active, User.is_limited)
+    return await _fetch_user_job_page(db, stmt, after_id, limit)
 
 
-async def get_on_hold_to_active_users(db: AsyncSession) -> list[User]:
-    stmt = _review_user_select_stmt().where(User.status == UserStatus.on_hold).where(User.become_online)
-
-    return list((await db.execute(stmt)).unique().scalars().all())
+async def get_on_hold_to_active_users(
+    db: AsyncSession, *, after_id: int = 0, limit: int | None = None
+) -> list[User]:
+    stmt = _review_user_select_stmt().where(User.status == UserStatus.on_hold, User.become_online)
+    return await _fetch_user_job_page(db, stmt, after_id, limit)
 
 
 async def reload_review_users(db: AsyncSession, user_ids: list[int]) -> None:
@@ -822,20 +844,19 @@ async def reload_review_users(db: AsyncSession, user_ids: list[int]) -> None:
     (await db.execute(stmt.execution_options(populate_existing=True))).unique().scalars().all()
 
 
-async def get_users_to_reset_data_usage(db: AsyncSession) -> list[User]:
-    """
-    Retrieves users whose data usage needs to be reset based on their reset strategy.
-    """
-    last_reset_subq = (
-        select(
-            UserUsageResetLogs.user_id,
-            func.max(UserUsageResetLogs.reset_at).label("last_reset_at"),
-        )
-        .group_by(UserUsageResetLogs.user_id)
-        .subquery()
+async def get_users_to_reset_data_usage(
+    db: AsyncSession, *, after_id: int = 0, limit: int | None = None
+) -> list[User]:
+    """Find due resets using the existing (user_id, reset_at) history index."""
+    last_reset = (
+        select(UserUsageResetLogs.reset_at)
+        .where(UserUsageResetLogs.user_id == User.id)
+        .order_by(UserUsageResetLogs.reset_at.desc())
+        .limit(1)
+        .correlate(User)
+        .scalar_subquery()
     )
-
-    last_reset_time = coalesce(last_reset_subq.c.last_reset_at, User.created_at)
+    last_reset_time = coalesce(last_reset, User.created_at)
 
     reset_strategy_to_days = {
         DataLimitResetStrategy.day: 1,
@@ -851,7 +872,6 @@ async def get_users_to_reset_data_usage(db: AsyncSession) -> list[User]:
 
     stmt = (
         _review_user_select_stmt()
-        .outerjoin(last_reset_subq, User.id == last_reset_subq.c.user_id)
         .where(
             User.status.in_([UserStatus.active, UserStatus.limited]),
             User.data_limit_reset_strategy != DataLimitResetStrategy.no_reset,
@@ -859,7 +879,7 @@ async def get_users_to_reset_data_usage(db: AsyncSession) -> list[User]:
         )
     )
 
-    return list((await db.execute(stmt)).unique().scalars().all())
+    return await _fetch_user_job_page(db, stmt, after_id, limit)
 
 
 async def get_usage_percentage_reached_users(db: AsyncSession, percentage: int) -> list[User]:

@@ -13,13 +13,104 @@ esac
 docker compose version >/dev/null || die 'Docker Engine and Compose v2 are required.'
 docker info >/dev/null || die 'Docker Engine is unavailable.'
 
-source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/deploy/fars-node
-[[ -f $source_dir/compose.yml && -f $source_dir/go.mod ]] ||
-  die 'Run this script from the extracted full FARS PANEL release.'
+source_dir=''
+if [[ -f ${BASH_SOURCE[0]:-} ]]; then
+  source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/deploy/fars-node
+fi
+if [[ -z $source_dir || ! -f $source_dir/compose.yml || ! -f $source_dir/go.mod ]]; then
+  ref=${FARS_NODE_REF:-v0.5.1}
+  [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_NODE_REF must be a version tag.'
+  command -v curl >/dev/null || die 'curl is required for online installation.'
+  command -v python3 >/dev/null || die 'Python 3 is required to extract the node release.'
+  cache=/var/lib/fars-node/releases/${ref#v}-auto-address
+  if [[ ! -f $cache/install-node.sh || ! -f $cache/deploy/fars-node/compose.yml || ! -f $cache/deploy/fars-node/go.mod ]]; then
+    umask 077
+    install -d -m 0700 -- /var/lib/fars-node/releases
+    work=$(mktemp -d /var/lib/fars-node/releases/.download.XXXXXX)
+    trap 'rm -rf -- "$work"' EXIT
+    asset=FARS-PANEL-node-${ref#v}.zip
+    curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 --max-filesize 16000000 \
+      --proto '=https' --proto-redir '=https' \
+      "https://github.com/FARS-PANEL/FARS/releases/download/$ref/$asset" -o "$work/node.zip" ||
+      die "Could not download $asset from release $ref."
+    python3 - "$work/node.zip" "$work" <<'PYTHON'
+import shutil
+import stat
+import sys
+import zipfile
+from pathlib import Path, PurePosixPath
 
-address=${1:-}
-if [[ -z $address && -t 0 ]]; then
-  read -r -p 'Node address used by the panel (IPv4 or DNS): ' address
+prefix = PurePosixPath("fars-panel-node")
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    entries = archive.infolist()
+    if len(entries) > 4000 or sum(entry.file_size for entry in entries) > 64000000:
+        sys.exit("Unexpected node release size")
+    for entry in entries:
+        path = PurePosixPath(entry.filename)
+        kind = stat.S_IFMT(entry.external_attr >> 16)
+        if prefix not in path.parents or ".." in path.parts or "\\" in entry.filename or kind not in (0, stat.S_IFREG, stat.S_IFDIR):
+            sys.exit("Unsafe entry in node release")
+        if entry.is_dir():
+            continue
+        target = Path(sys.argv[2]).joinpath(*path.parts)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with archive.open(entry) as source, target.open("xb") as output:
+            shutil.copyfileobj(source, output)
+        if entry.external_attr >> 16 & 0o111:
+            target.chmod(0o700)
+PYTHON
+    [[ -f $work/fars-panel-node/install-node.sh && -f $work/fars-panel-node/deploy/fars-node/compose.yml &&
+       -f $work/fars-panel-node/deploy/fars-node/go.mod ]] || die 'Node release is incomplete.'
+    if [[ ! -e $cache ]]; then
+      mv -nT -- "$work/fars-panel-node" "$cache"
+    fi
+    [[ -f $cache/install-node.sh && -f $cache/deploy/fars-node/compose.yml && -f $cache/deploy/fars-node/go.mod ]] ||
+      die "Node release cache is incomplete: $cache"
+  fi
+  bash "$cache/install-node.sh" install "$@"
+  exit
+fi
+
+data=/var/lib/fars-node
+umask 077
+install -d -m 0700 -- "$data"
+exec 9>"$data/.install.lock"
+flock -n 9 || die 'Another node installation is running.'
+
+detect_node_address() {
+  local local_address public_address
+  local_address=$(ip -4 route get 1.1.1.1 2>/dev/null |
+    awk '{for (i=1; i<NF; i++) if ($i=="src") {print $(i+1); exit}}' || true)
+  if python3 -c 'from ipaddress import IPv4Address; import sys
+try: sys.exit(not IPv4Address(sys.argv[1]).is_global)
+except ValueError: sys.exit(1)' "$local_address"; then
+    printf '%s\n' "$local_address"
+    return
+  fi
+  public_address=$(curl -4fsS --noproxy '*' --connect-timeout 3 --max-time 5 https://api.ipify.org 2>/dev/null || true)
+  python3 - "$public_address" "$local_address" <<'PYTHON'
+import sys
+from ipaddress import IPv4Address
+for value in sys.argv[1:]:
+    try:
+        address = IPv4Address(value)
+    except ValueError:
+        continue
+    if not address.is_unspecified and not address.is_multicast:
+        print(address)
+        break
+else:
+    print("127.0.0.1")
+PYTHON
+}
+
+address=${1:-${FARS_NODE_ADDRESS:-}}
+if [[ -z $address && -s $data/server.crt ]]; then
+  address=$(openssl x509 -in "$data/server.crt" -noout -ext subjectAltName |
+    sed -nE 's/^[[:space:]]*(IP Address:|DNS:)([^,[:space:]]+).*/\2/p' | head -n 1)
+fi
+if [[ -z $address ]]; then
+  address=$(detect_node_address)
 fi
 san=$(python3 - "$address" <<'PYTHON'
 import ipaddress
@@ -36,12 +127,6 @@ except ValueError:
     print("DNS:" + address)
 PYTHON
 ) || die 'A node address is required.'
-
-data=/var/lib/fars-node
-umask 077
-install -d -m 0700 -- "$data"
-exec 9>"$data/.install.lock"
-flock -n 9 || die 'Another node installation is running.'
 
 if [[ -e $data/server.crt || -e $data/server.key ]]; then
   [[ -s $data/server.crt && -s $data/server.key ]] || die 'Existing node certificate pair is incomplete.'

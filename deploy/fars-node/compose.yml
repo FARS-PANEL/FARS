@@ -1,6 +1,6 @@
 services:
   fars-node:
-    image: fars-panel-node:1.0.4
+    image: fars-panel-node:0.5.1
     build: .
     network_mode: host
     restart: unless-stopped

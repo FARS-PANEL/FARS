@@ -34,7 +34,7 @@ class GeoFilseRegion(str, Enum):
 
 
 class NodeSettings(BaseModel):
-    min_node_version: str = "v1.0.0"
+    min_node_version: str = "v0.5.1"
 
 
 class Node(BaseModel):

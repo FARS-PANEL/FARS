@@ -12,6 +12,7 @@ from app.db.crud.user import (
     get_days_left_reached_users,
     get_on_hold_to_active_users,
     get_usage_percentage_reached_users,
+    iter_user_job_batches,
     reload_review_users,
     remove_users,
     reset_user_by_next,
@@ -99,13 +100,13 @@ async def apply_status_changes(db: AsyncSession, users: list[User], status: User
 
 async def expire_users_job():
     async with GetDB() as db:
-        if expired_users := await get_active_to_expire_users(db):
+        async for expired_users in iter_user_job_batches(db, get_active_to_expire_users):
             await apply_status_changes(db, expired_users, UserStatus.expired)
 
 
 async def limit_users_job():
     async with GetDB() as db:
-        if limited_users := await get_active_to_limited_users(db):
+        async for limited_users in iter_user_job_batches(db, get_active_to_limited_users):
             await apply_status_changes(db, limited_users, UserStatus.limited)
 
 
@@ -135,7 +136,7 @@ async def remove_on_hold_users(db: AsyncSession, db_users: list[User]):
 
 async def on_hold_to_active_users_job():
     async with GetDB() as db:
-        if on_hold_users := await get_on_hold_to_active_users(db):
+        async for on_hold_users in iter_user_job_batches(db, get_on_hold_to_active_users):
             settings = await general_settings()
 
             # The selector returns users that came online and users whose on-hold timeout passed with no

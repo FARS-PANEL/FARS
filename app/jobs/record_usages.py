@@ -973,9 +973,8 @@ async def _load_user_billing(uids: set[int]) -> dict[int, tuple[int | None, floa
     if not uids:
         return {}
 
+    billing: dict[int, tuple[int | None, float, float]] = {}
     async with GetDB() as db:
-        # Query only relevant users' admin IDs
-        user_admin_pairs = []
         for uid_batch in _chunked(list(uids), USER_ADMIN_LOOKUP_BATCH_SIZE):
             stmt = (
                 select(User.id, User.admin_id, Admin.usage_coefficient, User.usage_coefficient)
@@ -983,12 +982,9 @@ async def _load_user_billing(uids: set[int]) -> dict[int, tuple[int | None, floa
                 .where(User.id.in_(uid_batch))
             )
             result = await db.execute(stmt)
-            user_admin_pairs.extend(result.fetchall())
-
-    return {
-        uid: (admin_id, rate if rate is not None else 1.0, user_rate)
-        for uid, admin_id, rate, user_rate in user_admin_pairs
-    }
+            for uid, admin_id, rate, user_rate in result:
+                billing[uid] = (admin_id, rate if rate is not None else 1.0, user_rate)
+    return billing
 
 
 async def calculate_users_usage(api_params: dict, usage_coefficient: dict) -> list:
