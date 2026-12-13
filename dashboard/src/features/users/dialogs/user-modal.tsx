@@ -44,7 +44,7 @@ import { normalizeDatePickerValueForSubmit, serializeDatePickerValue, toDatePick
 import { parseDateInput } from '@/utils/dateTimeParsing'
 import { bytesToFormGigabytes, formatBytes, formGigabytesToBytes, gbToBytes } from '@/utils/formatByte'
 import { invalidateUserMetricsQueries, upsertUserInUsersCache } from '@/utils/usersCache'
-import { hasPermission, isOwner, hasScopeAll } from '@/utils/rbac'
+import { hasPermission, hasScopeAll } from '@/utils/rbac'
 import { toWholeSeconds } from '@/utils/timeUnitSeconds'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -323,7 +323,6 @@ const StatusSelectItem = ({ value, children, onSelect }: StatusSelectItemProps) 
 function UserModal({ isDialogOpen, onOpenChange, form, editingUser, editingUserId, editingUserData, onSuccessCallback }: UserModalProps) {
   const { t, i18n } = useTranslation()
   const { admin } = useAdmin()
-  const canSetUsageCoefficient = isOwner(admin)
   const canViewAllUserIps = hasScopeAll(admin, 'users', 'read')
   const canUseResetStrategy = admin?.role?.features?.can_use_reset_strategy !== false
   const canUseNextPlan = admin?.role?.features?.can_use_next_plan !== false
@@ -1041,7 +1040,7 @@ function UserModal({ isDialogOpen, onOpenChange, form, editingUser, editingUserI
         const { next_plan, ...valuesWithoutNextPlan } = values
         const preparedValues = {
           ...valuesWithoutNextPlan,
-          usage_coefficient: canSetUsageCoefficient ? (values.usage_coefficient ?? 1) : undefined,
+          usage_coefficient: values.usage_coefficient ?? 1,
           data_limit: typeof values.data_limit === 'string' ? parseFloat(values.data_limit) : values.data_limit,
           hwid_limit: typeof values.hwid_limit === 'string' ? parseFloat(values.hwid_limit) : values.hwid_limit,
           on_hold_expire_duration:
@@ -1625,7 +1624,7 @@ function UserModal({ isDialogOpen, onOpenChange, form, editingUser, editingUserI
                       </FormItem>
                     )}
                   />
-                  {canSetUsageCoefficient && (
+                  {(
                     <FormField
                       control={form.control}
                       name="usage_coefficient"

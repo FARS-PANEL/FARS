@@ -1,0 +1,19 @@
+services:
+  fars-node:
+    image: fars-panel-node:1.0.4
+    build: .
+    network_mode: host
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+    environment:
+      NODE_HOST: "${FARS_NODE_BIND:-0.0.0.0}"
+      SERVICE_PROTOCOL: grpc
+      SERVICE_PORT: "${FARS_NODE_PORT:-62050}"
+      API_KEY: "${FARS_NODE_KEY:?Node API key is required}"
+      SSL_CERT_FILE: /var/lib/fars-node/server.crt
+      SSL_KEY_FILE: /var/lib/fars-node/server.key
+      GENERATED_CONFIG_PATH: /var/lib/fars-node/generated
+      PG_NODE_WG_HOST_ROUTING: "${FARS_NODE_WG_HOST_ROUTING:-0}"
+    volumes:
+      - "${FARS_NODE_DATA:-/var/lib/fars-node}:/var/lib/fars-node"

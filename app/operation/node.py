@@ -592,6 +592,8 @@ class NodeOperation(BaseOperation):
             )
 
     async def create_node(self, db: AsyncSession, new_node: NodeCreate, admin: AdminDetails) -> NodeResponse:
+        if not admin.is_owner and new_node.usage_coefficient == 0:
+            await self.raise_error(message="Only the panel owner can set a node usage coefficient to zero", code=403, db=db)
         await self.get_validated_core_config(db, new_node.core_config_id)
         try:
             db_node = await create_node(db, new_node)
@@ -614,6 +616,8 @@ class NodeOperation(BaseOperation):
 
     async def modify_node(self, db: AsyncSession, node_id: int, modified_node: NodeModify, admin: AdminDetails) -> Node:
         db_node = await self.get_validated_node(db=db, node_id=node_id)
+        if not admin.is_owner and modified_node.usage_coefficient == 0 and db_node.usage_coefficient != 0:
+            await self.raise_error(message="Only the panel owner can set a node usage coefficient to zero", code=403, db=db)
         if modified_node.core_config_id is not None:
             await self.get_validated_core_config(db, modified_node.core_config_id)
 

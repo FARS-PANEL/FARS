@@ -16,7 +16,7 @@ services:
       test: ["CMD", "/code/healthcheck.sh"]
       interval: 10s
       timeout: 5s
-      start_period: 30s
+      start_period: 5m
       retries: 12
 
 volumes:

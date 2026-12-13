@@ -124,7 +124,20 @@ class CoreOperation(BaseOperation):
             await self.raise_error(message=f"Reality scan failed: {e}", code=502)
         return RealityScanResult.model_validate(result)
 
+    @staticmethod
+    def _zero_rated_inbounds(config: dict) -> set[str]:
+        inbounds = config.get("inbounds")
+        if not isinstance(inbounds, list):
+            return set()
+        return {
+            str(inbound.get("tag"))
+            for inbound in inbounds
+            if isinstance(inbound, dict) and inbound.get("usageCoefficient") == 0
+        }
+
     async def create_core(self, db: AsyncSession, new_core: CoreCreate, admin: AdminDetails) -> CoreResponse:
+        if not admin.is_owner and self._zero_rated_inbounds(new_core.config):
+            await self.raise_error(message="Only the panel owner can set an inbound usage coefficient to zero", code=403, db=db)
         try:
             validated_core = core_manager.validate_core(
                 new_core.config,
@@ -168,6 +181,12 @@ class CoreOperation(BaseOperation):
         self, db: AsyncSession, core_id: int, modified_core: CoreCreate, admin: AdminDetails
     ) -> CoreModification:
         db_core = await self.get_validated_core_config(db, core_id)
+        if not admin.is_owner:
+            existing_zero = self._zero_rated_inbounds(db_core.config)
+            if self._zero_rated_inbounds(modified_core.config) - existing_zero:
+                await self.raise_error(
+                    message="Only the panel owner can set an inbound usage coefficient to zero", code=403, db=db
+                )
         was_wg = bool(wg_core_interfaces(db_core))
         # What nodes run now, read before update_core replaces it.
         before = node_facing(await core_manager.get_core(db_core.id))
