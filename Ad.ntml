@@ -1,24 +1,49 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
 <head>
-  <meta charset="utf-8">
-  <title>تبلیغات</title>
-  <meta name="description" content="جهت تبلیغات به دایرکت کانال پیام بدید.">
-  <meta name="advertising-url" content="https://t.me/FARSPANELVPN">
-  <style>
-    html, body { height: 100%; margin: 0; }
-    body { display: grid; place-items: center; background: linear-gradient(145deg, #0b1528, #142d50); color: #fff; font: 15px system-ui, sans-serif; text-align: center; }
-    main { padding: 1.25rem; }
-    h1 { margin: .75rem 0 .4rem; font-size: 1.25rem; }
-    p { margin: 0; line-height: 1.8; color: #d3e6fb; }
-    .play { display: inline-grid; place-items: center; width: 3rem; height: 3rem; border: 1px solid #7ba5cc; border-radius: .75rem; background: #254368; }
-  </style>
+<meta charset="utf-8">
+<title>تبلیغات</title>
+<meta name="description" content="جهت تبلیغات به دایرکت کانال پیام بدید.">
+<meta name="advertising-url" content="https://t.me/FARSPANELVPN">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--u:1vmin}
+html,body{height:100%;margin:0}
+body{display:grid;place-items:center;overflow:hidden;direction:rtl;color:#fff;font-family:system-ui,sans-serif;background:radial-gradient(60% 80% at 15% 20%,#6366f1,transparent 60%),radial-gradient(60% 80% at 90% 90%,#06b6d4,transparent 60%),radial-gradient(50% 60% at 80% 10%,#f472b6,transparent 60%),#0b1020}
+.m{display:flex;flex-direction:column;align-items:center;padding:calc(var(--u)*5) calc(var(--u)*8);border-radius:calc(var(--u)*6);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);animation:fo 10s infinite}
+.ico{display:grid;place-items:center;width:calc(var(--u)*20);height:calc(var(--u)*20);border-radius:calc(var(--u)*6);margin-bottom:calc(var(--u)*3.5);background:rgba(255,255,255,.22);animation:ic 10s infinite}
+.ico svg{width:calc(var(--u)*10);height:calc(var(--u)*10);stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tt{text-align:center}
+h3{display:table;position:relative;white-space:nowrap;margin:0 auto calc(var(--u)*1.5);font-size:calc(var(--u)*9);font-weight:700;color:#fff}
+p{margin:0 0 calc(var(--u)*4.5);font-size:calc(var(--u)*6);line-height:1.7;color:#eaf0ff}
+.l{display:table;position:relative;white-space:nowrap;margin-inline:auto}
+.tx{display:inline-block}
+.cu{position:absolute;top:12%;bottom:12%;right:0;width:2px;border-radius:1px;background:#fff;opacity:0}
+.pill{direction:ltr;padding:calc(var(--u)*2) calc(var(--u)*6);border-radius:999px;font-size:calc(var(--u)*5.4);font-weight:500;background:rgba(255,255,255,.2);animation:pl 10s infinite}
+h3 .tx{animation:t1 10s infinite}h3 .cu{animation:t2 10s infinite}
+.l1 .tx{animation:d1 10s infinite}.l1 .cu{animation:d2 10s infinite}
+.l2 .tx{animation:e1 10s infinite}.l2 .cu{animation:e2 10s infinite}
+@keyframes fo{0%{opacity:0}2%,93%{opacity:1}98%,100%{opacity:0}}
+@keyframes ic{0%,2%{opacity:0;transform:scale(.5)}8%{opacity:1;transform:scale(1.1)}11%,100%{opacity:1;transform:scale(1)}}
+@keyframes t1{0%,10%{clip-path:inset(0 0 0 100%);animation-timing-function:steps(7,end)}22%,100%{clip-path:inset(0)}}
+@keyframes t2{0%,9.9%{opacity:0;right:0}10%{opacity:1;right:0;animation-timing-function:steps(7,end)}22%{opacity:1;right:100%}22.1%,100%{opacity:0;right:100%}}
+@keyframes d1{0%,26%{clip-path:inset(0 0 0 100%);animation-timing-function:steps(21,end)}42%,100%{clip-path:inset(0)}}
+@keyframes d2{0%,25.9%{opacity:0;right:0}26%{opacity:1;right:0;animation-timing-function:steps(21,end)}42%{opacity:1;right:100%}42.1%,100%{opacity:0;right:100%}}
+@keyframes e1{0%,44%{clip-path:inset(0 0 0 100%);animation-timing-function:steps(16,end)}56%,100%{clip-path:inset(0)}}
+@keyframes e2{0%,43.9%{opacity:0;right:0}44%{opacity:1;right:0;animation-timing-function:steps(16,end)}56%{opacity:1;right:100%}56.1%,100%{opacity:0;right:100%}}
+@keyframes pl{0%,60%{opacity:0;transform:translateY(6px)}68%,100%{opacity:1;transform:none}}
+@media (min-aspect-ratio:3/1){.m{flex-direction:row;gap:calc(var(--u)*24);padding:0;background:none;border:0;border-radius:0}.ico{margin:0;width:calc(var(--u)*80);height:calc(var(--u)*80);border-radius:calc(var(--u)*24)}.ico svg{width:calc(var(--u)*40);height:calc(var(--u)*40)}.tt{text-align:right}h3{margin:0 0 calc(var(--u)*4);font-size:calc(var(--u)*34)}p{margin:0;font-size:calc(var(--u)*28);line-height:1.3}.l{display:inline-block;margin:0}.pill{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;clip-path:none!important;opacity:1!important}.cu{display:none}}
+</style>
 </head>
 <body>
-  <main>
-    <span class="play" aria-hidden="true">▶</span>
-    <h1>تبلیغات</h1>
-    <p>جهت تبلیغات به دایرکت کانال پیام بدید.</p>
-  </main>
+<div class="m">
+<div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10.5l6.5 2.5L12 19.5l3-5.5L21 3z"/><path d="M9.5 13 21 3"/></svg></div>
+<div class="tt">
+<h3><span class="tx">تبلیغات</span><b class="cu"></b></h3>
+<p><span class="l l1"><span class="tx">جهت تبلیغات به دایرکت</span><b class="cu"></b></span> <span class="l l2"><span class="tx">کانال پیام بدید.</span><b class="cu"></b></span></p>
+</div>
+<span class="pill">@FARSPANELVPN</span>
+</div>
 </body>
 </html>
