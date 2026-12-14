@@ -70,6 +70,20 @@ export function getPlatformNavigation(admin: AdminDetails | null) {
         ]
       : []),
   ]
+  const personalNavItems = [
+    ...(canManageMyHosts(admin) ? [{ title: 'myHosts.title', url: '/my-hosts', icon: ListTodo }] : []),
+    ...(admin?.id != null ? [{ title: 'mobileNav.personalNotifications', url: '/notifications', icon: Bell }] : []),
+  ]
+  const serverNavItems = [
+    ...(isOwner(admin) && canAccessServerTool(admin, 'terminal')
+      ? [
+          { title: 'serverTerminal.certificates', url: '/terminal?tool=certificates', icon: Lock },
+          { title: 'serverTerminal.releases', url: '/terminal?tool=releases', icon: ArrowUpDown },
+        ]
+      : []),
+    ...(canAccessServerTool(admin, 'terminal') ? [{ title: 'serverTerminal.title', url: '/terminal', icon: Terminal }] : []),
+    ...(canAccessServerTool(admin, 'phpmyadmin') ? [{ title: 'phpMyAdmin.title', url: '/phpmyadmin', icon: Database }] : []),
+  ]
   return [
     ...(canReadSystem
       ? [
@@ -98,7 +112,6 @@ export function getPlatformNavigation(admin: AdminDetails | null) {
           },
         ]
       : []),
-    ...(admin?.id != null ? [{ title: 'mobileNav.personalNotifications', url: '/notifications', icon: Bell }] : []),
     ...(canReadHosts
       ? [
           {
@@ -108,7 +121,7 @@ export function getPlatformNavigation(admin: AdminDetails | null) {
           },
         ]
       : []),
-    ...(canManageMyHosts(admin) ? [{ title: 'myHosts.title', url: '/my-hosts', icon: ListTodo }] : []),
+    ...(personalNavItems.length ? [{ title: 'mobileNav.personalTools', url: personalNavItems[0].url, icon: Bell, items: personalNavItems, groupOnly: true }] : []),
     ...(canReadGroups
       ? [
           {
@@ -153,8 +166,7 @@ export function getPlatformNavigation(admin: AdminDetails | null) {
           },
         ]
       : []),
-    ...(canAccessServerTool(admin, 'terminal') ? [{ title: 'serverTerminal.title', url: '/terminal', icon: Terminal }] : []),
-    ...(canAccessServerTool(admin, 'phpmyadmin') ? [{ title: 'phpMyAdmin.title', url: '/phpmyadmin', icon: Database }] : []),
+    ...(serverNavItems.length ? [{ title: 'mobileNav.serverTools', url: serverNavItems[0].url, icon: Terminal, items: serverNavItems, groupOnly: true }] : []),
     ...(templateNavItems.length > 0
       ? [
           {

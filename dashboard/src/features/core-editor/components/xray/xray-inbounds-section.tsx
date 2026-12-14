@@ -966,7 +966,11 @@ interface XrayInboundsSectionProps {
 }
 
 export function XrayInboundsSection({ headerAddPulse, headerAddEpoch }: XrayInboundsSectionProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const isPersian = i18n.resolvedLanguage?.startsWith('fa')
+  const [managedDomainInput, setManagedDomainInput] = useState('')
+  const managedDomain = managedDomainInput.trim().toLowerCase()
+  const validManagedDomain = managedDomain.length <= 253 && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(managedDomain)
   const dir = useDirDetection()
   const profile = useCoreEditorStore(s => s.xrayProfile)
   const updateXrayProfile = useCoreEditorStore(s => s.updateXrayProfile)
@@ -4232,6 +4236,36 @@ export function XrayInboundsSection({ headerAddPulse, headerAddEpoch }: XrayInbo
                               >
                                 <Plus className="size-4" />
                               </Button>
+                            </div>
+                            <div className="space-y-2 rounded-md border p-2">
+                              <label className="grid gap-1 text-xs">
+                                {isPersian ? 'دامنهٔ گواهی مدیریت‌شده در پنل' : 'Panel-managed certificate domain'}
+                                <Input dir="ltr" value={managedDomainInput} onChange={event => setManagedDomainInput(event.target.value)} />
+                              </label>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={!validManagedDomain || tlsCertificates.some(cert => cert.certificateFile === `/var/lib/pasarguard/inbound-tls/${managedDomain}/fullchain.pem`)}
+                                onClick={() => {
+                                  const directory = `/var/lib/pasarguard/inbound-tls/${managedDomain}`
+                                  setTlsCertificates([...tlsCertificates, {
+                                    mode: 'path',
+                                    certificateFile: `${directory}/fullchain.pem`,
+                                    keyFile: `${directory}/privkey.pem`,
+                                    certificate: '',
+                                    key: '',
+                                    ocspStapling: '',
+                                    serveOnNode: false,
+                                  }])
+                                  setManagedDomainInput('')
+                                }}
+                              >
+                                {isPersian ? 'افزودن گواهی به اینباند' : 'Add certificate to inbound'}
+                              </Button>
+                              <p className="text-muted-foreground text-xs">
+                                {isPersian ? 'ابتدا گواهی را از ابزارهای سرور برای اینباند آماده کنید. بعد از افزودن یا تمدید، هسته را ذخیره و گره‌ها را راه‌اندازی مجدد کنید.' : 'Prepare the certificate in Server Tools first. After adding or renewing it, save the core and restart its nodes.'}
+                              </p>
                             </div>
                             {tlsCertificates.length === 0 ? (
                               <div className="text-muted-foreground rounded-md border border-dashed px-3 py-2 text-xs">

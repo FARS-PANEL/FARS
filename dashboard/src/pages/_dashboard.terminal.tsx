@@ -1,18 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal as Xterm } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { Terminal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Navigate } from 'react-router'
+import { Navigate, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { startHttpTerminal } from '@/features/nodes/components/http-terminal-transport'
 import { useAdmin } from '@/hooks/use-admin'
 import { fetcher } from '@/service/http'
 import { getAuthToken } from '@/utils/authStorage'
-import { canAccessServerTool, firstAllowedRoute } from '@/utils/rbac'
+import { canAccessServerTool, firstAllowedRoute, isOwner } from '@/utils/rbac'
 
 type TerminalState = 'idle' | 'connecting' | 'connected' | 'closed' | 'error' | 'proxyError' | 'hostError' | 'sessionError'
 
@@ -20,8 +20,14 @@ export default function ServerTerminalPage() {
   const { t } = useTranslation()
   const { admin } = useAdmin()
   const allowed = canAccessServerTool(admin, 'terminal')
+  const [params] = useSearchParams()
+  const tool = params.get('tool')
+  const management = tool === 'certificates' || tool === 'releases'
+  const [output, setOutput] = useState('')
+
   const element = useRef<HTMLDivElement>(null)
   const [requested, setRequested] = useState(true)
+  const [operation, setOperation] = useState<{ command: string; tool: string | null }>()
   const [state, setState] = useState<TerminalState>('idle')
   const { data, isPending, isError } = useQuery({
     queryKey: ['host-terminal', admin?.id],
@@ -34,9 +40,10 @@ export default function ServerTerminalPage() {
     (location.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname))
   const enabled = allowed && secureOrigin && data?.enabled === true
 
+  const rootOperation = isOwner(admin) && data?.root === true && operation?.tool === tool ? operation : undefined
   useEffect(() => {
     const target = element.current
-    if (!requested || !enabled || !target) return
+    if (!requested || !enabled || !target || (management && !rootOperation)) return
     const token = getAuthToken()
     if (!token) {
       setState('error')
@@ -49,16 +56,26 @@ export default function ServerTerminalPage() {
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     const socket = new WebSocket(url)
     socket.binaryType = 'arraybuffer'
-    const terminal = new Xterm({ cursorBlink: true, fontSize: 14, scrollback: 1000, theme: { background: '#101318', foreground: '#e8eef5' } })
+    const terminal = new Xterm({ disableStdin: management, cursorBlink: !management, fontSize: 14, scrollback: 1000, theme: { background: '#101318', foreground: '#e8eef5' } })
     const fit = new FitAddon()
     terminal.loadAddon(fit)
     terminal.open(target)
+    const writeOutput = (bytes: Uint8Array) => terminal.write(bytes, () => {
+      if (!management) return
+      const buffer = terminal.buffer.active
+      const lines = []
+      for (let index = Math.max(0, buffer.length - 120); index < buffer.length; index++) {
+        lines.push(buffer.getLine(index)?.translateToString(true) ?? '')
+      }
+      setOutput(lines.join('\n').trim())
+    })
     let ready = false
     let http: ReturnType<typeof startHttpTerminal> | undefined
     const end = (reason: TerminalState) => {
       ready = false
       setState(reason)
       setRequested(false)
+      setOperation(undefined)
     }
     const sendSize = () => {
       if (!ready) return
@@ -67,18 +84,23 @@ export default function ServerTerminalPage() {
       if (http) http.resize(cols, rows)
       else if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ cols, rows }))
     }
+    let commandSent = false
     const connected = () => {
       ready = true
       setState('connected')
       fit.fit()
       sendSize()
-      terminal.focus()
+      if (!management) terminal.focus()
+      if (rootOperation && !commandSent) {
+        commandSent = true
+        sendInput(rootOperation.command + (management ? '; exit' : '') + '\r')
+      }
     }
     const tryHttpsFallback = () => {
       if (http) return
       socket.onopen = socket.onmessage = socket.onclose = null
       socket.close()
-      http = startHttpTerminal(token, { ready: connected, output: bytes => terminal.write(bytes), end })
+      http = startHttpTerminal(token, { ready: connected, output: writeOutput, end })
     }
     const deadline = window.setTimeout(tryHttpsFallback, 5000)
     const observer = new ResizeObserver(() => {
@@ -92,7 +114,7 @@ export default function ServerTerminalPage() {
         window.clearTimeout(deadline)
         connected()
       } else if (event.data instanceof ArrayBuffer) {
-        terminal.write(new Uint8Array(event.data))
+        writeOutput(new Uint8Array(event.data))
       }
     }
     socket.onclose = event => {
@@ -103,12 +125,13 @@ export default function ServerTerminalPage() {
       else tryHttpsFallback()
     }
     const encoder = new TextEncoder()
-    const input = terminal.onData(text => {
+    const sendInput = (text: string) => {
       if (!ready) return
       const bytes = encoder.encode(text)
       if (http) http.input(bytes)
       else if (socket.readyState === WebSocket.OPEN) socket.send(bytes)
-    })
+    }
+    const input = terminal.onData(sendInput)
 
     return () => {
       window.clearTimeout(deadline)
@@ -119,12 +142,32 @@ export default function ServerTerminalPage() {
       input.dispose()
       terminal.dispose()
     }
-  }, [enabled, requested])
+  }, [enabled, requested, rootOperation, management])
 
-  if (!allowed) return <Navigate to={firstAllowedRoute(admin)} replace />
+  if (!allowed || (management && !isOwner(admin))) return <Navigate to={firstAllowedRoute(admin)} replace />
 
   return (
     <div className="space-y-4 p-4 sm:p-6">
+      {management ? (
+        <>
+          <ServerManagement key={tool} tool={tool} canRun={enabled && data?.root === true} onRun={command => {
+            setOutput('')
+            setOperation({ command, tool })
+            setRequested(true)
+          }} />
+          {rootOperation && requested && (
+            <div ref={element} inert aria-hidden="true" style={{ position: 'fixed', insetInlineStart: '-10000px', width: 900, height: 420 }} />
+          )}
+          {(output || rootOperation) && (
+            <Card>
+              <CardHeader><CardTitle>{t('serverTerminal.operationResult', { defaultValue: document.documentElement.lang.startsWith('fa') ? 'نتیجهٔ عملیات' : 'Operation output' })}</CardTitle></CardHeader>
+              <CardContent>
+                <pre aria-live="polite" dir="ltr" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }} className="text-sm">{output || t(`serverTerminal.${state}`)}</pre>
+              </CardContent>
+            </Card>
+          )}
+        </>
+      ) : (
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -149,6 +192,7 @@ export default function ServerTerminalPage() {
                   variant={requested ? 'outline' : 'default'}
                   onClick={() => {
                     setState('idle')
+                    setOperation(undefined)
                     setRequested(value => !value)
                   }}
                 >
@@ -161,6 +205,226 @@ export default function ServerTerminalPage() {
           )}
         </CardContent>
       </Card>
+      )}
     </div>
+  )
+}
+
+
+async function loadPanelReleaseTags(signal: AbortSignal): Promise<string[]> {
+  const response = await fetch('https://api.github.com/repos/FARS-PANEL/FARS/releases?per_page=30', { signal, credentials: 'omit' })
+  if (!response.ok) throw new Error('GitHub release list is unavailable')
+  const rows: { tag_name: string; draft: boolean; prerelease: boolean; assets: { name: string; browser_download_url: string }[] }[] = await response.json()
+  const tags = new Map<string, string>()
+  for (const row of rows) {
+    if (row.draft || row.prerelease || !/^v?\d+\.\d+\.\d+$/.test(row.tag_name)) continue
+    const version = row.tag_name.replace(/^v/, '')
+    const asset = `FARS-PANEL-${version}.zip`
+    const url = `https://github.com/FARS-PANEL/FARS/releases/download/${row.tag_name}/${asset}`
+    if (!tags.has(version) && row.assets.some(item => item.name === asset && item.browser_download_url === url)) tags.set(version, row.tag_name)
+  }
+  return [...tags.keys()].sort((a, b) => b.localeCompare(a, 'en', { numeric: true })).map(version => tags.get(version)!)
+}
+
+const managementCardStyles = `
+  .fars-management-action {
+    --action-edge: color-mix(in srgb, hsl(var(--primary)) 42%, hsl(var(--border)));
+    --action-fill: color-mix(in srgb, hsl(var(--primary)) 8%, hsl(var(--card)));
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: .75rem;
+    width: 100%;
+    min-height: 64px;
+    padding: .65rem .85rem;
+    text-align: start;
+    color: hsl(var(--card-foreground));
+    background: linear-gradient(135deg, var(--action-fill), hsl(var(--card)));
+    border: 1px solid var(--action-edge);
+    border-radius: .95rem;
+    box-shadow: inset 0 1px color-mix(in srgb, hsl(var(--primary)) 16%, transparent);
+    font-size: .9375rem;
+    font-weight: 600;
+    line-height: 1.45;
+    transition: border-color .16s, box-shadow .16s;
+  }
+  .fars-management-action[data-primary] {
+    --action-edge: color-mix(in srgb, hsl(var(--primary)) 74%, hsl(var(--border)));
+    --action-fill: color-mix(in srgb, hsl(var(--primary)) 20%, hsl(var(--card)));
+  }
+  .fars-management-action:hover:not(:disabled), .fars-management-action:focus-visible {
+    border-color: hsl(var(--primary));
+    box-shadow: 0 0 0 2px color-mix(in srgb, hsl(var(--primary)) 24%, transparent);
+  }
+  .fars-management-action:focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: 3px; }
+  .fars-management-action-label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .35rem .65rem;
+  }
+  .fars-management-version {
+    display: inline-block;
+    padding: .18rem .55rem;
+    border-radius: .6rem;
+    background: color-mix(in srgb, hsl(var(--primary)) 15%, hsl(var(--card)));
+    border: 1px solid var(--action-edge);
+    font-size: .8125rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .fars-management-install-label { display: grid; gap: .15rem; }
+  .fars-management-install-caption { opacity: .78; font-size: .75rem; font-weight: 400; }
+  .fars-management-action[data-primary] .fars-management-action-mark {
+    box-shadow: 0 0 1rem color-mix(in srgb, hsl(var(--primary)) 24%, transparent);
+  }
+  .fars-management-action:disabled { opacity: .58; cursor: not-allowed; }
+  .fars-management-action-mark {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    background: color-mix(in srgb, hsl(var(--primary)) 15%, hsl(var(--card)));
+    color: color-mix(in srgb, hsl(var(--primary)) 70%, hsl(var(--card-foreground)));
+    border: 1px solid var(--action-edge);
+    border-radius: .75rem;
+    font-size: 1.25rem;
+  }
+  @media (prefers-reduced-motion: reduce) { .fars-management-action { transition: none; } }
+`
+
+function ManagementAction({ mark, primary, disabled, onClick, children }: {
+  mark: string
+  primary?: boolean
+  disabled?: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button type="button" className="fars-management-action" data-primary={primary || undefined} disabled={disabled} onClick={onClick}>
+      <span className="fars-management-action-mark" aria-hidden="true">{mark}</span>
+      <span className="fars-management-action-label">{children}</span>
+    </button>
+  )
+}
+
+function ServerManagement({ tool, canRun, onRun }: {
+  tool: 'certificates' | 'releases'
+  canRun: boolean
+  onRun: (command: string) => void
+}) {
+  const { t, i18n } = useTranslation()
+  const fa = i18n.resolvedLanguage?.startsWith('fa')
+  const [domain, setDomain] = useState('')
+  const [email, setEmail] = useState('')
+  const [adminId, setAdminId] = useState('')
+  const admins = useQuery({
+    queryKey: ['certificate-admins'],
+    queryFn: ({ signal }) => fetcher<{ admins: { id: number; username: string }[] }>('/api/admins/simple?all=true', { signal }),
+    enabled: tool === 'certificates' && canRun,
+  })
+  const selectedAdmin = admins.data?.admins.find(admin => String(admin.id) === adminId)
+  const releases = useQuery({ queryKey: ['panel-release-tags'], queryFn: ({ signal }) => loadPanelReleaseTags(signal), enabled: tool === 'releases', staleTime: 60_000, retry: false })
+  const installed = useQuery({
+    queryKey: ['panel-installed-version'],
+    queryFn: ({ signal }) => fetcher<{ version: string }>('/api/system/resources', { signal }),
+    enabled: tool === 'releases',
+    staleTime: 30_000,
+    retry: false,
+  })
+  const version = installed.data?.version?.trim().replace(/^v/, '')
+  const releaseTags = releases.data ?? []
+  const installedTag = releaseTags.find(tag => tag.replace(/^v/, '') === version)
+  const newer = version && releaseTags.find(tag => tag.replace(/^v/, '').localeCompare(version, 'en', { numeric: true }) > 0)
+  const older = version && releaseTags.find(tag => tag.replace(/^v/, '').localeCompare(version, 'en', { numeric: true }) < 0)
+
+  const name = domain.trim().toLowerCase()
+  const validDomain = name.length <= 253 && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(name)
+  const contact = email.trim()
+  const validEmail = /^[A-Za-z0-9.+_-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(contact) && contact.length <= 254
+  const fullPanel = !adminId
+  const queue = (action: string, value: string) => {
+    const changesPanel = action === 'issue-panel' || action === 'apply'
+    const message = changesPanel
+      ? (fa ? `گواهی ${value} روی کل پنل اعمال شود؟ اتصال ممکن است موقتاً قطع شود.` : `Apply the certificate for ${value} to the whole panel? The connection may briefly drop.`)
+      : action === 'reinstall'
+        ? (fa ? `پس از گرفتن بکاپ، نسخهٔ ${value} دوباره نصب شود؟ پنل ممکن است موقتاً قطع شود.` : `Back up and reinstall version ${value}? The panel may briefly disconnect.`)
+        : (fa ? `عملیات «${action}» برای ${value} اجرا شود؟` : `Run ${action} for ${value}?`)
+    if (canRun && (fullPanel || selectedAdmin) && window.confirm(message)) {
+      const args = action === 'issue' ? ` ${contact} ${selectedAdmin?.id}` : action === 'issue-panel' ? ` ${contact}` : ''
+      onRun(`fars-panel web-job ${action} ${value}${args}`)
+    }
+  }
+
+  return (
+    <Card>
+      <style>{managementCardStyles}</style>
+      <CardHeader>
+        <CardTitle>{tool === 'certificates' ? t('serverTerminal.certificates') : fa ? 'آپدیت پنل' : 'Panel updates'}</CardTitle>
+        <CardDescription>{fa ? 'نتیجهٔ عملیات از بخش گزارش قابل مشاهده است.' : 'Use the job log to follow progress and view the result.'}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {!canRun && <p role="status">{fa ? 'ترمینال مالک از طریق HTTPS باید فعال باشد.' : 'The owner terminal must be available over HTTPS.'}</p>}
+        {tool === 'certificates' ? (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="grid gap-1 text-sm">
+                {fa ? 'دامنه' : 'Domain'}
+                <input className="bg-background rounded-md border p-2" dir="ltr" value={domain} onChange={event => setDomain(event.target.value)} />
+              </label>
+              <label className="grid gap-1 text-sm">
+                {fa ? 'ایمیل صدور گواهی' : 'Certificate contact email'}
+                <input className="bg-background rounded-md border p-2" dir="ltr" type="email" value={email} onChange={event => setEmail(event.target.value)} />
+              </label>
+            </div>
+            <label className="grid gap-1 text-sm">
+              {fa ? 'کاربرد گواهی' : 'Certificate scope'}
+              <select className="bg-background rounded-md border p-2" value={adminId} onChange={event => setAdminId(event.target.value)}>
+                <option value="">{fa ? 'SSL کل پنل' : 'Whole-panel SSL'}</option>
+                {admins.data?.admins.map(admin => <option key={admin.id} value={admin.id}>{admin.username}</option>)}
+              </select>
+            </label>
+            {admins.isError && <p role="alert">{fa ? 'دریافت فهرست ادمین‌ها ناموفق بود.' : 'Could not load administrators.'}</p>}
+            {selectedAdmin && <p className="text-muted-foreground text-sm">{fa ? 'برای این ادمین یک دامنهٔ جدا وارد کنید. گواهی برای استفاده در TLS اینباند آماده می‌شود.' : 'Use a separate domain for this administrator. The certificate will be available for inbound TLS.'}</p>}
+            <p className="text-muted-foreground text-sm">{fa ? 'برای اعتبارسنجی دامنه، پورت TCP ۸۰ باید در دسترس باشد.' : 'Domain validation uses public TCP port 80.'}</p>
+            <div className="grid gap-3">
+              <ManagementAction mark="◇" primary disabled={!canRun || !validDomain || !validEmail || (!fullPanel && !selectedAdmin)} onClick={() => queue(fullPanel ? 'issue-panel' : 'issue', name)}>
+                {fullPanel ? (fa ? 'صدور و فعال‌سازی SSL کل پنل' : 'Issue and activate whole-panel SSL') : (fa ? 'صدور گواهی برای ادمین' : 'Issue administrator certificate')}
+              </ManagementAction>
+              {fullPanel && <ManagementAction mark="✓" disabled={!canRun || !validDomain} onClick={() => queue('apply', name)}>{fa ? 'اعمال گواهی موجود روی کل پنل' : 'Apply an existing certificate to the whole panel'}</ManagementAction>}
+              <ManagementAction mark="↻" disabled={!canRun || !validDomain} onClick={() => queue('renew', name)}>{fa ? 'تمدید گواهی' : 'Renew certificate'}</ManagementAction>
+              <ManagementAction mark="⇥" disabled={!canRun || !validDomain} onClick={() => queue('publish', name)}>{fa ? 'آماده‌سازی برای اینباند' : 'Make available to inbounds'}</ManagementAction>
+              <ManagementAction mark="≡" disabled={!canRun} onClick={() => onRun('fars-panel ssl-status')}>{t('serverTerminal.showCertificates')}</ManagementAction>
+            </div>
+          </>
+        ) : (
+          <div className="grid gap-3">
+            {releases.isError && <p role="alert">{fa ? 'دریافت نسخه‌ها از گیت‌هاب ناموفق بود.' : 'Could not load GitHub releases.'}</p>}
+            <ManagementAction mark="↑" disabled={!canRun || !newer} onClick={() => { if (newer) queue('update', newer) }}>
+              <span>{t('serverTerminal.latestRelease')}</span>
+              <bdi className="fars-management-version" dir="ltr">{newer || (fa ? 'در دسترس نیست' : 'Unavailable')}</bdi>
+            </ManagementAction>
+            <ManagementAction mark="↻" primary disabled={!canRun || !installedTag} onClick={() => { if (installedTag) queue('reinstall', installedTag) }}>
+              <span className="fars-management-install-label">
+                <span>{fa ? 'نسخهٔ فعلی' : 'Installed version'}</span>
+                <span className="fars-management-install-caption">
+                  {installedTag ? (fa ? 'نصب مجدد همین نسخه' : 'Reinstall this version') : (fa ? 'بستهٔ نصب مجدد در دسترس نیست' : 'Reinstall package unavailable')}
+                </span>
+              </span>
+              <bdi className="fars-management-version" aria-live="polite" dir="ltr">{version || '—'}</bdi>
+            </ManagementAction>
+            <ManagementAction mark="↓" disabled={!canRun || !older} onClick={() => { if (older) queue('update', older) }}>
+              <span>{t('serverTerminal.previousRelease')}</span>
+              <bdi className="fars-management-version" dir="ltr">{older || (fa ? 'در دسترس نیست' : 'Unavailable')}</bdi>
+            </ManagementAction>
+            <ManagementAction mark="↻" onClick={() => { void installed.refetch(); void releases.refetch() }}>{fa ? 'بازخوانی نسخه‌ها' : 'Refresh releases'}</ManagementAction>
+          </div>
+        )}
+        <ManagementAction mark="≡" disabled={!canRun} onClick={() => onRun('journalctl --no-pager -n 80 -u fars-panel-web-maintenance.service')}>
+          {fa ? 'گزارش آخرین عملیات' : 'View job log'}
+        </ManagementAction>
+      </CardContent>
+    </Card>
   )
 }

@@ -4,7 +4,7 @@ set -euo pipefail
 # Managed by the FARS PANEL installer
 
 install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
-script_version=1.0.7
+script_version=1.1.0
 script_file=${BASH_SOURCE[0]}
 command_dir=${FARS_COMMAND_DIR:-/usr/local/bin}
 
@@ -25,7 +25,8 @@ Usage: fars-panel [command]
   install [--database mysql]  Install FARS PANEL
   update [--check] [--from PATH]
                         Check or apply a local ZIP or extracted bundle
-  update-github         Download and apply the latest stable GitHub release
+  update-github [latest|previous]  Download and apply a stable GitHub release
+  update-releases       List the newest two complete stable releases
   repair FILE.zip       Update, then offer verified backup and recovery if needed
   uninstall [--purge]   Remove containers; --purge also deletes persistent volumes
   install-script        Reinstall the global management command
@@ -38,6 +39,7 @@ Usage: fars-panel [command]
   edit                  Edit the Compose configuration
   edit-env              Edit the panel environment
   ssl [DOMAIN EMAIL]    Issue a certificate and optionally apply it to the panel
+  ssl-status            Show issued certificates and expiry dates
   ssl-ip IP             Apply a self-signed certificate for an IPv4 address
   dependencies          Install missing host packages and prepare local build dependencies
   version-script        Show the management script version
@@ -361,8 +363,92 @@ for container in old:
 PYTHON
 }
 
+select_github_releases() {
+  python3 - "$1" <<'PYTHON'
+import json
+import re
+import sys
+from pathlib import Path
+
+releases = json.loads(Path(sys.argv[1]).read_text())
+selected = {}
+for release in releases:
+    tag = release.get("tag_name", "")
+    match = re.fullmatch(r"v?([0-9]+)\.([0-9]+)\.([0-9]+)", tag)
+    if not match or release.get("draft") or release.get("prerelease"):
+        continue
+    version = tuple(map(int, match.groups()))
+    name = f"FARS-PANEL-{tag.lstrip('v')}.zip"
+    url = f"https://github.com/FARS-PANEL/FARS/releases/download/{tag}/{name}"
+    if any(asset.get("name") == name and asset.get("browser_download_url") == url
+           for asset in release.get("assets", [])):
+        selected.setdefault(version, (tag, url))
+for version in sorted(selected, reverse=True):
+    print(*selected[version], sep="\t")
+PYTHON
+}
+
+switch_github_release() (
+  local action=$1 confirmed=${2:-} mode=${3:-} stage tag='' url='' backup_file
+  local -a releases
+  stage=$(mktemp -d)
+  trap 'rm -rf -- "$stage"' EXIT
+  curl -fsS --proto '=https' --connect-timeout 10 --max-time 60 \
+    'https://api.github.com/repos/FARS-PANEL/FARS/releases?per_page=30' -o "$stage/releases.json" ||
+    die 'Could not load stable GitHub releases.'
+  select_github_releases "$stage/releases.json" > "$stage/selected" || die 'Invalid GitHub release list.'
+  mapfile -t releases < "$stage/selected"
+  (( ${#releases[@]} )) || die 'No stable release has a complete panel ZIP.'
+  if [[ $action == list ]]; then
+    printf 'Installed management version: %s\n' "$script_version"
+    printf 'Latest: %s\n' "${releases[0]%%$'\t'*}"
+    if (( ${#releases[@]} > 1 )); then printf 'Previous: %s\n' "${releases[1]%%$'\t'*}"; fi
+    return
+  fi
+  if [[ $action == previous ]]; then
+    (( ${#releases[@]} > 1 )) || die 'No previous stable release with a complete ZIP.'
+    IFS=$'\t' read -r tag url <<< "${releases[1]}"
+  elif [[ $action == latest ]]; then
+    IFS=$'\t' read -r tag url <<< "${releases[0]}"
+  else
+    local entry
+    for entry in "${releases[@]}"; do
+      if [[ ${entry%%$'\t'*} == "$action" ]]; then
+        IFS=$'\t' read -r tag url <<< "$entry"
+        break
+      fi
+    done
+    [[ -n $tag ]] || die 'The selected stable release is unavailable. Refresh the list.'
+  fi
+  if [[ $mode == --reinstall ]]; then
+    [[ ${tag#v} == "$script_version" ]] || die 'The installed version changed. Refresh the update page.'
+  elif [[ ${tag#v} == "$script_version" ]]; then
+    printf 'Already using %s.\n' "$tag"
+    return
+  fi
+  [[ $confirmed == --confirmed ]] || confirm "Switch FARS PANEL to $tag? Services may restart." || return 0
+  curl -fLsS --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 300 --max-filesize 268435456 \
+    "$url" -o "$stage/release.zip" || die "Could not download $tag."
+  update_panel --check --from "$stage/release.zip"
+  # Compare migrations for any target at or below the installed version.
+  if [[ $(printf '%s\n' "${tag#v}" "$script_version" | sort -V | head -n 1) == "${tag#v}" ]]; then
+    require_installation
+    mkdir "$stage/target"
+    extract_local_release "$stage/release.zip" "$stage/target"
+    diff -qr -x '__pycache__' -x '*.pyc' "$install_dir/app/db/migrations/versions" "$stage/target/app/db/migrations/versions" >/dev/null ||
+      die 'This version changes database migrations. Restore a backup taken on the target version instead.'
+  fi
+  backup_file=$(backup) || die 'Backup failed. Version switch stopped.'
+  printf 'Backup saved: %s\n' "$backup_file"
+  update_panel --from "$stage/release.zip"
+)
+
 update_from_github() (
-  [[ $# -eq 0 ]] || die 'Usage: fars-panel update-github'
+  if [[ $# -eq 1 && ( $1 == latest || $1 == previous ) ]]; then
+    switch_github_release "$1"
+    return
+  fi
+  [[ $# -eq 0 ]] || die 'Usage: fars-panel update-github [latest|previous]' 
   command -v curl >/dev/null || die 'GitHub updates require curl.'
   command -v python3 >/dev/null || die 'GitHub updates require Python 3.'
 
@@ -577,7 +663,7 @@ write_completion() {
   mkdir -p -- "$directory"
   cat > "$directory/fars-panel" <<'COMPLETION'
 _fars_panel_completion() {
-  local choices='up down restart status logs cli tui install update update-github repair uninstall install-script install-node backup backup-service restore edit edit-env ssl ssl-ip dependencies version-script completion owner-key help'
+  local choices='up down restart status logs cli tui install update update-github update-releases repair uninstall install-script install-node backup backup-service restore edit edit-env ssl ssl-status ssl-ip dependencies version-script completion owner-key help'
   if [[ ${COMP_WORDS[COMP_CWORD-1]} == --database ]]; then
     choices='mysql'
   elif (( COMP_CWORD > 1 )); then
@@ -1145,6 +1231,124 @@ NGINX
   printf 'Panel HTTPS: https://%s/dashboard/\n' "$domain"
 )
 
+ssl_status() (
+  shopt -s nullglob
+  local cert
+  local -a certificates=(/etc/letsencrypt/live/*/fullchain.pem /etc/fars-panel/ip-tls/*/fullchain.pem)
+  (( ${#certificates[@]} )) || { printf 'No certificates found.\n'; return; }
+  for cert in "${certificates[@]}"; do
+    printf '\n%s\n' "$cert"
+    local name owner_file
+    name=$(basename -- "$(dirname -- "$cert")")
+    owner_file=/etc/fars-panel/certificate-admins/$name
+    if [[ -f $owner_file ]]; then printf 'Administrator ID: %s\n' "$(cat -- "$owner_file")"; fi
+    openssl x509 -in "$cert" -noout -subject -issuer -dates || printf 'Could not read certificate.\n' >&2
+  done
+)
+
+validate_tls_domain() {
+  [[ ${#1} -le 253 && $1 =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$ ]] ||
+    die 'Enter a public DNS name without a protocol, port, or path.'
+}
+
+run_certbot() {
+  if command -v certbot >/dev/null; then
+    certbot "$@"
+  else
+    mkdir -p -- /etc/letsencrypt
+    docker run --rm --network host --mount type=bind,source=/etc/letsencrypt,target=/etc/letsencrypt \
+      certbot/certbot:v4.0.0 "$@"
+  fi
+}
+
+publish_inbound_certificate() (
+  local domain=$1 source=/etc/letsencrypt/live/$1
+  [[ -s $source/fullchain.pem && -s $source/privkey.pem ]] || die 'Certificate files are missing.'
+  tar -chf - -C "$source" fullchain.pem privkey.pem |
+    compose run --rm --no-deps -T --entrypoint sh fars-panel -ec '
+      umask 077
+      base=/var/lib/pasarguard/inbound-tls
+      mkdir -p -- "$base"
+      stage=$(mktemp -d "$base/.cert.XXXXXXXX")
+      trap "rm -rf -- $stage" EXIT
+      tar -xf - -C "$stage"
+      chmod 600 "$stage/fullchain.pem" "$stage/privkey.pem"
+      test -s "$stage/fullchain.pem" && test -s "$stage/privkey.pem"
+      target="$base/$1"
+      mkdir -p -- "$target"
+      mv -f -- "$stage/fullchain.pem" "$stage/privkey.pem" "$target/"
+    ' fars-panel "$domain"
+  printf 'Inbound certificate available for %s. Save the Xray core and restart its nodes to load it.\n' "$domain"
+)
+
+panel_web_job() {
+  [[ $EUID -eq 0 ]] || die 'This action requires the owner root terminal.'
+  [[ $# -ge 1 ]] || die 'Missing job action.'
+  local action=$1
+  shift
+  case "$action" in
+    update|reinstall) [[ $# -eq 1 && $1 =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'Invalid release tag.' ;;
+    issue-panel) [[ $# -eq 2 ]] || die 'Expected domain and email.'; validate_tls_domain "$1" ;;
+    issue)
+      [[ $# -eq 2 || ( $# -eq 3 && $3 =~ ^[1-9][0-9]{0,17}$ ) ]] || die 'Expected domain, email, and optional administrator ID.'
+      validate_tls_domain "$1"
+      ;;
+    apply|renew|publish) [[ $# -eq 1 ]] || die 'Expected a domain.'; validate_tls_domain "$1" ;;
+    *) die 'Unknown management action.' ;;
+  esac
+  systemd-run --no-block --collect --unit=fars-panel-web-maintenance \
+    --setenv=FARS_INSTALL_DIR="$install_dir" --setenv=FARS_COMMAND_DIR="$command_dir" \
+    /bin/bash "$(realpath -- "$script_file")" web-job-worker "$action" "$@"
+}
+
+panel_web_job_worker() {
+  [[ $EUID -eq 0 ]] || die 'This action requires root.'
+  local domain=${2:-}
+  case "$1" in
+    update)
+      [[ $domain =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'Invalid release tag.'
+      switch_github_release "$domain" --confirmed ;;
+    reinstall)
+      [[ $domain =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'Invalid release tag.'
+      switch_github_release "$domain" --confirmed --reinstall ;;
+    issue-panel)
+      validate_tls_domain "$domain"
+      [[ ! -f /etc/fars-panel/certificate-admins/$domain ]] || die 'An administrator certificate cannot replace panel HTTPS.'
+      issue_ssl "$domain" "${3:-}" --panel
+      ;;
+    issue)
+      validate_tls_domain "$domain"
+      local admin_id=${4:-} assignments=/etc/fars-panel/certificate-admins
+      [[ -z $admin_id || $admin_id =~ ^[1-9][0-9]{0,17}$ ]] || die 'Invalid administrator ID.'
+      if [[ -f $assignments/$domain && $(cat -- "$assignments/$domain") != "$admin_id" ]]; then
+        die 'This certificate domain is assigned to another administrator.'
+      fi
+      issue_ssl "$domain" "${3:-}" --inbound
+      if [[ -n $admin_id ]]; then
+        install -d -m 0700 -- "$assignments"
+        (umask 077; printf '%s\n' "$admin_id" > "$assignments/$domain")
+        printf 'Certificate assigned to administrator %s.\n' "$admin_id"
+      fi
+      ;;
+    apply|renew|publish)
+      validate_tls_domain "$domain"
+      case "$1" in
+        apply)
+          [[ ! -f /etc/fars-panel/certificate-admins/$domain ]] || die 'An administrator certificate cannot replace panel HTTPS.'
+          apply_panel_certificate "$domain" "/etc/letsencrypt/live/$domain" public
+          ;;
+        renew)
+          [[ -r /etc/letsencrypt/renewal/$domain.conf ]] || die 'No Certbot certificate by that name.'
+          run_certbot renew --cert-name "$domain" --non-interactive --preferred-challenges http-01
+          publish_inbound_certificate "$domain"
+          printf 'To reload the panel certificate, choose Apply to panel.\n'
+          ;;
+        publish) publish_inbound_certificate "$domain" ;;
+      esac ;;
+    *) die 'Unknown management action.' ;;
+  esac
+}
+
 issue_ssl() (
   local domain email cert_dir
   if [[ $# -eq 0 ]]; then
@@ -1152,35 +1356,34 @@ issue_ssl() (
     IFS= read -r domain || return 1
     printf 'Email: '
     IFS= read -r email || return 1
-  elif [[ $# -eq 2 ]]; then
+  elif [[ $# -eq 2 || ( $# -eq 3 && ( $3 == --inbound || $3 == --panel ) ) ]]; then
     domain=$1 email=$2
   else
-    die 'Usage: fars-panel ssl [DOMAIN EMAIL]'
+    die 'Usage: fars-panel ssl [DOMAIN EMAIL [--inbound|--panel]]'
   fi
   domain=${domain,,}
-  [[ ${#domain} -le 253 && $domain =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$ ]] ||
-    die 'Enter a public DNS name without a protocol, port, or path.'
+  validate_tls_domain "$domain"
   [[ ${#email} -le 254 && $email =~ ^[A-Za-z0-9.!#$%\&*+/=?^_{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] ||
     die 'Enter a valid contact email address.'
   printf 'Requesting a Let’s Encrypt certificate for %s. HTTP validation requires public TCP port 80.\n' "$domain"
   local -a request=(
     certonly --standalone --non-interactive --agree-tos --keep-until-expiring
-    --cert-name "$domain" --domain "$domain" --email "$email"
+    --cert-name "$domain" --domain "$domain" "--email=$email"
   )
   cert_dir=/etc/letsencrypt/live/$domain
   if [[ -s $cert_dir/fullchain.pem && -s $cert_dir/privkey.pem ]] &&
     openssl x509 -in "$cert_dir/fullchain.pem" -noout -checkend 0 >/dev/null; then
     printf 'Using the existing valid certificate.\n'
-  elif command -v certbot >/dev/null; then
-    certbot "${request[@]}"
   else
-    mkdir -p -- /etc/letsencrypt
-    docker run --rm --network host --mount type=bind,source=/etc/letsencrypt,target=/etc/letsencrypt \
-      certbot/certbot:v4.0.0 "${request[@]}"
+    run_certbot "${request[@]}"
   fi
   cert_dir=/etc/letsencrypt/live/$domain
   printf 'Certificate issued or reused at %s.\n' "$cert_dir"
-  if ! confirm 'Apply the certificate, recreate the panel container, and configure Nginx on port 443?'; then
+  if [[ ${3:-} == --inbound ]]; then
+    publish_inbound_certificate "$domain"
+    return
+  fi
+  if [[ ${3:-} != --panel ]] && ! confirm 'Apply the certificate, recreate the panel container, and configure Nginx on port 443?'; then
     return 0
   fi
 
@@ -1519,6 +1722,7 @@ run_command() {
     install) run_installer install "$@" ;;
     update) update_panel "$@" ;;
     update-github) update_from_github "$@" ;;
+    update-releases) [[ $# -eq 0 ]] || die 'Usage: fars-panel update-releases'; switch_github_release list ;;
     repair) update_and_recover "$@" ;;
     uninstall) uninstall_panel "$@" ;;
     install-script) reinstall_command "$@" ;;
@@ -1526,6 +1730,9 @@ run_command() {
     backup) backup "$@" ;;
     backup-service) backup_service "$@" ;;
     ssl) issue_ssl "$@" ;;
+    web-job) panel_web_job "$@" ;;
+    web-job-worker) panel_web_job_worker "$@" ;;
+    ssl-status) [[ $# -eq 0 ]] || die 'Usage: fars-panel ssl-status'; ssl_status ;;
     ssl-ip) issue_ip_ssl "$@" ;;
     dependencies) repair_dependencies "$@" ;;
     restore) restore "$@" ;;

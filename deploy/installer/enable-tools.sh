@@ -20,14 +20,24 @@ without_tools=${without_tools// -f deploy\/phpmyadmin\/compose.yml/}
 # Preserve operator-maintained launchers.
 [[ $without_tools == "$expected"' "$@"' ]] || exit 0
 
-if { [[ $original != *' -f deploy/terminal/compose.yml'* || ! -S /run/fars-terminal/terminal.sock ]] ||
-     ! cmp -s "$install_dir/deploy/terminal/host-pty.py" /usr/local/lib/fars-terminal/host-pty.py; } &&
+terminal_needs_setup() {
+  [[ $original != *' -f deploy/terminal/compose.yml'* ||
+      ! -S /run/fars-terminal/terminal.sock ||
+      ! -S /run/fars-terminal/root.sock ]] && return 0
+  local unit
+  for unit in fars-terminal.socket fars-terminal@.service fars-terminal-root.socket fars-terminal-root@.service; do
+    cmp -s "$install_dir/deploy/terminal/$unit" "/etc/systemd/system/$unit" || return 0
+  done
+  ! cmp -s "$install_dir/deploy/terminal/host-pty.py" /usr/local/lib/fars-terminal/host-pty.py
+}
+
+if terminal_needs_setup &&
   [[ $(id -u) == 0 && -x /usr/bin/python3 && -d /run/systemd/system ]] &&
   endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}') &&
   [[ ${DOCKER_HOST:-$endpoint} == unix://* ]] &&
   security=$(docker info --format '{{json .SecurityOptions}}') &&
   [[ $security != *rootless* && $security != *userns* ]]; then
-  if bash "$install_dir/deploy/terminal/install.sh"; then
+  if bash "$install_dir/deploy/terminal/install.sh" --enable-root; then
     if [[ $original != *' -f deploy/terminal/compose.yml'* ]]; then
       original=${original%' "$@"'}' -f deploy/terminal/compose.yml "$@"'
     fi

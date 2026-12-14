@@ -70,7 +70,7 @@ export function MobileBottomNav() {
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               <NavMain
                 items={getPlatformNavigation(admin)
-                  .filter(item => item.url !== '/' && item.url !== '/users' && item.url !== '/admins' && item.url !== '/notifications')}
+                  .filter(item => item.groupOnly || (item.url !== '/' && item.url !== '/users' && item.url !== '/admins' && item.url !== '/notifications'))}
                 onNavigate={() => setSettingsOpen(false)}
                 showLabel={false}
               />

@@ -28,6 +28,7 @@ export function NavMain({
     url: string
     icon: LucideIcon
     isActive?: boolean
+    groupOnly?: boolean
     items?: {
       title: string
       url: string
@@ -39,6 +40,7 @@ export function NavMain({
 }) {
   const location = useLocation()
   const { t } = useTranslation()
+  const activeLocation = location.pathname + location.search
   const { setOpenMobile } = useSidebar()
 
   const handleNavigation = () => {
@@ -51,17 +53,24 @@ export function NavMain({
       {showLabel && <SidebarGroupLabel>{t('platform')}</SidebarGroupLabel>}
       <SidebarMenu>
         {items.map(item => (
-          <Collapsible key={item.title} defaultOpen={item.isActive || location.pathname.startsWith(item.url)}>
+          <Collapsible key={item.title} defaultOpen={item.isActive || (item.groupOnly ? item.items?.some(sub => activeLocation === sub.url) : location.pathname.startsWith(item.url))}>
             <SidebarMenuItem>
               <CollapsibleTrigger asChild>
-                <NavLink to={item.url} onClick={handleNavigation}>
-                  {({ isActive }) => (
-                    <SidebarMenuButton tooltip={t(item.title)} isActive={isActive}>
-                      <item.icon />
-                      <span>{t(item.title)}</span>
-                    </SidebarMenuButton>
-                  )}
-                </NavLink>
+                {item.groupOnly ? (
+                  <SidebarMenuButton type="button" tooltip={t(item.title)} isActive={item.items?.some(sub => sub.url === activeLocation)}>
+                    <item.icon />
+                    <span>{t(item.title)}</span>
+                  </SidebarMenuButton>
+                ) : (
+                  <NavLink to={item.url} onClick={handleNavigation}>
+                    {({ isActive }) => (
+                      <SidebarMenuButton tooltip={t(item.title)} isActive={isActive}>
+                        <item.icon />
+                        <span>{t(item.title)}</span>
+                      </SidebarMenuButton>
+                    )}
+                  </NavLink>
+                )}
               </CollapsibleTrigger>
               {item.items?.length ? (
                 <>
@@ -75,7 +84,7 @@ export function NavMain({
                     <SidebarMenuSub>
                       {item.items?.map(subItem => {
                         const base = subItem.url.replace(/\/$/, '')
-                        const subActive = location.pathname === subItem.url || (subItem.matchPrefix && (location.pathname === base || location.pathname.startsWith(`${base}/`)))
+                        const subActive = activeLocation === subItem.url || (subItem.matchPrefix && (location.pathname === base || location.pathname.startsWith(`${base}/`)))
                         return (
                           <SidebarMenuSubItem key={subItem.title}>
                             <SidebarMenuSubButton asChild className="flex h-8 items-center gap-2" isActive={subActive}>
