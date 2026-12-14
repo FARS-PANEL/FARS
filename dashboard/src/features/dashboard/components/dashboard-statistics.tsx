@@ -6,8 +6,31 @@ import { formatBytes } from '@/utils/formatByte'
 import { formatDuration } from '@/utils/formatDuration'
 import { Clock3, Cpu, Database, Download, HardDrive, MemoryStick, Upload, UserCheck, Users, Wifi } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { CircularProgress } from '@/components/ui/circular-progress'
 import { Card, CardContent } from '@/components/ui/card'
+
+function DashboardGauge({ value, icon: Icon }: { value: number; icon: typeof Cpu }) {
+  const progress = Math.min(100, Math.max(0, Math.round(value * 10) / 10))
+  const level = progress >= 80 ? 'critical' : progress >= 60 ? 'warning' : 'normal'
+  const segments = 36
+
+  return (
+    <div className="dashboard-gauge-stack">
+      <svg viewBox="0 0 108 100" className="dashboard-gauge" data-level={level} role="img" aria-label={`${progress.toFixed(1)}%`}>
+        <circle cx="54" cy="52" r="36" className="dashboard-gauge-center" />
+        {Array.from({ length: segments }, (_, index) => (
+          <line
+            key={index}
+            x1="54" y1="5" x2="54" y2="13"
+            transform={`rotate(${-137 + index * 274 / (segments - 1)} 54 52)`}
+            className={index * 100 / segments < progress ? 'dashboard-gauge-segment filled' : 'dashboard-gauge-segment'}
+          />
+        ))}
+        <Icon x="41" y="39" width="26" height="26" aria-hidden="true" />
+      </svg>
+      <span className="dashboard-gauge-percent" dir="ltr" aria-hidden="true">{progress.toFixed(1)}%</span>
+    </div>
+  )
+}
 
 const DashboardStatistics = ({ resourceData, usersData }: { resourceData: SystemResourceStats | undefined; usersData: SystemUsersStats | undefined }) => {
   const { t } = useTranslation()
@@ -16,7 +39,7 @@ const DashboardStatistics = ({ resourceData, usersData }: { resourceData: System
   // Show skeleton loader while data is being fetched
   if (!resourceData && !usersData) {
     return (
-      <div className={cn('grid h-full w-full gap-3 sm:gap-4 lg:gap-6', 'grid-cols-1 sm:grid-cols-2', dir === 'rtl' && 'lg:grid-flow-col-reverse')}>
+      <div className={cn('dashboard-summary grid h-full w-full gap-3 sm:gap-4 lg:gap-6', 'grid-cols-1 sm:grid-cols-2', dir === 'rtl' && 'lg:grid-flow-col-reverse')}>
         {[...Array(6)].map((_, i) => (
           <Card key={i} className={cn('h-full overflow-hidden border', (i === 4 || i === 5) && 'sm:col-span-2')}>
             <CardContent className="flex h-full flex-col justify-between p-4 sm:p-5 lg:p-6">
@@ -113,7 +136,7 @@ const DashboardStatistics = ({ resourceData, usersData }: { resourceData: System
   return (
     <div
       className={cn(
-        'grid h-full w-full gap-3 sm:gap-4 lg:gap-6',
+        'dashboard-summary grid h-full w-full gap-3 sm:gap-4 lg:gap-6',
         // Responsive grid: 1 column on mobile, 2 on tablet, 4 on desktop
         'grid-cols-1 sm:grid-cols-2',
         dir === 'rtl' && 'lg:grid-flow-col-reverse',
@@ -139,24 +162,15 @@ const DashboardStatistics = ({ resourceData, usersData }: { resourceData: System
                   <p className="text-muted-foreground truncate text-xs font-medium sm:text-sm">{t('statistics.cpuUsage')}</p>
                 </div>
               </div>
-              <CircularProgress value={cpu.usage} size={38} strokeWidth={4} showValue={false} className="shrink-0 opacity-90" />
+              <DashboardGauge value={cpu.usage} icon={Cpu} />
             </div>
 
             <div className="flex items-end justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
                 <span dir="ltr" className="truncate text-xl font-bold transition-all duration-300 sm:text-2xl lg:text-3xl">
-                  {cpu.usage}%
+                  {cpu.cores > 0 ? `${cpu.cores} ${t('statistics.cores')}` : '—'}
                 </span>
               </div>
-
-              {cpu.cores > 0 && (
-                <div className="bg-muted/50 text-muted-foreground flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs sm:px-2 sm:text-sm">
-                  <Cpu className="text-primary h-3 w-3" />
-                  <span className="font-medium whitespace-nowrap">
-                    {cpu.cores} {t('statistics.cores')}
-                  </span>
-                </div>
-              )}
             </div>
           </CardContent>
         </Card>
@@ -182,7 +196,7 @@ const DashboardStatistics = ({ resourceData, usersData }: { resourceData: System
                   <p className="text-muted-foreground truncate text-xs font-medium sm:text-sm">{t('statistics.ramUsage')}</p>
                 </div>
               </div>
-              <CircularProgress value={memoryPercent} size={38} strokeWidth={4} showValue={false} className="shrink-0 opacity-90" />
+              <DashboardGauge value={memoryPercent} icon={MemoryStick} />
             </div>
 
             <div className="flex items-end justify-between gap-2">
@@ -190,9 +204,6 @@ const DashboardStatistics = ({ resourceData, usersData }: { resourceData: System
                 <span className="whitespace-nowrap">
                   {formatBytes(memory.used, 1, false, false, 'GB')}/{formatBytes(memory.total, 1, true, false, 'GB')}
                 </span>
-              </span>
-              <span dir="ltr" className="bg-muted/60 text-muted-foreground rounded-md px-1.5 py-1 text-xs font-medium whitespace-nowrap sm:px-2">
-                {memoryPercent.toFixed(1)}%
               </span>
             </div>
           </CardContent>
@@ -219,7 +230,7 @@ const DashboardStatistics = ({ resourceData, usersData }: { resourceData: System
                   <p className="text-muted-foreground truncate text-xs font-medium sm:text-sm">{t('statistics.diskUsage')}</p>
                 </div>
               </div>
-              <CircularProgress value={diskPercent} size={38} strokeWidth={4} showValue={false} className="shrink-0 opacity-90" />
+              <DashboardGauge value={diskPercent} icon={HardDrive} />
             </div>
 
             <div className="flex items-end justify-between gap-2">
@@ -227,9 +238,6 @@ const DashboardStatistics = ({ resourceData, usersData }: { resourceData: System
                 <span className="whitespace-nowrap">
                   {formatBytes(disk.used, 1, false, false, 'GB')}/{formatBytes(disk.total, 1, true, false, 'GB')}
                 </span>
-              </span>
-              <span dir="ltr" className="bg-muted/60 text-muted-foreground rounded-md px-1.5 py-1 text-xs font-medium whitespace-nowrap sm:px-2">
-                {diskPercent.toFixed(1)}%
               </span>
             </div>
           </CardContent>
@@ -357,16 +365,12 @@ const DashboardStatistics = ({ resourceData, usersData }: { resourceData: System
                     <div className="text-muted-foreground mb-1 flex items-center gap-1.5 text-xs font-medium sm:gap-2 sm:text-sm">
                       <UserCheck className="text-primary h-3.5 w-3.5 sm:h-4 sm:w-4" />
                       <span>{t('statistics.activeUsers')}</span>
+                      {totalUsers > 0 && <DashboardGauge value={activeUsersPercent} icon={UserCheck} />}
                     </div>
                     <div className="flex items-end justify-between gap-2">
                       <span dir="ltr" className="text-xl font-bold transition-all duration-300 sm:text-2xl lg:text-3xl">
                         {activeUsers}
                       </span>
-                      {totalUsers > 0 && (
-                        <span dir="ltr" className="bg-muted/60 text-muted-foreground rounded-md px-1.5 py-1 text-xs font-medium whitespace-nowrap sm:px-2">
-                          {activeUsersPercent.toFixed(1)}%
-                        </span>
-                      )}
                     </div>
                   </div>
 
@@ -374,16 +378,12 @@ const DashboardStatistics = ({ resourceData, usersData }: { resourceData: System
                     <div className="text-muted-foreground mb-1 flex items-center gap-1.5 text-xs font-medium sm:gap-2 sm:text-sm">
                       <Wifi className="text-primary h-3.5 w-3.5 sm:h-4 sm:w-4" />
                       <span>{t('statistics.onlineUsers')}</span>
+                      {activeUsers > 0 && <DashboardGauge value={onlineUsersPercent} icon={Wifi} />}
                     </div>
                     <div className="flex items-end justify-between gap-2">
                       <span dir="ltr" className="text-xl font-bold transition-all duration-300 sm:text-2xl lg:text-3xl">
                         {onlineUsers}
                       </span>
-                      {activeUsers > 0 && (
-                        <span dir="ltr" className="bg-muted/60 text-muted-foreground rounded-md px-1.5 py-1 text-xs font-medium whitespace-nowrap sm:px-2">
-                          {onlineUsersPercent.toFixed(1)}%
-                        </span>
-                      )}
                     </div>
                   </div>
                 </div>
