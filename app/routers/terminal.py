@@ -2,11 +2,13 @@ import asyncio
 import hashlib
 import secrets
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import json
 import struct
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from cryptography import x509
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 
 from app.db import GetDB
@@ -28,6 +30,36 @@ def _socket_for_admin(admin: AdminDetails) -> Path:
     if admin.is_owner and ROOT_SOCKET_PATH.is_socket():
         return ROOT_SOCKET_PATH
     return SOCKET_PATH
+
+
+@router.get("/certificate")
+def terminal_panel_certificate(admin: AdminDetails = Depends(get_current_session)) -> dict:
+    if not admin.is_owner:
+        raise HTTPException(403, "Panel owner required")
+    if not server_settings.ssl_keyfile or not server_settings.ssl_certfile:
+        return {"certificate": None}
+
+    try:
+        certificate = x509.load_pem_x509_certificate(Path(server_settings.ssl_certfile).read_bytes())
+    except (OSError, ValueError):
+        return {"certificate": None, "unreadable": True}
+
+    try:
+        names = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+        domains = names.get_values_for_type(x509.DNSName) + [str(ip) for ip in names.get_values_for_type(x509.IPAddress)]
+    except x509.ExtensionNotFound:
+        domains = []
+    if not domains:
+        domains = [str(name.value) for name in certificate.subject.get_attributes_for_oid(x509.oid.NameOID.COMMON_NAME)]
+    now = datetime.now(timezone.utc)
+    return {
+        "certificate": {
+            "domains": domains,
+            "startsAt": certificate.not_valid_before_utc.isoformat(),
+            "expiresAt": certificate.not_valid_after_utc.isoformat(),
+            "active": certificate.not_valid_before_utc <= now < certificate.not_valid_after_utc,
+        }
+    }
 
 
 @router.get("")
