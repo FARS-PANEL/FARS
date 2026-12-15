@@ -37,7 +37,8 @@ if terminal_needs_setup &&
   [[ ${DOCKER_HOST:-$endpoint} == unix://* ]] &&
   security=$(docker info --format '{{json .SecurityOptions}}') &&
   [[ $security != *rootless* && $security != *userns* ]]; then
-  if bash "$install_dir/deploy/terminal/install.sh" --enable-root; then
+  if bash "$install_dir/deploy/terminal/install.sh" --enable-root ||
+     systemctl is-active --quiet fars-terminal-root.socket; then
     if [[ $original != *' -f deploy/terminal/compose.yml'* ]]; then
       original=${original%' "$@"'}' -f deploy/terminal/compose.yml "$@"'
     fi

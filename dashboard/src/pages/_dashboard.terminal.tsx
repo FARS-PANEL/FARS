@@ -147,7 +147,7 @@ export default function ServerTerminalPage() {
   if (!allowed || (management && !isOwner(admin))) return <Navigate to={firstAllowedRoute(admin)} replace />
 
   return (
-    <div className="space-y-4 p-4 sm:p-6">
+    <div className={management ? 'fars-management-page' : 'space-y-4 p-4 sm:p-6'}>
       {management ? (
         <>
           <ServerManagement key={tool} tool={tool} jobOutput={output || (rootOperation ? t(`serverTerminal.${state}`) : '')}
@@ -288,6 +288,21 @@ const managementCardStyles = `
   @media (prefers-reduced-motion: reduce) { .fars-management-action { transition: none; } }
 `
 
+function ServerToolIcon({ mark }: { mark: string }) {
+  const paths: Record<string, string> = {
+    shield: 'M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z M9 12l2 2 4-4',
+    cube: 'M12 3 3.5 8v8L12 21l8.5-5V8L12 3z M3.5 8 12 13l8.5-5 M12 13v8',
+    log: 'M3 5h18v14H3z M6 9l3 3-3 3M12 15h5',
+    '✓': 'M5 12l4 4L19 6',
+    '↻': 'M20 6v5h-5 M20 11a8 8 0 1 0-1.6 6.2',
+    '↑': 'M12 20V4m-6 6 6-6 6 6',
+    '↓': 'M12 4v16m-6-6 6 6 6-6',
+    '⇥': 'M14 4h5v16h-5M3 12h11m-4-4 4 4-4 4',
+    '≡': 'M8 5h12M8 12h12M8 19h12M4 5h.01M4 12h.01M4 19h.01',
+  }
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[mark]} /></svg>
+}
+
 function ManagementAction({ mark, primary, disabled, onClick, children }: {
   mark: string
   primary?: boolean
@@ -297,7 +312,7 @@ function ManagementAction({ mark, primary, disabled, onClick, children }: {
 }) {
   return (
     <button type="button" className="fars-management-action" data-mark={mark} data-primary={primary || undefined} disabled={disabled} onClick={onClick}>
-      <span className="fars-management-action-mark" aria-hidden="true">{mark}</span>
+      <span className="fars-management-action-mark" aria-hidden="true"><ServerToolIcon mark={mark} /></span>
       <span className="fars-management-action-label">{children}</span>
     </button>
   )
@@ -375,6 +390,83 @@ const sslLayoutStyles = `
   .fars-ssl-log pre { padding: .75rem .4rem 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 `
 
+const suppliedSslStyles = `
+  .fars-ssl-panel {
+    width: min(100%,420px); padding: 14px; gap: 0; border-radius: 18px;
+    background: linear-gradient(165deg,#101c38,#090f1f); border: 1px solid #1d2c4d; color: #eef3fc;
+  }
+  .fars-ssl-panel > .fars-management-content { display: grid; gap: 12px; padding: 0; }
+  .fars-ssl-panel .fars-ssl-summary {
+    gap: 14px; padding: 14px; border-radius: 16px; border-color: #1f3260;
+    background: radial-gradient(70% 120% at 12% 40%,#34d39938,transparent 65%),
+      radial-gradient(60% 100% at 100% 0%,#6366f140,transparent 60%),#0b1429;
+  }
+  .fars-ssl-panel .fars-ssl-ring { position: relative; width: clamp(78px,24vw,104px); aspect-ratio: 104 / 90; }
+  .fars-ssl-panel .fars-ssl-ring::before, .fars-ssl-panel .fars-ssl-ring::after { display: none; }
+  .fars-ssl-ring > svg { width: 100%; height: 100%; }
+  .fars-ssl-ring[data-tone='ok'] > svg { filter: drop-shadow(0 0 7px #34d39980); }
+  .fars-ssl-ring[data-tone='warn'] > svg { filter: drop-shadow(0 0 7px #f59e0b8c); }
+  .fars-ssl-ring[data-tone='bad'] > svg { filter: drop-shadow(0 0 7px #ef444499); }
+  .fars-ssl-panel .fars-ssl-ring-value { position: absolute; inset: 20% 12%; place-content: center; width: auto; }
+  .fars-ssl-panel .fars-ssl-ring-value strong { color: #eef3fc; font-size: clamp(19px,6vw,25px); }
+  .fars-ssl-panel .fars-ssl-ring-value span { color: #8ea2c4; font-size: clamp(8px,2.4vw,11px); }
+  .fars-ssl-panel .fars-ssl-chip { display: inline-flex; gap: 6px; align-items: center; font-size: 11.5px; padding: 3px 9px; }
+  .fars-ssl-panel .fars-ssl-chip[data-active] { background: #34d39924; border-color: #34d39959; color: #6ee7b7; }
+  .fars-ssl-chip[data-active]::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #34d399; box-shadow: 0 0 8px #34d399; animation: fars-ssl-blink 1.6s ease-in-out infinite; }
+  .fars-ssl-panel .fars-ssl-domain { font-size: clamp(14px,4.2vw,18px); }
+  .fars-ssl-panel .text-muted-foreground, .fars-ssl-panel .fars-ssl-step { color: #8ea2c4; font-size: 12px; }
+  .fars-ssl-scope-tag { width: fit-content; padding: 3px 9px; border-radius: 8px; background: #15244a; color: #c6d4ee; font-size: 11.5px; }
+  .fars-ssl-panel .fars-ssl-step-icon { width: 28px; height: 28px; }
+  .fars-ssl-panel .fars-ssl-step:not(:last-child)::after { top: 14px; }
+  .fars-ssl-step[aria-current='step'] .fars-ssl-step-icon { border-color: #60a5fa; background: #3b82f640; color: #bfdbfe; animation: fars-ssl-pulse 1.6s ease-in-out infinite; }
+  .fars-ssl-panel .fars-ssl-fields { gap: 8px; }
+  .fars-ssl-panel .fars-ssl-fields label { font-size: 12.5px; color: #9db0d0; }
+  .fars-ssl-panel .fars-ssl-fields :is(input,select) { min-height: 40px; padding: 0 10px; border: 1px solid #22345c; border-radius: 10px; background: #070d1c; color: #eef3fc; font-size: 14px; }
+  .fars-ssl-panel .fars-ssl-fields input::placeholder { color: #7d8fb3; }
+  .fars-ssl-panel .fars-ssl-actions { gap: 8px; }
+  .fars-ssl-panel .fars-ssl-actions button:first-child { position: relative; overflow: hidden; min-height: 52px; border-radius: 13px; font-size: 15px; }
+  .fars-ssl-panel .fars-ssl-actions button:first-child:not(:disabled)::after {
+    content: ''; position: absolute; inset: -20% auto -20% 0; width: 30%; pointer-events: none;
+    background: linear-gradient(100deg,transparent,#ffffff80,transparent); animation: fars-update-shine 3.4s ease-in-out infinite;
+  }
+  .fars-ssl-panel .fars-ssl-actions button:not(:first-child) { min-height: 88px; padding: 12px; gap: 8px; border-radius: 14px; background: #0e1830; color: #dbe6fb; font-size: 13px; font-weight: 400; }
+  .fars-ssl-panel .fars-ssl-actions button:not(:first-child) .fars-management-action-mark { width: 34px; height: 34px; border-radius: 10px; }
+  .fars-ssl-panel .fars-ssl-log { border-radius: 12px; background: #050a16; border-color: #1b2a4a; padding: 10px 12px; color: #9db0d0; }
+  .fars-ssl-panel .fars-ssl-log button, .fars-ssl-panel .fars-ssl-log pre { font-size: 12px; }
+  .fars-ssl-segment { animation: fars-ssl-fade .4s ease-out both; animation-delay: calc(var(--i) * 26ms); }
+  @keyframes fars-ssl-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes fars-ssl-blink { 50% { opacity: .35; } }
+  @keyframes fars-ssl-pulse { 50% { box-shadow: 0 0 0 6px #60a5fa22; } }
+  @media (prefers-reduced-motion: reduce) {
+    .fars-ssl-segment, .fars-ssl-chip[data-active]::before, .fars-ssl-step[aria-current='step'] .fars-ssl-step-icon,
+    .fars-ssl-panel .fars-ssl-actions button:first-child:not(:disabled)::after { animation: none; }
+  }
+`
+
+function CertificateRing({ days, fraction, fa }: { days: number | null; fraction: number; fa?: boolean }) {
+  const tone = days === null ? undefined : days <= 10 ? 'bad' : days <= 30 ? 'warn' : 'ok'
+  const colors = tone === 'bad' ? ['#fb7185', '#ef4444', '#b91c1c'] : tone === 'warn' ? ['#fde047', '#f59e0b', '#f97316'] : ['#34d399', '#22d3ee', '#3b82f6']
+  const point = (angle: number) => {
+    const radians = angle * Math.PI / 180
+    return `${32 + 26 * Math.cos(radians)} ${32 + 26 * Math.sin(radians)}`
+  }
+  return (
+    <div className="fars-ssl-ring" data-tone={tone}>
+      <svg viewBox="0 2 64 56" aria-hidden="true">
+        <circle cx="32" cy="32" r="20" fill="#0a1328" stroke="#16264a" />
+        {Array.from({ length: 30 }, (_, index) => {
+          const lit = (index + .5) / 30 <= fraction
+          const start = 135 + index * 9
+          const colorIndex = index < 15 ? 0 : 1
+          const color = `color-mix(in srgb,${colors[colorIndex]},${colors[colorIndex + 1]} ${(index % 15) / 14 * 100}%)`
+          return <path key={index} d={`M${point(start + .85)} A26 26 0 0 1 ${point(start + 8.15)}`} fill="none" stroke={lit ? color : '#1a2850'} strokeWidth="5.5" className={lit ? 'fars-ssl-segment' : undefined} style={{ '--i': index } as CSSProperties} />
+        })}
+      </svg>
+      <div className="fars-ssl-ring-value"><strong dir="ltr">{days ?? '—'}</strong><span>{fa ? 'روز باقی‌مانده' : 'days left'}</span></div>
+    </div>
+  )
+}
+
 function CertificateSummary({ certificate, failed, inputValid, fa }: {
   certificate?: PanelCertificate | null
   failed: boolean
@@ -384,27 +476,25 @@ function CertificateSummary({ certificate, failed, inputValid, fa }: {
   const valid = certificate?.active === true
   const days = certificate ? Math.max(0, Math.ceil((Date.parse(certificate.expiresAt) - Date.now()) / 86_400_000)) : 0
   const lifetime = certificate ? Date.parse(certificate.expiresAt) - Date.parse(certificate.startsAt) : 0
-  const degrees = valid && lifetime > 0 ? Math.max(4, Math.min(264, (Date.parse(certificate.expiresAt) - Date.now()) / lifetime * 264)) : 0
+  const fraction = valid && lifetime > 0 ? Math.max(0, Math.min(1, (Date.parse(certificate.expiresAt) - Date.now()) / lifetime)) : 0
   const steps = [
-    { label: fa ? 'اعتبار فرم' : 'Validate', done: inputValid },
+    { label: fa ? 'اعتبار فرم' : 'Validate', done: inputValid || valid },
     { label: fa ? 'صدور گواهی' : 'Issue', done: Boolean(certificate) },
     { label: fa ? 'فعال‌سازی' : 'Activate', done: valid },
   ]
   return (
     <>
       <div className="fars-ssl-summary">
-        <div className="fars-ssl-ring" style={{ '--remaining': `${degrees}deg` } as CSSProperties}>
-          <div className="fars-ssl-ring-value"><strong dir="ltr">{certificate ? days : '—'}</strong><span>{fa ? 'روز باقی‌مانده' : 'days left'}</span></div>
-        </div>
+        <CertificateRing days={certificate ? days : null} fraction={fraction} fa={fa} />
         <div className="fars-ssl-meta">
           <span className="fars-ssl-chip" data-active={valid || undefined}>{valid ? (fa ? 'فعال' : 'Active') : failed ? (fa ? 'وضعیت نامشخص' : 'Status unavailable') : certificate ? (fa ? 'نامعتبر' : 'Inactive') : (fa ? 'فعال نشده' : 'Not configured')}</span>
           {certificate?.domains[0] && <bdi dir="ltr" className="fars-ssl-domain">{certificate.domains[0]}</bdi>}
           {certificate && <span className="text-muted-foreground text-sm">{fa ? 'انقضا' : 'Expires'} <time dateTime={certificate.expiresAt}>{new Date(certificate.expiresAt).toLocaleDateString(fa ? 'fa-IR' : 'en', { dateStyle: 'medium' })}</time></span>}
-          <span className="text-muted-foreground text-sm">{fa ? 'SSL کل پنل' : 'Whole-panel SSL'}</span>
+          <span className="fars-ssl-scope-tag">{fa ? 'SSL کل پنل' : 'Whole-panel SSL'}</span>
         </div>
       </div>
       <ol className="fars-ssl-steps">
-        {steps.map(({ label, done }, index) => <li className="fars-ssl-step" data-done={done || undefined} key={label}><span className="fars-ssl-step-icon">{done ? '✓' : index + 1}</span>{label}</li>)}
+        {steps.map(({ label, done }, index) => <li className="fars-ssl-step" data-done={done || undefined} aria-current={index === steps.findIndex(step => !step.done) ? 'step' : undefined} key={label}><span className="fars-ssl-step-icon">{done ? '✓' : index + 1}</span>{label}</li>)}
       </ol>
     </>
   )
@@ -448,6 +538,137 @@ const releaseLayoutStyles = `
   .fars-updates-actions button:disabled:not(:first-child) { border-style: dashed; }
   .fars-updates-warning { border: 1px solid #b886267d; background: #b886261a; padding: .7rem .85rem; border-radius: .8rem; font-size: .85rem; }
   @media (max-width: 380px) { .fars-updates-actions button:not(:first-child) { grid-template-columns: 1fr; } }
+`
+
+const referenceLayoutStyles = `
+  .fars-management-page { padding: clamp(.55rem,2.2vw,2rem); }
+  .fars-ssl-panel, .fars-updates {
+    width: min(100%, 58rem); margin-inline: auto; border-radius: clamp(1.05rem,3vw,2.2rem);
+    border-color: color-mix(in srgb,hsl(var(--primary)) 28%,hsl(var(--border)));
+  }
+  :is(.fars-ssl-panel,.fars-updates) > .fars-management-content {
+    display: grid; gap: clamp(.7rem,2.5vw,1.5rem); padding: clamp(.75rem,3vw,1.9rem);
+  }
+  .fars-updates > .fars-updates-heading {
+    display: grid; grid-template-columns: minmax(0,1fr) max-content; align-items: start;
+    gap: .55rem; padding: clamp(.75rem,3vw,1.9rem); padding-bottom: 0;
+  }
+  .fars-updates-heading button { white-space: nowrap; font-size: clamp(.72rem,2vw,1rem); }
+  .fars-ssl-summary, .fars-updates-summary { border-radius: clamp(.9rem,3vw,2rem); }
+  .fars-management-action-mark svg, .fars-updates-emblem svg { width: 58%; height: 58%; }
+  .fars-ssl-ring::after { opacity: .8; }
+  .fars-ssl-ring-value span { color: hsl(var(--muted-foreground)); white-space: nowrap; }
+  .fars-ssl-fields input, .fars-ssl-fields select { padding: .65rem .75rem; border-radius: .75rem; }
+  .fars-ssl-fields label { color: hsl(var(--muted-foreground)); }
+  .fars-ssl-fields input, .fars-ssl-fields select { color: hsl(var(--foreground)); }
+  .fars-ssl-actions button:first-child, .fars-updates-actions button:first-child {
+    display: flex; justify-content: center; gap: .55rem; text-align: center;
+    border-radius: clamp(.8rem,2vw,1.55rem);
+  }
+  .fars-ssl-actions button:first-child .fars-management-action-mark,
+  .fars-updates-actions button:first-child .fars-management-action-mark,
+  .fars-ssl-log .fars-management-action-mark { background: transparent; border: 0; color: inherit; }
+  .fars-ssl-actions button:not(:first-child) { border-radius: clamp(.8rem,2vw,1.55rem); }
+  .fars-updates-emblem { position: relative; }
+  .fars-updates-emblem::before {
+    content: ''; position: absolute; inset: .28rem; border-radius: 50%;
+    border: 1px solid transparent; border-inline-end-color: #9ac5ff; border-block-start-color: #9ac5ff;
+    transform: rotate(25deg);
+  }
+  .fars-updates-version strong { text-align: start; unicode-bidi: isolate; }
+  .fars-updates-track bdi[data-missing] { min-width: 4.5rem; text-align: center; }
+  .fars-updates-track [aria-hidden] { color: hsl(var(--primary)); }
+  .fars-updates-actions button[data-mark='↓'] .fars-management-action-mark { color: #eab547; }
+  .fars-ssl-log .fars-management-action {
+    display: flex; min-height: 2rem; padding: .15rem 0; border: 0; box-shadow: none; background: transparent;
+    color: hsl(var(--muted-foreground)); width: fit-content; gap: .4rem;
+  }
+  .fars-ssl-log .fars-management-action:focus-visible { outline-offset: 3px; }
+  .fars-ssl-log .fars-management-action-mark { width: 1.65rem; height: 1.65rem; color: #62a8ed; }
+  .fars-ssl-log pre { margin: 0; }
+  @media (max-width: 359px) { .fars-updates-heading { grid-template-columns: 1fr !important; } }
+`
+
+const suppliedUpdatesStyles = `
+  .fars-updates {
+    --updates-line: #1d2c4d; --updates-line-2: #22345c; --updates-text: #eef3fc;
+    --updates-muted: #8ea2c4; --updates-blue: #60a5fa;
+    width: min(100%, 420px); padding: 14px; gap: 0;
+    border: 1px solid var(--updates-line); border-radius: 18px; color: var(--updates-text);
+    background: linear-gradient(165deg,#101c38,#090f1f);
+  }
+  .fars-updates > .fars-updates-heading { padding: 0; gap: 8px; margin-bottom: 10px; }
+  .fars-updates > .fars-management-content, .fars-updates-body { display: grid; padding: 0; gap: 10px; }
+  .fars-updates-title { font-size: 19px; line-height: 1.2; font-weight: 700; }
+  .fars-updates-description, .fars-updates-version .text-muted-foreground { color: var(--updates-muted); font-size: 13px; }
+  .fars-updates-heading > .fars-updates-refresh {
+    display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 10px;
+    background: #0f1a34; border: 1px solid var(--updates-line-2); color: #c6d4ee; font-size: 12px;
+  }
+  .fars-updates-refresh svg { width: 14px; height: 14px; color: #6cb0ff; flex: none; }
+  .fars-updates .fars-updates-note {
+    display: flex; gap: 8px; border-color: #60a5fa4d; background: #3b82f61a;
+    border-radius: 10px; padding: 8px 10px; color: #b8cdf0; font-size: 12px;
+  }
+  .fars-updates .fars-updates-summary {
+    gap: 16px; padding: 16px; border-radius: 16px; border-color: #1f3260;
+    background: radial-gradient(70% 130% at 10% 50%,#3b82f64d,transparent 65%),
+                radial-gradient(60% 100% at 100% 0%,#8b5cf640,transparent 60%),#0b1429;
+  }
+  .fars-updates .fars-updates-emblem { width: 84px; border: 0; background: none; }
+  .fars-updates .fars-updates-emblem::before {
+    inset: 0; border: 2px dashed #60a5fa99; animation: fars-update-spin 8s linear infinite;
+  }
+  .fars-updates .fars-updates-emblem::after {
+    content: ''; position: absolute; inset: 8px; border-radius: 50%; border: 2px solid transparent;
+    border-top-color: #93c5fd; border-right-color: #93c5fd; animation: fars-update-spin 2.4s linear infinite;
+  }
+  .fars-updates .fars-updates-emblem span { width: 52px; border-radius: 16px; }
+  .fars-updates .fars-updates-emblem svg { width: 26px; height: 26px; }
+  .fars-updates .fars-updates-version strong { font-size: 32px; line-height: 1.15; }
+  .fars-updates .fars-updates-track { gap: 8px; }
+  .fars-updates .fars-updates-track bdi {
+    padding: 5px 11px; border-color: #2a3f6e; background: #0d1730; color: var(--updates-muted); font-size: 12px;
+  }
+  .fars-updates .fars-updates-track bdi:first-child { border-color: #fbbf2480; color: #fcd34d; }
+  .fars-updates .fars-updates-track bdi:nth-of-type(2) { border-color: var(--updates-blue); color: white; background: #3b82f640; }
+  .fars-updates .fars-updates-actions { gap: 8px; }
+  .fars-updates .fars-updates-actions button:first-child {
+    position: relative; overflow: hidden; min-height: 56px; padding: 8px 12px; border-radius: 14px;
+    background: linear-gradient(135deg,#2563eb,#7c3aed); box-shadow: 0 8px 22px #4f46e580,inset 0 1px #ffffff4d;
+    font-size: 15px; line-height: 1.2; text-align: start;
+  }
+  .fars-updates .fars-updates-actions button:first-child:not(:disabled)::after {
+    content: ''; position: absolute; inset: -20% auto -20% 0; width: 30%;
+    background: linear-gradient(100deg,transparent,#ffffff80,transparent); pointer-events: none;
+    animation: fars-update-shine 3.4s ease-in-out infinite;
+  }
+  .fars-updates .fars-updates-actions button:not(:first-child) {
+    display: flex; justify-content: flex-start; align-items: center; gap: 9px; min-height: 54px;
+    padding: 10px 11px; border-radius: 13px; font-size: 12.5px; line-height: 1.3;
+  }
+  .fars-updates .fars-updates-actions button[data-mark='↓'] { color: #fcd34d; background: #fbbf2417; border-color: #fbbf2466; }
+  .fars-updates .fars-updates-actions button[data-mark='↑']:disabled { color: #64769b; border-color: #2a3f6e; opacity: 1; background: transparent; }
+  .fars-updates .fars-updates-actions .fars-management-action-mark {
+    border: 0; background: transparent; color: inherit; box-shadow: none; width: 20px; height: 20px; flex: none;
+  }
+  .fars-updates .fars-updates-actions .fars-management-action-mark svg { width: 100%; height: 100%; }
+  .fars-updates .fars-management-install-caption { font-size: 11.5px; }
+  .fars-updates .fars-updates-warning {
+    display: flex; gap: 8px; padding: 8px 10px; border-radius: 10px; font-size: 12px; line-height: 1.5;
+    color: #fcd9a0; background: #fbbf2414; border-color: #fbbf2440;
+  }
+  .fars-updates .fars-ssl-log { border-radius: 12px; background: #050a16; border-color: #1b2a4a; padding: 10px 12px; color: #9db0d0; }
+  .fars-updates .fars-ssl-log button, .fars-updates .fars-ssl-log pre { font-size: 12px; }
+  @keyframes fars-update-spin { to { transform: rotate(360deg); } }
+  @keyframes fars-update-shine {
+    0% { transform: translateX(-160%) skewX(-20deg); }
+    45%, 100% { transform: translateX(430%) skewX(-20deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fars-updates .fars-updates-emblem::before, .fars-updates .fars-updates-emblem::after,
+    .fars-updates .fars-updates-actions button:first-child:not(:disabled)::after { animation: none; }
+  }
 `
 
 function ServerManagement({ tool, canRun, onRun, jobOutput }: {
@@ -508,27 +729,30 @@ function ServerManagement({ tool, canRun, onRun, jobOutput }: {
 
   return (
     <Card className={tool === 'certificates' ? 'fars-ssl-panel' : 'fars-updates'}>
-      <style>{managementCardStyles}{sslLayoutStyles}{tool === 'releases' && releaseLayoutStyles}</style>
-      <CardHeader className={tool === 'releases' ? 'fars-updates-heading' : undefined}>
-        <div>
-          <CardTitle>{tool === 'certificates' ? t('serverTerminal.certificates') : fa ? 'آپدیت پنل' : 'Panel updates'}</CardTitle>
-          <CardDescription>{fa ? 'نتیجهٔ عملیات از بخش گزارش قابل مشاهده است.' : 'Use the job log to follow progress and view the result.'}</CardDescription>
-        </div>
-        {tool === 'releases' && <button type="button" onClick={() => { void installed.refetch(); void releases.refetch() }}><span aria-hidden="true">↻ </span>{fa ? 'بازخوانی نسخه‌ها' : 'Refresh releases'}</button>}
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {!canRun && <p className="fars-updates-note" role="status">{fa ? 'ترمینال مالک باید از طریق HTTPS در دسترس باشد.' : 'The owner terminal must be available over HTTPS.'}</p>}
+      <style>{managementCardStyles}{sslLayoutStyles}{tool === 'releases' && releaseLayoutStyles}{referenceLayoutStyles}{tool === 'releases' ? suppliedUpdatesStyles : suppliedSslStyles}</style>
+      {tool === 'releases' ? (
+        <CardHeader className="fars-updates-heading">
+          <div>
+            <CardTitle className="fars-updates-title">{fa ? 'آپدیت پنل' : 'Panel updates'}</CardTitle>
+            <CardDescription className="fars-updates-description">{fa ? 'نتیجهٔ عملیات از بخش گزارش قابل مشاهده است.' : 'Use the job log to follow progress and view the result.'}</CardDescription>
+          </div>
+          <button type="button" className="fars-updates-refresh" onClick={() => { void installed.refetch(); void releases.refetch() }}><ServerToolIcon mark="↻" />{fa ? 'بازخوانی نسخه‌ها' : 'Refresh releases'}</button>
+        </CardHeader>
+      ) : <h1 className="sr-only">{t('serverTerminal.certificates')}</h1>}
+      <CardContent className="fars-management-content">
+        {tool === 'releases' && !canRun && <p className="fars-updates-note" role="status"><span aria-hidden="true">ⓘ</span>{fa ? 'ترمینال مالک باید از طریق HTTPS در دسترس باشد.' : 'The owner terminal must be available over HTTPS.'}</p>}
         {tool === 'certificates' ? (
           <>
             <CertificateSummary certificate={status.data?.certificate} failed={status.isError || status.isPending || status.data?.unreadable === true} inputValid={validDomain && validEmail} fa={fa} />
+            {!canRun && <p className="fars-updates-note" role="status">{fa ? 'ترمینال مالک باید از طریق HTTPS در دسترس باشد.' : 'The owner terminal must be available over HTTPS.'}</p>}
             <div className="fars-ssl-fields">
               <label className="grid gap-1 text-sm">
                 {fa ? 'دامنه' : 'Domain'}
-                <input className="bg-background rounded-md border p-2" dir="ltr" value={domain} onChange={event => setDomain(event.target.value)} />
+                <input className="bg-background rounded-md border p-2" dir="ltr" inputMode="url" autoComplete="off" placeholder="panel.example.com" value={domain} onChange={event => setDomain(event.target.value)} />
               </label>
               <label className="grid gap-1 text-sm">
                 {fa ? 'ایمیل صدور گواهی' : 'Certificate contact email'}
-                <input className="bg-background rounded-md border p-2" dir="ltr" type="email" value={email} onChange={event => setEmail(event.target.value)} />
+                <input className="bg-background rounded-md border p-2" dir="ltr" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={event => setEmail(event.target.value)} />
               </label>
             <label className="grid gap-1 text-sm">
               {fa ? 'کاربرد گواهی' : 'Certificate scope'}
@@ -542,7 +766,7 @@ function ServerManagement({ tool, canRun, onRun, jobOutput }: {
             {selectedAdmin && <p className="text-muted-foreground text-sm">{fa ? 'برای این ادمین یک دامنهٔ جدا وارد کنید. گواهی برای استفاده در TLS اینباند آماده می‌شود.' : 'Use a separate domain for this administrator. The certificate will be available for inbound TLS.'}</p>}
             <p className="text-muted-foreground text-sm">{fa ? 'برای اعتبارسنجی دامنه، پورت TCP ۸۰ باید در دسترس باشد.' : 'Domain validation uses public TCP port 80.'}</p>
             <div className="fars-ssl-actions">
-              <ManagementAction mark="◇" primary disabled={!canRun || !validDomain || !validEmail || (!fullPanel && !selectedAdmin)} onClick={() => queue(fullPanel ? 'issue-panel' : 'issue', name)}>
+              <ManagementAction mark="shield" primary disabled={!canRun || !validDomain || !validEmail || (!fullPanel && !selectedAdmin)} onClick={() => queue(fullPanel ? 'issue-panel' : 'issue', name)}>
                 {fullPanel ? (fa ? 'صدور و فعال‌سازی SSL کل پنل' : 'Issue and activate whole-panel SSL') : (fa ? 'صدور گواهی برای ادمین' : 'Issue administrator certificate')}
               </ManagementAction>
               {fullPanel && <ManagementAction mark="✓" disabled={!canRun || !validDomain} onClick={() => queue('apply', name)}>{fa ? 'اعمال گواهی موجود روی کل پنل' : 'Apply an existing certificate to the whole panel'}</ManagementAction>}
@@ -552,10 +776,10 @@ function ServerManagement({ tool, canRun, onRun, jobOutput }: {
             </div>
           </>
         ) : (
-          <div className="grid gap-3">
+          <div className="fars-updates-body">
             {releases.isError && <p role="alert">{fa ? 'دریافت نسخه‌ها از گیت‌هاب ناموفق بود.' : 'Could not load GitHub releases.'}</p>}
             <section className="fars-updates-summary">
-              <div className="fars-updates-emblem" aria-hidden="true"><span>◇</span></div>
+              <div className="fars-updates-emblem" aria-hidden="true"><span><ServerToolIcon mark="cube" /></span></div>
               <div className="fars-updates-version">
                 <span className="text-muted-foreground text-sm">{fa ? 'نسخهٔ فعلی' : 'Installed version'}</span>
                 <strong dir="ltr">{version || '—'}</strong>
@@ -564,15 +788,15 @@ function ServerManagement({ tool, canRun, onRun, jobOutput }: {
             </section>
             <div className="fars-updates-track" aria-label={fa ? 'نسخه‌ها' : 'Release versions'}>
               <bdi dir="ltr" data-missing={!older || undefined}>{older || '—'}</bdi>
-              <span aria-hidden="true">·</span>
-              <bdi dir="ltr">{version || '—'}</bdi>
-              <span aria-hidden="true">·</span>
-              <bdi dir="ltr" data-missing={!newer || undefined}>{newer || '—'}</bdi>
+              <span aria-hidden="true">◂</span>
+              <bdi dir="ltr">{version || '—'} <span aria-hidden="true">⟳</span></bdi>
+              <span aria-hidden="true">▸</span>
+              <bdi dir="ltr" data-missing={!newer || undefined}>{newer || (fa ? 'جدیدترین —' : 'latest —')}</bdi>
             </div>
             <div className="fars-updates-actions">
               <ManagementAction mark="↻" primary disabled={!canRun || !installedTag} onClick={() => { if (installedTag) queue('reinstall', installedTag) }}>
                 <span className="fars-management-install-label">
-                  <span>{fa ? 'آپدیت مجدد نسخهٔ فعلی' : 'Update installed version again'} {version && <bdi dir="ltr">{version}</bdi>}</span>
+                  <span>{fa ? `آپدیت مجدد ${version || ''}` : `Update ${version || 'installed version'} again`}</span>
                   <span className="fars-management-install-caption">{installedTag ? (fa ? 'نصب مجدد همین نسخه' : 'Reinstall this version') : (fa ? 'بستهٔ نصب مجدد در دسترس نیست' : 'Reinstall package unavailable')}</span>
                 </span>
               </ManagementAction>
@@ -583,11 +807,11 @@ function ServerManagement({ tool, canRun, onRun, jobOutput }: {
                 <span className="fars-management-install-label"><span>{t('serverTerminal.latestRelease')}</span><bdi dir="ltr">{newer || (fa ? 'در دسترس نیست' : 'Unavailable')}</bdi></span>
               </ManagementAction>
             </div>
-            <p className="fars-updates-warning">{fa ? '⚠ بازگشت به نسخهٔ قبلی ممکن است پس از ارتقای دیتابیس امکان‌پذیر نباشد. قبل از بازگشت بکاپ بگیرید.' : '⚠ Going back can fail after a database upgrade. Back up the database first.'}</p>
+            <p className="fars-updates-warning"><span aria-hidden="true">⚠</span>{fa ? 'بازگشت به نسخهٔ قبلی ممکن است پس از ارتقای دیتابیس امکان‌پذیر نباشد. قبل از بازگشت بکاپ بگیرید.' : 'Going back can fail after a database upgrade. Back up the database first.'}</p>
           </div>
         )}
         <div className="fars-ssl-log">
-          <ManagementAction mark="≡" disabled={!canRun} onClick={() => onRun('journalctl --no-pager -n 80 -u fars-panel-web-maintenance.service')}>
+          <ManagementAction mark="log" disabled={!canRun} onClick={() => onRun('journalctl --no-pager -n 80 -u fars-panel-web-maintenance.service')}>
             {fa ? 'گزارش آخرین عملیات' : 'View job log'}
           </ManagementAction>
           {jobOutput && <pre dir="ltr" aria-live="polite" className="text-sm">{jobOutput}</pre>}

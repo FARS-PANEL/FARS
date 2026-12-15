@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import os
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -63,12 +64,18 @@ def terminal_panel_certificate(admin: AdminDetails = Depends(get_current_session
 
 
 @router.get("")
-async def terminal_status(admin: AdminDetails = Depends(get_current_session)) -> dict[str, bool]:
+async def terminal_status(admin: AdminDetails = Depends(get_current_session)) -> dict[str, bool | str]:
     if not admin.can_access_server_tool("terminal"):
         raise HTTPException(403, "Host terminal permission required")
+    if not server_settings.host_terminal_enabled:
+        return {"enabled": False, "reason": "disabled"}
     path = _socket_for_admin(admin)
-    enabled = server_settings.host_terminal_enabled and path.is_socket()
-    return {"enabled": enabled, **({"root": True} if enabled and path == ROOT_SOCKET_PATH else {})}
+    enabled = path.is_socket() and os.access(path, os.W_OK)
+    if admin.is_owner and path != ROOT_SOCKET_PATH:
+        return {"enabled": enabled, "reason": "root_missing"}
+    if not enabled:
+        return {"enabled": False, "reason": "socket_unavailable"}
+    return {"enabled": True, **({"root": True} if path == ROOT_SOCKET_PATH else {})}
 
 
 def _origin_parts(value: str) -> tuple[str, str, int] | None:

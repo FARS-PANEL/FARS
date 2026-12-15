@@ -4,7 +4,7 @@ set -euo pipefail
 # Managed by the FARS PANEL installer
 
 install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
-script_version=1.1.0
+script_version=1.1.1
 script_file=${BASH_SOURCE[0]}
 command_dir=${FARS_COMMAND_DIR:-/usr/local/bin}
 
@@ -57,22 +57,23 @@ require_installation() {
 }
 
 discover_compose() {
-  local rows project workdir configs format file
-  local selected_project='' selected_dir='' selected_configs=''
-  local -a config_paths
-  format=$'{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.project.working_dir"}}\t{{.Label "com.docker.compose.project.config_files"}}'
+  local rows project workdir configs env_files format file
+  local selected_project='' selected_dir='' selected_configs='' selected_env=''
+  local -a config_paths env_paths
+  format=$'{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.project.working_dir"}}\t{{.Label "com.docker.compose.project.config_files"}}\t{{.Label "com.docker.compose.project.environment_file"}}'
   rows=$(docker ps -a --filter label=com.docker.compose.service=fars-panel --format "$format") ||
     die 'Cannot read Docker projects. Check Docker access.'
-  while IFS=$'\t' read -r project workdir configs; do
+  while IFS=$'\t' read -r project workdir configs env_files; do
     [[ -n $project && $workdir == /* && -n $configs ]] || continue
     [[ -z ${FARS_INSTALL_DIR:-} || ${workdir%/} == "${FARS_INSTALL_DIR%/}" ]] || continue
     [[ -z ${FARS_COMPOSE_PROJECT:-} || $project == "$FARS_COMPOSE_PROJECT" ]] || continue
-    if [[ -n $selected_project && ( $selected_project != "$project" || $selected_dir != "$workdir" || $selected_configs != "$configs" ) ]]; then
+    if [[ -n $selected_project && ( $selected_project != "$project" || $selected_dir != "$workdir" || $selected_configs != "$configs" || $selected_env != "$env_files" ) ]]; then
       die 'Multiple FARS PANEL Compose projects found. Set FARS_INSTALL_DIR or FARS_COMPOSE_PROJECT.'
     fi
     selected_project=$project
     selected_dir=$workdir
     selected_configs=$configs
+    selected_env=$env_files
   done <<< "$rows"
 
   if [[ -z $selected_project ]]; then
@@ -83,6 +84,14 @@ discover_compose() {
   IFS=, read -ra config_paths <<< "$selected_configs"
   discovered_config=${config_paths[0]}
   compose_options=(--project-directory "$discovered_dir" --project-name "$selected_project")
+  if [[ -n $selected_env && $selected_env != '<no value>' ]]; then
+    IFS=, read -ra env_paths <<< "$selected_env"
+    for file in "${env_paths[@]}"; do
+      [[ $file == /* ]] || file=$discovered_dir/$file
+      [[ -f $file ]] || die "Compose environment file not found: $file"
+      compose_options+=(--env-file "$file")
+    done
+  fi
   for file in "${config_paths[@]}"; do
     [[ $file == /* ]] || file=$discovered_dir/$file
     [[ -f $file ]] || die "Compose configuration file not found: $file"
@@ -432,10 +441,17 @@ switch_github_release() (
   update_panel --check --from "$stage/release.zip"
   # Compare migrations for any target at or below the installed version.
   if [[ $(printf '%s\n' "${tag#v}" "$script_version" | sort -V | head -n 1) == "${tag#v}" ]]; then
-    require_installation
+    local installed_migrations
     mkdir "$stage/target"
     extract_local_release "$stage/release.zip" "$stage/target"
-    diff -qr -x '__pycache__' -x '*.pyc' "$install_dir/app/db/migrations/versions" "$stage/target/app/db/migrations/versions" >/dev/null ||
+    if [[ -f $install_dir/.installer.env && -x $install_dir/compose.sh && -z ${FARS_COMPOSE_PROJECT:-} ]]; then
+      installed_migrations=$install_dir/app/db/migrations/versions
+    else
+      installed_migrations=$stage/current-migrations
+      compose cp fars-panel:/code/app/db/migrations/versions "$installed_migrations" ||
+        die 'Could not verify the installed migration files. No update was applied.'
+    fi
+    diff -qr -x '__pycache__' -x '*.pyc' "$installed_migrations" "$stage/target/app/db/migrations/versions" >/dev/null ||
       die 'This version changes database migrations. Restore a backup taken on the target version instead.'
   fi
   backup_file=$(backup) || die 'Backup failed. Version switch stopped.'
@@ -552,8 +568,17 @@ if not url or not url.startswith(("mysql://", "mysql+")):
   [[ -f $stage/source/dashboard/build/index.html ]] || die 'The dashboard build did not complete.'
   docker build --tag "$image" "$stage/source"
   if ! $managed; then
-    compose up -d --no-build --force-recreate --wait --wait-timeout 240 fars-panel
+    local container security terminal_repair=$stage/source/deploy/terminal/repair-compose-owner.sh
+    container=$(compose ps --all -q fars-panel)
+    [[ -n $container && $container != *$'\n'* ]] || die 'Expected exactly one existing panel container.'
     install_global_command "$stage/source/fars-panel"
+    if [[ -f $terminal_repair && -d /run/systemd/system ]] &&
+      security=$(docker info --format '{{json .SecurityOptions}}') &&
+      [[ $security != *rootless* && $security != *userns* ]]; then
+      bash "$terminal_repair" "$container"
+    else
+      compose up -d --no-deps --no-build --force-recreate --wait --wait-timeout 240 fars-panel
+    fi
     exit 0
   fi
   # Preserve credentials and the Compose files edited by the operator.

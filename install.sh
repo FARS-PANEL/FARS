@@ -53,7 +53,7 @@ image=mysql:8.4
 
 install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
 panel_port=${FARS_PANEL_PORT:-8000}
-ref=${FARS_REF:-v1.1.0}
+ref=${FARS_REF:-v1.1.1}
 [[ $install_dir == /* && $install_dir != / ]] || die 'FARS_INSTALL_DIR must be an absolute installation directory.'
 [[ $panel_port =~ ^[1-9][0-9]{0,4}$ && $panel_port -le 65535 ]] || die 'Invalid FARS_PANEL_PORT.'
 [[ $ref =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ && $ref != *..* ]] || die 'Invalid FARS_REF.'
@@ -79,7 +79,7 @@ if ! $repair_menu; then
     installed_database=$(sed -n 's/^FARS_DATABASE=//p' "$install_dir/.installer.env")
     [[ $database == "$installed_database" ]] || die 'This installation already uses a different database. Migrate its data before switching.'
     panel_port=$(sed -n 's/^PANEL_PORT=//p' "$install_dir/.installer.env")
-  elif [[ -e $install_dir ]]; then
+  elif [[ -e $install_dir && ! -f $install_dir/docker-compose.yml && ! -f $install_dir/compose.yml ]]; then
     [[ -d $install_dir && -z $(ls -A -- "$install_dir") ]] || die 'The installation directory is already in use.'
   fi
 fi
@@ -224,6 +224,49 @@ if [[ -f $install_dir/.installer.env && -x $install_dir/compose.sh && -n $source
   exit 0
 fi
 
+if [[ ! -f $install_dir/.installer.env ]]; then
+  projects=$(docker ps -a --filter label=com.docker.compose.service=fars-panel \
+    --format '{{.Label "com.docker.compose.project"}}' | sort -u)
+  if [[ -n $projects ]]; then
+    if [[ $projects == *$'\n'* && -z ${FARS_COMPOSE_PROJECT:-} ]]; then
+      die 'Multiple FARS PANEL projects found. Set FARS_COMPOSE_PROJECT to the installation to update.'
+    fi
+    selected_project=${FARS_COMPOSE_PROJECT:-$projects}
+    if [[ -n $source_dir && -f $source_dir/Dockerfile && -f $source_dir/uv.lock ]]; then
+      step "Updating existing Docker Compose project $selected_project"
+      FARS_COMPOSE_PROJECT="$selected_project" bash "$source_dir/fars-panel" update --from "$source_dir"
+      exit 0
+    fi
+    existing_release_url="https://github.com/FARS-PANEL/FARS/releases/download/$ref/FARS-PANEL-${ref#v}.zip"
+    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag.'
+    step "Downloading release to update existing Docker Compose project $selected_project"
+    curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 --proto '=https' --proto-redir '=https' \
+      "$existing_release_url" -o "$work/existing-release.zip" || die 'Could not download the prepared release ZIP.'
+    python3 - "$work/existing-release.zip" "$work/release-manager" <<'PY_MANAGER'
+from pathlib import Path
+from sys import argv
+from zipfile import ZipFile
+
+with ZipFile(argv[1]) as archive:
+    if archive.namelist().count("fars-panel/fars-panel") != 1:
+        raise SystemExit("FARS PANEL: The release management script is missing or ambiguous.")
+    info = archive.getinfo("fars-panel/fars-panel")
+    if info.file_size > 1024 * 1024:
+        raise SystemExit("FARS PANEL: The release management script is unexpectedly large.")
+    data = archive.read(info)
+    if not data.startswith(b"#!/usr/bin/env bash\n") or b"# Managed by the FARS PANEL installer" not in data:
+        raise SystemExit("FARS PANEL: Invalid management script in the release.")
+    Path(argv[2]).write_bytes(data)
+PY_MANAGER
+    FARS_COMPOSE_PROJECT="$selected_project" bash "$work/release-manager" update --from "$work/existing-release.zip"
+    exit 0
+  fi
+fi
+
+if [[ ! -f $install_dir/.installer.env && -e $install_dir ]]; then
+  [[ -d $install_dir && -z $(ls -A -- "$install_dir") ]] || die 'The installation directory is already in use.'
+fi
+
 fresh_install=false
 if [[ ! -f $install_dir/.installer.env ]]; then
   fresh_install=true
@@ -235,7 +278,7 @@ if [[ ! -f $install_dir/.installer.env ]]; then
   elif [[ -n $source_dir ]]; then
     die 'Run install.sh from the complete extracted FARS PANEL bundle.'
   else
-    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag, such as v1.1.0.'
+    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag, such as v1.1.1.'
     release_zip="FARS-PANEL-${ref#v}.zip"
     step "Downloading the prepared FARS PANEL release $ref"
     curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 --proto '=https' --proto-redir '=https' \
