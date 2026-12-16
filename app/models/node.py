@@ -4,6 +4,8 @@ from ipaddress import ip_address
 from uuid import UUID
 
 from cryptography.x509 import load_pem_x509_certificate
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 from app.db.models import DataLimitResetStrategy, NodeConnectionType, NodeStatus
@@ -56,23 +58,7 @@ class Node(BaseModel):
     proxy_url: str | None = Field(default=None, max_length=256)
 
 
-class NodeCreate(Node):
-    model_config = ConfigDict(
-        json_schema_extra={
-            "example": {
-                "name": "DE node",
-                "address": "192.168.1.1",
-                "port": 62050,
-                "usage_coefficient": 1,
-                "server_ca": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----",
-                "connection_type": "grpc",
-                "keep_alive": 60,
-                "core_config_id": 1,
-                "api_key": "valid uuid",
-            }
-        }
-    )
-
+class _NodeRequest(Node):
     @field_validator("address")
     @classmethod
     def validate_address(cls, v: str) -> str:
@@ -167,10 +153,37 @@ class NodeCreate(Node):
         return ProxyValidator.validate_proxy_url(v)
 
 
-class NodeModify(NodeCreate):
+class NodeCreate(_NodeRequest):
+    core_config_id: int | None = Field(default=None, gt=0)
+    core_type: Literal["xray", "wg"] | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def validate_core_selection(self):
+        if (self.core_config_id is None) == (self.core_type is None):
+            raise ValueError("Provide either core_config_id or core_type")
+        return self
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "name": "DE node",
+                "address": "192.168.1.1",
+                "port": 62050,
+                "usage_coefficient": 1,
+                "server_ca": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----",
+                "connection_type": "grpc",
+                "keep_alive": 60,
+                "core_config_id": 1,
+                "api_key": "valid uuid",
+            }
+        }
+    )
+
+class NodeModify(_NodeRequest):
     name: str | None = Field(default=None)
     address: str | None = Field(default=None)
     port: int | None = Field(default=None)
+    api_port: int | None = Field(default=None)
     status: NodeStatus | None = Field(default=None)
     usage_coefficient: float | None = Field(default=None, ge=0)
     server_ca: str | None = Field(default=None)

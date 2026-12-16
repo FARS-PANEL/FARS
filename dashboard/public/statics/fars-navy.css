@@ -8,27 +8,29 @@ html.dark {
   --border: 220 39% 25% !important;
   --input: 221 42% 15% !important;
   --input-placeholder: 218 22% 55% !important;
-  --primary: 218 70% 54% !important;
-  --primary-foreground: 219 100% 98% !important;
-  --hover-primary: 217 76% 59% !important;
   --secondary: 220 46% 22% !important;
   --secondary-foreground: 219 68% 96% !important;
   --hover-secondary: 219 48% 28% !important;
   --accent: 219 45% 21% !important;
   --accent-foreground: 219 68% 96% !important;
-  --ring: 213 89% 68% !important;
   --sidebar-background: 225 42% 9% !important;
   --sidebar-foreground: 217 43% 82% !important;
-  --sidebar-primary: 212 96% 73% !important;
-  --sidebar-primary-foreground: 225 45% 10% !important;
   --sidebar-border: 220 39% 25% / 0.8 !important;
-  --sidebar-ring: 213 89% 68% !important;
   --sidebar-foreground-70: 217 30% 72% !important;
   --background-custom: 226 39% 7% !important;
   --scrollbar-track: 226 39% 7% !important;
   --scrollbar-thumb: 219 37% 27% !important;
   --scrollbar-thumb-hover: 218 38% 36% !important;
   --scrollbar-thumb-active: 216 42% 45% !important;
+}
+html.dark:is(:not([data-color-theme]), [data-color-theme="default"]) {
+  --primary: 218 70% 54% !important;
+  --primary-foreground: 219 100% 98% !important;
+  --hover-primary: 217 76% 59% !important;
+  --ring: 213 89% 68% !important;
+  --sidebar-primary: 212 96% 73% !important;
+  --sidebar-primary-foreground: 225 45% 10% !important;
+  --sidebar-ring: 213 89% 68% !important;
 }
 .dashboard-summary {
   grid-template-columns: minmax(0, 1fr);

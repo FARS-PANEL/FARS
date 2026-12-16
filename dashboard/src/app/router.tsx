@@ -172,6 +172,32 @@ export const router = createHashRouter([
           </Suspense>
         ),
       },
+          {
+            path: '/core-settings/:protocol',
+            element: (
+              <Suspense fallback={<LoadingSpinner />}>
+                <CoresLayout />
+              </Suspense>
+            ),
+            children: [
+              {
+                index: true,
+                element: (
+                  <Suspense fallback={<LoadingSpinner />}>
+                    <CoresIndex />
+                  </Suspense>
+                ),
+              },
+              {
+                path: ':coreId',
+                element: (
+                  <Suspense fallback={<LoadingSpinner />}>
+                    <CoresCoreEditorRoute />
+                  </Suspense>
+                ),
+              },
+            ],
+          },
       {
         path: '/nodes',
         element: (

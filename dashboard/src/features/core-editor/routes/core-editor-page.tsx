@@ -23,7 +23,7 @@ import { queryClient } from '@/utils/query-client'
 import { ArrowLeft } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import useDirDetection from '@/hooks/use-dir-detection'
@@ -157,7 +157,9 @@ export default function CoreEditorPage() {
   const dir = useDirDetection()
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { coreId: coreIdParam } = useParams<{ coreId: string }>()
+  const { coreId: coreIdParam, protocol } = useParams()
+  const settingsKind = protocol === 'wireguard' ? 'wg' : protocol === 'xray' ? 'xray' : undefined
+  const settingsPath = settingsKind ? `/core-settings/${protocol}` : '/nodes/cores'
   const [searchParams, setSearchParams] = useSearchParams()
   const isNew = coreIdParam === 'new'
   const numericId = coreIdParam && !isNew ? Number(coreIdParam) : NaN
@@ -213,11 +215,11 @@ export default function CoreEditorPage() {
 
   useEffect(() => {
     if (isNew) {
-      const k = (searchParams.get('kind') as CoreKind | null) === 'wg' ? 'wg' : 'xray'
+      const k: CoreKind = settingsKind ?? (searchParams.get('kind') === 'wg' ? 'wg' : 'xray')
       const currentName = useCoreEditorStore.getState().coreName
-      initNew(k, currentName)
+      initNew(k, settingsKind ? (k === 'wg' ? 'WireGuard' : 'Xray') : currentName)
     }
-  }, [isNew, initNew, searchParams])
+  }, [isNew, initNew, searchParams, settingsKind])
 
   const serverConfigJson = useMemo(() => (validId && coreData ? JSON.stringify(coreData.config) : null), [validId, coreData])
 
@@ -255,14 +257,14 @@ export default function CoreEditorPage() {
       setDiscardOpen(true)
       return
     }
-    navigate('/nodes/cores')
-  }, [hasActualChanges, navigate])
+    navigate(settingsPath)
+  }, [hasActualChanges, navigate, settingsPath])
 
   const confirmDiscardAndLeave = useCallback(() => {
     discardDraft()
     setDiscardOpen(false)
-    navigate('/nodes/cores')
-  }, [discardDraft, navigate])
+    navigate(settingsPath)
+  }, [discardDraft, navigate, settingsPath])
 
   const handleSave = useCallback(async () => {
     const name = coreName.trim()
@@ -298,7 +300,7 @@ export default function CoreEditorPage() {
           markClean()
           queryClient.invalidateQueries({ queryKey: ['/api/cores'] })
           queryClient.invalidateQueries({ queryKey: ['/api/cores/simple'] })
-          navigate(`/nodes/cores/${res.id}`, { replace: true })
+          navigate(`${settingsPath}/${res.id}`, { replace: true })
         } else if (validId) {
           await modifyMutation.mutateAsync({
             coreId: numericId,
@@ -336,7 +338,7 @@ export default function CoreEditorPage() {
           markClean()
           queryClient.invalidateQueries({ queryKey: ['/api/cores'] })
           queryClient.invalidateQueries({ queryKey: ['/api/cores/simple'] })
-          navigate(`/nodes/cores/${res.id}`, { replace: true })
+          navigate(`${settingsPath}/${res.id}`, { replace: true })
         } else if (validId) {
           await modifyMutation.mutateAsync({
             coreId: numericId,
@@ -366,6 +368,7 @@ export default function CoreEditorPage() {
     }
   }, [
     coreName,
+    settingsPath,
     kind,
     wgDraft,
     xrayProfile,
@@ -401,6 +404,9 @@ export default function CoreEditorPage() {
           <ArrowLeft className="h-5 w-5" />
         </Button>
         <div className="min-w-0 flex-1 space-y-2">
+          {settingsKind ? (
+            <p className="truncate text-base font-semibold">{t(settingsKind === 'wg' ? 'mobileNav.wireGuardSettings' : 'mobileNav.xraySettings')}</p>
+          ) : (
           <div className="grid max-w-2xl grid-cols-[1fr_auto] items-center gap-2 sm:gap-3">
             <Input
               value={coreName}
@@ -442,6 +448,7 @@ export default function CoreEditorPage() {
               </SelectContent>
             </Select>
           </div>
+          )}
           {kind === 'xray' && xrayImportWarnings.length > 0 && (
             <Alert>
               <AlertTitle>{t('coreEditor.importWarnings', { defaultValue: 'Import notes' })}</AlertTitle>
@@ -527,7 +534,7 @@ export default function CoreEditorPage() {
     return (
       <div className="space-y-4 py-8">
         <p className="text-destructive text-sm">{t('coreEditor.loadFailed', { defaultValue: 'Could not load this core.' })}</p>
-        <Button type="button" variant="outline" onClick={() => navigate('/nodes/cores')}>
+        <Button type="button" variant="outline" onClick={() => navigate(settingsPath)}>
           {t('coreEditor.backToList', { defaultValue: 'Back to cores' })}
         </Button>
       </div>
@@ -538,11 +545,18 @@ export default function CoreEditorPage() {
     return (
       <div className="space-y-4 py-8">
         <p className="text-muted-foreground text-sm">{t('coreEditor.invalidId', { defaultValue: 'Invalid core id.' })}</p>
-        <Button type="button" variant="outline" onClick={() => navigate('/nodes/cores')}>
+        <Button type="button" variant="outline" onClick={() => navigate(settingsPath)}>
           {t('coreEditor.backToList', { defaultValue: 'Back to cores' })}
         </Button>
       </div>
     )
+  }
+
+  if (coreData && settingsKind) {
+    const actualKind = coreData.type ?? 'xray'
+    if (actualKind !== settingsKind) {
+      return <Navigate to={`/core-settings/${actualKind === 'wg' ? 'wireguard' : 'xray'}/${numericId}`} replace />
+    }
   }
 
   if (!hydrated && !isNew && validId) {

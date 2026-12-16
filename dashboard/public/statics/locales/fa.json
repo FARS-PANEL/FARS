@@ -1,4 +1,22 @@
 {
+  "profilePreferences": {
+    "colors": "تم رنگی",
+    "mode": "حالت نمایش",
+    "default": "پیش‌فرض",
+    "blue": "آبی",
+    "violet": "بنفش",
+    "teal": "سبزآبی",
+    "rose": "رز",
+    "amber": "کهربایی"
+  },
+  "mobileNav": {
+    "inboundsAndHosts": "اینباندها و هاست‌ها",
+  "coreSettings": "تنظیمات هسته",
+  "xraySettings": "تنظیمات Xray",
+  "wireGuardSettings": "تنظیمات WireGuard",
+  "inbounds": "اینباندها",
+  "inboundsError": "خواندن اینباندها ناموفق بود"
+  },
   "serverTerminal.certificates": "گواهی‌های SSL",
   "serverTerminal.releases": "نسخه‌های پنل",
   "serverTerminal.managementHint": "دستور را کپی کن و در ترمینال سرور پایین اجرا کن.",
@@ -2182,6 +2200,7 @@
   },
   "name": "نام",
   "nodeModal": {
+    "protocol": "پروتکل",
     "title": "افزودن گره",
     "description": "افزودن یک گره جدید به شبکه",
     "name": "نام گره",

@@ -1862,7 +1862,8 @@ export interface NodeCreate {
   connection_type: NodeConnectionType;
   server_ca: string;
   keep_alive: number;
-  core_config_id: number;
+  core_config_id?: number | null;
+  core_type?: 'xray' | 'wg' | null;
   api_key: string;
   data_limit?: number;
   data_limit_reset_strategy?: DataLimitResetStrategy;
@@ -1896,7 +1897,7 @@ export interface NodeModify {
   name?: string | null;
   address?: string | null;
   port?: number | null;
-  api_port?: number;
+  api_port?: number | null;
   usage_coefficient?: number | null;
   connection_type?: NodeConnectionType | null;
   server_ca?: string | null;

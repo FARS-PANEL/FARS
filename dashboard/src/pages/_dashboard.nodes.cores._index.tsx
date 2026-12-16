@@ -3,6 +3,7 @@ import Cores from '@/features/nodes/components/cores/cores-list'
 import { useGetAllCores, useDeleteCoreConfig, useCreateCoreConfig } from '@/service/api'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { LoaderButton } from '@/components/ui/loader-button'
 import { useQueryClient } from '@tanstack/react-query'
@@ -16,7 +17,7 @@ export default function CoresIndexPage() {
   const canCreateCores = hasPermission(admin, 'cores', 'create')
   const canUpdateCores = hasPermission(admin, 'cores', 'update')
   const canDeleteCores = hasPermission(admin, 'cores', 'delete')
-  const { data: coresData } = useGetAllCores({})
+  const { data: coresData, isLoading, isFetching, refetch } = useGetAllCores({})
   const queryClient = useQueryClient()
   const deleteCoreConfig = useDeleteCoreConfig()
   const createCoreMutation = useCreateCoreConfig()
@@ -139,12 +140,35 @@ export default function CoresIndexPage() {
     setCoreIdToDelete(null)
   }, [])
 
-  const cores = useMemo(() => coresData?.cores ?? [], [coresData?.cores])
+  const [params] = useSearchParams()
+  const { protocol } = useParams()
+  const type = protocol === 'wireguard' ? 'wg' : protocol === 'xray' ? 'xray' : params.get('type')
+  const cores = useMemo(
+    () => (coresData?.cores ?? []).filter(core => type === 'wg' ? core.type === 'wg' : type !== 'xray' || core.type == null || core.type === 'xray'),
+    [coresData?.cores, type],
+  )
+
+  if (protocol && protocol !== 'xray' && protocol !== 'wireguard') return <Navigate to="/core-settings/xray" replace />
 
   return (
     <div className="flex flex-col px-4">
+      {protocol && (
+        <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+          <h1 className="text-xl font-semibold">{t(protocol === 'xray' ? 'mobileNav.xraySettings' : 'mobileNav.wireGuardSettings')}</h1>
+          {canCreateCores && <Link className="rounded-md bg-primary px-4 py-2 text-primary-foreground" to="new">{t('settings.cores.addCore')}</Link>}
+        </div>
+      )}
+      {type === 'wg' && <Link className="mb-3 w-fit rounded-md border px-3 py-2" to="/nodes/wireguard">
+        {t('nodes.wireguard.title', { defaultValue: 'WireGuard address pools' })}
+      </Link>}
       <Cores
+        key={type ?? 'all'}
         cores={cores}
+        isLoading={isLoading}
+        isFetching={isFetching}
+        refetch={refetch}
+        settingsPath={protocol ? `/core-settings/${protocol}` : undefined}
+        settingsKind={protocol ? (type === 'wg' ? 'wg' : 'xray') : undefined}
         onDuplicateCore={canCreateCores ? handleDuplicateCore : undefined}
         onDeleteCore={canDeleteCores ? handleDeleteCore : undefined}
         canCreate={canCreateCores}

@@ -25,21 +25,6 @@ export function getPlatformNavigation(admin: AdminDetails | null) {
           },
         ]
       : []),
-    ...(canReadCores
-      ? [
-          {
-            title: 'settings.cores.title',
-            url: '/nodes/cores',
-            icon: Cpu,
-            matchPrefix: true,
-          },
-          {
-            title: 'nodes.wireguard.title',
-            url: '/nodes/wireguard',
-            icon: Network,
-          },
-        ]
-      : []),
     ...(canReadNodeLogs
       ? [
           {
@@ -115,7 +100,7 @@ export function getPlatformNavigation(admin: AdminDetails | null) {
     ...(canReadHosts
       ? [
           {
-            title: 'hosts',
+            title: 'mobileNav.inboundsAndHosts',
             url: '/hosts',
             icon: ListTodo,
           },
@@ -166,6 +151,16 @@ export function getPlatformNavigation(admin: AdminDetails | null) {
           },
         ]
       : []),
+    ...(canReadCores ? [{
+      title: 'mobileNav.coreSettings',
+      url: '/core-settings/xray',
+      icon: Cpu,
+      groupOnly: true,
+      items: [
+        { title: 'mobileNav.xraySettings', url: '/core-settings/xray', icon: Cpu, matchPrefix: true },
+        { title: 'mobileNav.wireGuardSettings', url: '/core-settings/wireguard', icon: Network, matchPrefix: true },
+      ],
+    }] : []),
     ...(serverNavItems.length ? [{ title: 'mobileNav.serverTools', url: serverNavItems[0].url, icon: Terminal, items: serverNavItems, groupOnly: true }] : []),
     ...(templateNavItems.length > 0
       ? [

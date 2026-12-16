@@ -48,9 +48,7 @@ export default function NodeModal({ isDialogOpen, onOpenChange, form, editingNod
   const isLoadingCores = false
   const [statusChecking, setStatusChecking] = useState(false)
   const [errorDetails, setErrorDetails] = useState<string | null>(null)
-  const [autoCheck, setAutoCheck] = useState(false)
   const [showErrorDetails, setShowErrorDetails] = useState(false)
-  const [debouncedValues, setDebouncedValues] = useState<NodeFormValues | null>(null)
   const [isFetchingNodeData, setIsFetchingNodeData] = useState(false)
 
   const { data: node, refetch: refetchNode } = useGetNode(
@@ -75,7 +73,6 @@ export default function NodeModal({ isDialogOpen, onOpenChange, form, editingNod
   useEffect(() => {
     if (isDialogOpen) {
       setErrorDetails(null)
-      setAutoCheck(true)
       setIsFetchingNodeData(false)
       lastSyncedNodeRef.current = null
     }
@@ -135,25 +132,7 @@ export default function NodeModal({ isDialogOpen, onOpenChange, form, editingNod
     )
 
     lastSyncedNodeRef.current = node
-  }, [node, isDialogOpen, editingNode, editingNodeId, form, cores])
-
-  useEffect(() => {
-    const values = form.getValues()
-    const timer = setTimeout(() => {
-      setDebouncedValues(values)
-    }, 1000)
-
-    return () => clearTimeout(timer)
-  }, [form.watch('name'), form.watch('address'), form.watch('port'), form.watch('api_key')])
-
-  useEffect(() => {
-    if (!isDialogOpen || !autoCheck || editingNode || !debouncedValues) return
-
-    const { name, address, port, api_key } = debouncedValues
-    if (name && address && port && api_key) {
-      checkNodeStatus()
-    }
-  }, [debouncedValues])
+  }, [node, isDialogOpen, editingNode, editingNodeId, form])
 
   useEffect(() => {
     if (editingNode && isDialogOpen && editingNodeId) {
@@ -240,7 +219,7 @@ export default function NodeModal({ isDialogOpen, onOpenChange, form, editingNod
         keep_alive: 60,
         keep_alive_unit: 'seconds',
         api_key: '',
-        core_config_id: cores?.[0]?.id,
+        core_config_id: DEFAULT_CORE_CONFIG_ID,
         data_limit: 0,
         data_limit_reset_strategy: DataLimitResetStrategy.no_reset,
         reset_time: -1,
@@ -249,7 +228,7 @@ export default function NodeModal({ isDialogOpen, onOpenChange, form, editingNod
         proxy_url: '',
       })
     }
-  }, [editingNode, editingNodeId, isDialogOpen, cores, initialNodeData, form])
+  }, [editingNode, editingNodeId, isDialogOpen, initialNodeData, form])
 
   useEffect(() => {
     if (isDialogOpen && cores?.[0]?.id) {
@@ -281,7 +260,7 @@ export default function NodeModal({ isDialogOpen, onOpenChange, form, editingNod
 
     try {
       if (editingNode && editingNodeId) {
-        await refetchNode()
+        await refetchNode({ throwOnError: true })
       } else {
         setErrorDetails(t('nodeModal.statusMessages.checkUnavailableForNew'))
       }
@@ -299,6 +278,8 @@ export default function NodeModal({ isDialogOpen, onOpenChange, form, editingNod
       setErrorDetails(null)
     }
   }, [currentNode?.status, currentNode?.message])
+
+  const [coreType, setCoreType] = useState<'xray' | 'wg'>('xray')
 
   const onSubmit = async (values: NodeFormValues) => {
     try {
@@ -335,8 +316,10 @@ export default function NodeModal({ isDialogOpen, onOpenChange, form, editingNod
           }),
         )
       } else {
-        const createData: typeof baseData & { data_limit_reset_strategy?: DataLimitResetStrategy } = {
+        const createData = {
           ...baseData,
+          core_config_id: undefined,
+          core_type: coreType,
           data_limit_reset_strategy: values.data_limit_reset_strategy ?? DataLimitResetStrategy.no_reset,
         }
         const result = await addNodeMutation.mutateAsync({
@@ -497,6 +480,18 @@ export default function NodeModal({ isDialogOpen, onOpenChange, form, editingNod
                     />
                   </div>
 
+                  {!editingNode ? (
+                    <div className="space-y-2">
+                      <label htmlFor="create-node-core-type">{t('nodeModal.protocol', { defaultValue: 'Protocol' })}</label>
+                      <Select value={coreType} onValueChange={value => setCoreType(value as 'xray' | 'wg')}>
+                        <SelectTrigger id="create-node-core-type"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="xray">Xray</SelectItem>
+                          <SelectItem value="wg">WireGuard</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ) : (
                   <FormField
                     control={form.control}
                     name="core_config_id"
@@ -530,6 +525,7 @@ export default function NodeModal({ isDialogOpen, onOpenChange, form, editingNod
                       </FormItem>
                     )}
                   />
+                  )}
 
                   <FormField
                     control={form.control}

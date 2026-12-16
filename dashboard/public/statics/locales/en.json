@@ -1,4 +1,22 @@
 {
+  "profilePreferences": {
+    "colors": "Color theme",
+    "mode": "Appearance mode",
+    "default": "Default",
+    "blue": "Blue",
+    "violet": "Violet",
+    "teal": "Teal",
+    "rose": "Rose",
+    "amber": "Amber"
+  },
+  "mobileNav": {
+    "inboundsAndHosts": "Inbounds and hosts",
+  "coreSettings": "Core settings",
+  "xraySettings": "Xray settings",
+  "wireGuardSettings": "WireGuard settings",
+  "inbounds": "Inbounds",
+  "inboundsError": "Could not load inbounds"
+  },
   "serverTerminal.certificates": "SSL certificates",
   "serverTerminal.releases": "Panel releases",
   "serverTerminal.managementHint": "Copy a command and run it in the server terminal below.",
@@ -2398,6 +2416,7 @@
   "searchInbounds": "Search inbounds...",
   "noInboundsFound": "No inbounds found",
   "nodeModal": {
+    "protocol": "Protocol",
     "title": "Create Node",
     "description": "Create a new node to your network",
     "name": "Node Name",

@@ -1,4 +1,4 @@
-import { CoreResponse, CoreResponseList, getGetAllCoresQueryKey, useBulkDeleteCores, useGetAllCores, useModifyCoreConfig, useReorderCoreConfigs } from '@/service/api'
+import { CoreResponse, CoreResponseList, getGetAllCoresQueryKey, useBulkDeleteCores, useModifyCoreConfig, useReorderCoreConfigs } from '@/service/api'
 import Core from './core'
 import { lazy, Suspense, useState, useEffect, useMemo, useCallback } from 'react'
 import { toast } from 'sonner'
@@ -30,7 +30,12 @@ import { SortableGridItem } from '@/components/common/sortable-grid-item'
 const CoreConfigModal = lazy(() => import('@/features/nodes/dialogs/core-config-modal'))
 
 interface CoresProps {
-  cores?: CoreResponse[]
+  settingsPath?: string
+  settingsKind?: 'xray' | 'wg'
+  cores: CoreResponse[]
+  isLoading: boolean
+  isFetching: boolean
+  refetch: () => Promise<unknown>
   onDuplicateCore?: (coreId: number | string) => void
   onDeleteCore?: (coreName: string, coreId: number) => void
   canCreate?: boolean
@@ -38,7 +43,7 @@ interface CoresProps {
   canDelete?: boolean
 }
 
-export default function Cores({ cores, onDuplicateCore, onDeleteCore, canCreate = true, canUpdate = true, canDelete = true }: CoresProps) {
+export default function Cores({ cores, isLoading, isFetching, refetch, onDuplicateCore, onDeleteCore, canCreate = true, canUpdate = true, canDelete = true, settingsPath = '/nodes/cores', settingsKind }: CoresProps) {
   const navigate = useNavigate()
   const [searchQuery, setSearchQuery] = useState('')
   const [viewMode, setViewMode] = usePersistedViewMode('view-mode:cores')
@@ -62,8 +67,6 @@ export default function Cores({ cores, onDuplicateCore, onDeleteCore, canCreate 
       coordinateGetter: sortableKeyboardCoordinates,
     }),
   )
-
-  const { data: coresData, isLoading, isFetching, refetch } = useGetAllCores({})
 
   const openCoreConfigModalForCreate = useCallback(() => {
     if (!canCreate) return
@@ -107,11 +110,11 @@ export default function Cores({ cores, onDuplicateCore, onDeleteCore, canCreate 
         openCoreConfigModalForCreate()
         return
       }
-      navigate('/nodes/cores/new')
+      navigate(`${settingsPath}/new${settingsKind ? `?kind=${settingsKind}` : ''}`)
     }
     window.addEventListener('openCoreDialog', handleOpenDialog)
     return () => window.removeEventListener('openCoreDialog', handleOpenDialog)
-  }, [canCreate, navigate, openCoreConfigModalForCreate])
+  }, [canCreate, navigate, openCoreConfigModalForCreate, settingsKind, settingsPath])
 
   const handleToggleStatus = async (core: CoreResponse) => {
     if (!canUpdate) return
@@ -150,34 +153,37 @@ export default function Cores({ cores, onDuplicateCore, onDeleteCore, canCreate 
     }
   }
 
-  const coresList = cores || coresData?.cores || []
-
   const filteredCores = useMemo(() => {
-    if (!searchQuery.trim()) return coresList
+    if (!searchQuery.trim()) return cores
     const query = searchQuery.toLowerCase().trim()
-    return coresList.filter((core: CoreResponse) => core.name?.toLowerCase().includes(query))
-  }, [coresList, searchQuery])
+    return cores.filter((core: CoreResponse) => core.name?.toLowerCase().includes(query))
+  }, [cores, searchQuery])
 
   const isSortingDisabled = !canUpdate || !!searchQuery.trim() || reorderCoresMutation.isPending
 
   const handleDragEnd = async ({ active, over }: DragEndEvent) => {
     if (isSortingDisabled || !over || active.id === over.id) return
 
-    const oldIndex = coresList.findIndex(core => core.id === active.id)
-    const newIndex = coresList.findIndex(core => core.id === over.id)
+    const oldIndex = cores.findIndex(core => core.id === active.id)
+    const newIndex = cores.findIndex(core => core.id === over.id)
     if (oldIndex < 0 || newIndex < 0) return
 
-    const reorderedCores = arrayMove(coresList, oldIndex, newIndex)
+    const reorderedCores = arrayMove(cores, oldIndex, newIndex)
     const queryKey = getGetAllCoresQueryKey({})
     const previousResponse = queryClient.getQueryData<CoreResponseList>(queryKey)
     const cancelPendingQuery = queryClient.cancelQueries({ queryKey, exact: true }, { revert: false })
 
     // Keep the cache update synchronous with dnd-kit's drop event. Waiting before
     // this update lets the dragged card briefly snap back to its old position.
-    queryClient.setQueryData<CoreResponseList>(queryKey, current => ({
-      count: current?.count ?? reorderedCores.length,
-      cores: reorderedCores,
-    }))
+    const reorderedIds = new Set(reorderedCores.map(core => core.id))
+    queryClient.setQueryData<CoreResponseList>(queryKey, current => {
+      if (!current?.cores) return current
+      let index = 0
+      return {
+        ...current,
+        cores: current.cores.map(core => reorderedIds.has(core.id) ? reorderedCores[index++] : core),
+      }
+    })
 
     try {
       await cancelPendingQuery
@@ -210,7 +216,7 @@ export default function Cores({ cores, onDuplicateCore, onDeleteCore, canCreate 
       openCoreConfigModalForEdit(core)
       return
     }
-    navigate(`/nodes/cores/${core.id}`)
+    navigate(`${settingsPath}/${core.id}`)
   }
 
   const handleBulkDelete = async () => {

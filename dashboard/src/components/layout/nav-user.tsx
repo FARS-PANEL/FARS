@@ -1,12 +1,12 @@
 'use client'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuPortal } from '@/components/ui/dropdown-menu'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useSidebar } from '@/components/ui/sidebar'
 import { type AdminDetails } from '@/service/api'
-import { ChevronsUpDown, KeyRound, LogOut, UserRoundKey, UsersIcon, UserCircle, ChartPie, ChartNoAxesColumn, UserRound } from 'lucide-react'
+import { ChevronsUpDown, KeyRound, LogOut, UserRoundKey, UsersIcon, UserCircle, ChartPie, ChartNoAxesColumn, UserRound, Languages, Palette, SunMoon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { formatBytes } from '@/utils/formatByte'
@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { removeAuthToken } from '@/utils/authStorage'
 import { queryClient } from '@/utils/query-client'
+import { useTheme, colorThemes, type ColorTheme, type Theme } from '@/app/providers/theme-provider'
 import { ThemeToggle } from '@/components/common/theme-toggle'
 import { Language } from '@/components/common/language'
 import { isOwner, roleLabel } from '@/utils/rbac'
@@ -26,6 +27,68 @@ import { Input } from '@/components/ui/input'
 import { LoaderCircle, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+
+const profileLanguages = [
+  ['en', 'English'],
+  ['fa', 'فارسی'],
+  ['zh', '简体中文'],
+  ['ru', 'Русский'],
+] as const
+const profileThemes = ['default', 'blue', 'violet', 'teal', 'rose', 'amber'] as const
+const profileModes = ['light', 'dark', 'system'] as const
+
+function ProfilePreferences() {
+  const { t, i18n } = useTranslation()
+  const { theme, colorTheme, resolvedTheme, setTheme, setColorTheme } = useTheme()
+  const language = i18n.resolvedLanguage?.split('-')[0] ?? i18n.language
+
+  const changeLanguage = async (value: string) => {
+    await i18n.changeLanguage(value)
+    document.documentElement.lang = value
+    document.documentElement.dir = i18n.dir(value)
+  }
+
+  return (
+    <>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger><Languages />{t('language.title', { defaultValue: 'Language' })}</DropdownMenuSubTrigger>
+        <DropdownMenuPortal>
+          <DropdownMenuSubContent>
+            <DropdownMenuRadioGroup value={language} onValueChange={changeLanguage}>
+              {profileLanguages.map(([value, name]) => <DropdownMenuRadioItem key={value} value={value}>{name}</DropdownMenuRadioItem>)}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuPortal>
+      </DropdownMenuSub>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger><Palette />{t('profilePreferences.colors')}</DropdownMenuSubTrigger>
+        <DropdownMenuPortal>
+          <DropdownMenuSubContent>
+            <DropdownMenuRadioGroup value={colorTheme} onValueChange={value => setColorTheme(value as ColorTheme)}>
+              {profileThemes.map(value => (
+                <DropdownMenuRadioItem key={value} value={value}>
+                  <span className="size-3 rounded-full border" style={{ backgroundColor: `hsl(${colorThemes[value][resolvedTheme]['--primary']})` }} />
+                  {t(`profilePreferences.${value}`, { defaultValue: colorThemes[value].name })}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuPortal>
+      </DropdownMenuSub>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger><SunMoon />{t('profilePreferences.mode')}</DropdownMenuSubTrigger>
+        <DropdownMenuPortal>
+          <DropdownMenuSubContent>
+            <DropdownMenuRadioGroup value={theme} onValueChange={value => setTheme(value as Theme)}>
+              {profileModes.map(value => <DropdownMenuRadioItem key={value} value={value}>{t(`theme.${value}`)}</DropdownMenuRadioItem>)}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuPortal>
+      </DropdownMenuSub>
+      <DropdownMenuSeparator />
+    </>
+  )
+}
 
 type EffectiveLimits = {
   dataLimit: number | null
@@ -63,7 +126,7 @@ export function NavUser({
   admin: AdminDetails | null
   iconOnly?: boolean
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { state, isMobile } = useSidebar()
   const navigate = useNavigate()
   const RoleIcon = isOwner(admin) ? UserRoundKey : UserRound
@@ -174,7 +237,7 @@ export function NavUser({
   return (
     <SidebarMenu className={iconOnly ? 'w-auto shrink-0' : undefined}>
       <SidebarMenuItem>
-        <DropdownMenu>
+        <DropdownMenu dir={i18n.dir()}>
           <DropdownMenuTrigger asChild>
             {iconOnly ? (
               <Button type="button" variant="ghost" size="icon" aria-label={username.name} className="size-10 rounded-full border border-foreground/10 bg-foreground/5">
@@ -265,6 +328,7 @@ export function NavUser({
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
+            {iconOnly && <ProfilePreferences />}
             {admin?.id != null && <SelfPasskeyDialog admin={admin} />}
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive cursor-pointer">

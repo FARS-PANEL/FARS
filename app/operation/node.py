@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from PasarGuardNodeBridge import Health, NodeAPIError, PasarGuardNode
 from PasarGuardNodeBridge.common import service_pb2 as service
 from PasarGuardNodeBridge.storage import LifecycleStatus
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app import notification
@@ -31,9 +32,9 @@ from app.db.crud.node import (
     update_node_status,
 )
 from app.db.crud.user import get_user_by_id, get_user_count_metric_stats
-from app.db.models import Node, NodeStatus
+from app.db.models import CoreConfig, Node, NodeStatus
 from app.models.admin import AdminDetails
-from app.models.core import CoreType
+from app.models.core import CoreCreate, CoreType
 from app.models.node import (
     BulkNodesActionResponse,
     BulkNodeSelection,
@@ -591,10 +592,43 @@ class NodeOperation(BaseOperation):
                 shortest_safe_keep_alive(),
             )
 
+    async def _resolve_node_core_type(self, db: AsyncSession, core_type: CoreType, admin: AdminDetails) -> int:
+        query = select(CoreConfig.id).where(CoreConfig.type == core_type).order_by(CoreConfig.id).limit(1)
+        core_id = await db.scalar(query)
+        if core_id is not None:
+            return core_id
+        if not admin.is_owner:
+            raise HTTPException(403, "The owner must initialize this core type first")
+
+        await db.scalar(select(CoreConfig.id).order_by(CoreConfig.id).limit(1).with_for_update())
+        core_id = await db.scalar(query.with_for_update())
+        if core_id is not None:
+            return core_id
+
+        from app.operation.core import CoreOperation
+        from app.utils.crypto import generate_wireguard_keypair
+
+        if core_type == CoreType.wg:
+            private_key, _ = generate_wireguard_keypair()
+            config = {"interface_name": "wg0", "private_key": private_key, "listen_port": 51820, "address": ["10.77.0.1/24"]}
+            name = "WireGuard"
+        else:
+            config = {"inbounds": [], "outbounds": [{"tag": "direct", "protocol": "freedom"}]}
+            name = "Xray"
+
+        core = await CoreOperation(operator_type=OperatorType.API).create_core(
+            db, CoreCreate(name=name, type=core_type, config=config, exclude_inbound_tags=set(), fallbacks_inbound_tags=set()), admin
+        )
+        return core.id
+
     async def create_node(self, db: AsyncSession, new_node: NodeCreate, admin: AdminDetails) -> NodeResponse:
         if not admin.is_owner and new_node.usage_coefficient == 0:
             await self.raise_error(message="Only the panel owner can set a node usage coefficient to zero", code=403, db=db)
-        await self.get_validated_core_config(db, new_node.core_config_id)
+        core_id = new_node.core_config_id
+        if core_id is None:
+            core_id = await self._resolve_node_core_type(db, CoreType(new_node.core_type), admin)
+            new_node = new_node.model_copy(update={"core_config_id": core_id, "core_type": None})
+        await self.get_validated_core_config(db, core_id)
         try:
             db_node = await create_node(db, new_node)
         except IntegrityError:

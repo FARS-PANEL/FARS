@@ -1,4 +1,14 @@
 {
+  "profilePreferences": {
+    "colors": "Цветовая тема",
+    "mode": "Режим оформления",
+    "default": "По умолчанию",
+    "blue": "Синий",
+    "violet": "Фиолетовый",
+    "teal": "Бирюзовый",
+    "rose": "Розовый",
+    "amber": "Янтарный"
+  },
   "serverTerminal.certificates": "SSL certificates",
   "serverTerminal.releases": "Panel releases",
   "serverTerminal.managementHint": "Copy a command and run it in the server terminal below.",

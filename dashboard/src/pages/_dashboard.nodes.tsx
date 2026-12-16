@@ -3,7 +3,7 @@ import PageTransition from '@/components/layout/page-transition'
 import { useAdmin } from '@/hooks/use-admin'
 import { getDocsUrl } from '@/utils/docs-url'
 import { hasPermission } from '@/utils/rbac'
-import { Cpu, LucideIcon, Share2, Plus, Logs, Network } from 'lucide-react'
+import { LucideIcon, Share2, Plus, Logs } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Outlet, useLocation, useNavigate } from 'react-router'
@@ -18,8 +18,6 @@ interface Tab {
 
 const tabs: Tab[] = [
   { id: 'nodes.title', label: 'nodes.title', icon: Share2, url: '/nodes' },
-  { id: 'core', label: 'core', icon: Cpu, url: '/nodes/cores' },
-  { id: 'nodes.wireguard.title', label: 'nodes.wireguard.title', icon: Network, url: '/nodes/wireguard' },
   { id: 'nodes.logs.title', label: 'nodes.logs.title', icon: Logs, url: '/nodes/logs' },
 ]
 
@@ -30,13 +28,10 @@ const Settings = () => {
   const { admin } = useAdmin()
   const canReadNodes = hasPermission(admin, 'nodes', 'read')
   const canCreateNodes = hasPermission(admin, 'nodes', 'create')
-  const canReadCores = hasPermission(admin, 'cores', 'read')
   const canCreateCores = hasPermission(admin, 'cores', 'create')
   const canReadNodeLogs = hasPermission(admin, 'nodes', 'logs')
   const visibleTabs = tabs.filter(tab => {
     if (tab.url === '/nodes') return canReadNodes
-    if (tab.url === '/nodes/cores') return canReadCores
-    if (tab.url === '/nodes/wireguard') return canReadCores
     if (tab.url === '/nodes/logs') return canReadNodeLogs
     return false
   })
@@ -68,12 +63,12 @@ const Settings = () => {
   }, [location.pathname])
 
   useEffect(() => {
-    if (isCoreEditorPage || visibleTabs.length === 0) return
+    if (location.pathname.startsWith('/nodes/cores') || location.pathname === '/nodes/wireguard' || visibleTabs.length === 0) return
     const currentTab = visibleTabs.find(tab => location.pathname === tab.url)
     if (!currentTab) {
       navigate(visibleTabs[0].url, { replace: true })
     }
-  }, [isCoreEditorPage, location.pathname, navigate, visibleTabs])
+  }, [location.pathname, navigate, visibleTabs])
 
   const getPageHeaderProps = () => {
     if (location.pathname.startsWith('/nodes/cores')) {
@@ -141,14 +136,7 @@ const Settings = () => {
               >
                 <div className="flex items-center gap-1.5">
                   <tab.icon className="h-4 w-4" />
-                  {tab.id === 'core' ? (
-                    <>
-                      <span className="hidden sm:inline">{t(tab.label)}</span>
-                      <span className="sm:hidden">{t('settings.cores.title')}</span>
-                    </>
-                  ) : (
-                    <span>{t(tab.label)}</span>
-                  )}
+                  <span>{t(tab.label)}</span>
                 </div>
               </button>
             ))}

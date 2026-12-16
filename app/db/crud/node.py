@@ -465,7 +465,7 @@ async def create_node(db: AsyncSession, node: NodeCreate) -> Node:
     """
     await begin_immediate_if_sqlite(db)
     next_sort_order = (await db.execute(select(coalesce(func.max(Node.sort_order), -1) + 1))).scalar_one()
-    db_node = Node(**node.model_dump(), sort_order=next_sort_order)
+    db_node = Node(**node.model_dump(exclude={"core_type"}), sort_order=next_sort_order)
 
     db.add(db_node)
     await db.commit()

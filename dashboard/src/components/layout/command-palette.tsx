@@ -91,7 +91,10 @@ export function CommandPalette() {
     if (canReadResourcePage(admin, 'groups')) items.push({ title: 'groups', url: '/groups', icon: Group })
     if (canReadResourcePage(admin, 'admins')) items.push({ title: 'admins.title', url: '/admins', icon: UserCog })
     if (canReadResourcePage(admin, 'nodes')) items.push({ title: 'nodes.title', url: '/nodes', icon: Share2Icon })
-    if (canReadResourcePage(admin, 'cores')) items.push({ title: 'settings.cores.title', url: '/nodes/cores', icon: Cpu })
+    if (canReadResourcePage(admin, 'cores')) items.push(
+      { title: 'mobileNav.xraySettings', url: '/core-settings/xray', icon: Cpu },
+      { title: 'mobileNav.wireGuardSettings', url: '/core-settings/wireguard', icon: Cpu },
+    )
     if (canReadResourcePage(admin, 'templates')) items.push({ title: 'templates.userTemplates', url: '/templates/user', icon: FileUser })
     if (isOwner(admin) || hasPermission(admin, 'system', 'update')) items.push({ title: 'settings.title', url: '/settings', icon: Settings })
     return items

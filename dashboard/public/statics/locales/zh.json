@@ -1,4 +1,14 @@
 {
+  "profilePreferences": {
+    "colors": "配色主题",
+    "mode": "外观模式",
+    "default": "默认",
+    "blue": "蓝色",
+    "violet": "紫色",
+    "teal": "青绿",
+    "rose": "玫瑰色",
+    "amber": "琥珀色"
+  },
   "serverTerminal.certificates": "SSL certificates",
   "serverTerminal.releases": "Panel releases",
   "serverTerminal.managementHint": "Copy a command and run it in the server terminal below.",

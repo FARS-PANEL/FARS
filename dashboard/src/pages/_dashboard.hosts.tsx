@@ -2,18 +2,24 @@ import MainSection from '@/features/hosts/components/hosts-list'
 import { mapHostTransportSettingsForApi, type HostFormValues } from '@/features/hosts/forms/host-form'
 import PageHeader from '@/components/layout/page-header'
 import { Separator } from '@/components/ui/separator'
-import { BaseHost, createHost, CreateHost, getGetHostsQueryKey, getHosts, modifyHost, MultiplexProtocol, ProxyHostALPN, ProxyHostFingerprint, Xudp } from '@/service/api'
+import { BaseHost, createHost, CreateHost, getGetHostsQueryKey, getHosts, useGetInboundDetails, modifyHost, MultiplexProtocol, ProxyHostALPN, ProxyHostFingerprint, Xudp } from '@/service/api'
 import { useAdmin } from '@/hooks/use-admin'
 import { hasPermission } from '@/utils/rbac'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { useCommandCreate } from '@/hooks/use-command-create'
 
 export default function HostsPage() {
   const { admin } = useAdmin()
+  const [params, setParams] = useSearchParams()
+  const canReadInbounds = hasPermission(admin, 'system', 'read')
+  const showInbounds = canReadInbounds && params.get('tab') !== 'hosts'
+  const inbounds = useGetInboundDetails({ query: { enabled: showInbounds } })
+  const [inboundSearch, setInboundSearch] = useState('')
   const canCreateHosts = hasPermission(admin, 'hosts', 'create')
   const canUpdateHosts = hasPermission(admin, 'hosts', 'update')
   const [isDialogOpen, setIsDialogOpen] = useState(false)
@@ -242,16 +248,40 @@ export default function HostsPage() {
     <div className="flex w-full flex-col items-start gap-2 pb-8">
       <div className="w-full transform-gpu">
         <PageHeader
-          title="hosts"
+          title="mobileNav.inboundsAndHosts"
           description="manageHosts"
-          buttonIcon={canCreateHosts ? Plus : undefined}
-          buttonText={canCreateHosts ? 'hostsDialog.addHost' : undefined}
-          onButtonClick={canCreateHosts ? handleCreateClick : undefined}
+          buttonIcon={!showInbounds && canCreateHosts ? Plus : undefined}
+          buttonText={!showInbounds && canCreateHosts ? 'hostsDialog.addHost' : undefined}
+          onButtonClick={!showInbounds && canCreateHosts ? handleCreateClick : undefined}
         />
         <Separator />
       </div>
 
       <div className="w-full p-4">
+        {canReadInbounds && (
+          <div className="mb-4 flex gap-2" aria-label={t('mobileNav.inboundsAndHosts')}>
+            <button type="button" className="rounded-md border px-4 py-2 aria-pressed:bg-primary aria-pressed:text-primary-foreground" aria-pressed={showInbounds} onClick={() => setParams({ tab: 'inbounds' })}>{t('mobileNav.inbounds')}</button>
+            <button type="button" className="rounded-md border px-4 py-2 aria-pressed:bg-primary aria-pressed:text-primary-foreground" aria-pressed={!showInbounds} onClick={() => setParams({ tab: 'hosts' })}>{t('hosts')}</button>
+          </div>
+        )}
+        {showInbounds ? (
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <input aria-label={t('search', { defaultValue: 'Search' })} placeholder={t('search', { defaultValue: 'Search' })} className="rounded-md border bg-background px-3 py-2" value={inboundSearch} onChange={event => setInboundSearch(event.target.value)} />
+              {hasPermission(admin, 'cores', 'read') && <Link className="rounded-md bg-primary px-4 py-2 text-primary-foreground" to="/core-settings/xray">{t('mobileNav.xraySettings')}</Link>}
+            </div>
+            {inbounds.isPending ? <p role="status">{t('loading', { defaultValue: 'Loading…' })}</p> : inbounds.isError ? <p role="alert">{t('mobileNav.inboundsError')}</p> : (
+              <div className="overflow-x-auto rounded-lg border">
+                <table className="w-full text-start text-sm">
+                  <thead><tr className="bg-muted"><th className="p-3 text-start">{t('name', { defaultValue: 'Name' })}</th><th className="p-3 text-start">{t('protocol', { defaultValue: 'Protocol' })}</th><th className="p-3 text-start">{t('network', { defaultValue: 'Network' })}</th></tr></thead>
+                  <tbody>{(inbounds.data ?? []).filter(item => [item.tag, item.protocol, item.network].some(value => value?.toLowerCase().includes(inboundSearch.trim().toLowerCase()))).map(item => (
+                    <tr className="border-t" key={item.tag}><td className="p-3"><bdi>{item.tag}</bdi></td><td className="p-3">{item.protocol}</td><td className="p-3">{item.network || '—'}</td></tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        ) : (
         <MainSection
           data={data}
           isDialogOpen={isDialogOpen}
@@ -265,6 +295,7 @@ export default function HostsPage() {
           canCreate={canCreateHosts}
           canUpdate={canUpdateHosts}
         />
+        )}
       </div>
     </div>
   )

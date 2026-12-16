@@ -164,6 +164,7 @@ export function ThemeProvider({
     root.dataset.density = customizationValue.density
     root.dataset.surface = customizationValue.surface
     root.dataset.style = customizationValue.style
+    root.dataset.colorTheme = colorThemeName
 
     applyThemeVars({
       ...applyThemeCustomization(composeTheme(customizationValue.baseColor, colorThemeName, themeMode), customizationValue),

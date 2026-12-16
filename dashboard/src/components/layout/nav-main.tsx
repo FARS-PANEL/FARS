@@ -41,6 +41,10 @@ export function NavMain({
   const location = useLocation()
   const { t } = useTranslation()
   const activeLocation = location.pathname + location.search
+  const isSubItemActive = (subItem: { url: string; matchPrefix?: boolean }) => {
+    const base = subItem.url.replace(/\/$/, '')
+    return activeLocation === subItem.url || (subItem.matchPrefix && (location.pathname === base || location.pathname.startsWith(`${base}/`)))
+  }
   const { setOpenMobile } = useSidebar()
 
   const handleNavigation = () => {
@@ -53,11 +57,11 @@ export function NavMain({
       {showLabel && <SidebarGroupLabel>{t('platform')}</SidebarGroupLabel>}
       <SidebarMenu>
         {items.map(item => (
-          <Collapsible key={item.title} defaultOpen={item.isActive || (item.groupOnly ? item.items?.some(sub => activeLocation === sub.url) : location.pathname.startsWith(item.url))}>
+          <Collapsible key={item.title} defaultOpen={item.isActive || (item.groupOnly ? item.items?.some(isSubItemActive) : location.pathname.startsWith(item.url))}>
             <SidebarMenuItem>
               <CollapsibleTrigger asChild>
                 {item.groupOnly ? (
-                  <SidebarMenuButton type="button" tooltip={t(item.title)} isActive={item.items?.some(sub => sub.url === activeLocation)}>
+                  <SidebarMenuButton type="button" tooltip={t(item.title)} isActive={item.items?.some(isSubItemActive)}>
                     <item.icon />
                     <span>{t(item.title)}</span>
                   </SidebarMenuButton>
@@ -83,8 +87,7 @@ export function NavMain({
                   <CollapsibleContent>
                     <SidebarMenuSub>
                       {item.items?.map(subItem => {
-                        const base = subItem.url.replace(/\/$/, '')
-                        const subActive = activeLocation === subItem.url || (subItem.matchPrefix && (location.pathname === base || location.pathname.startsWith(`${base}/`)))
+                        const subActive = isSubItemActive(subItem)
                         return (
                           <SidebarMenuSubItem key={subItem.title}>
                             <SidebarMenuSubButton asChild className="flex h-8 items-center gap-2" isActive={subActive}>
