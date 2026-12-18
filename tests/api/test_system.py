@@ -174,9 +174,10 @@ def test_host_terminal_owner_status_and_origin(access_token, monkeypatch, tmp_pa
     from app.routers import terminal
 
     monkeypatch.setattr(terminal, "SOCKET_PATH", tmp_path / "terminal.sock")
+    monkeypatch.setattr(terminal, "ROOT_SOCKET_PATH", tmp_path / "missing-root.sock")
     monkeypatch.setattr(terminal.server_settings, "host_terminal_enabled", True)
     assert client.get("/api/system/terminal").status_code == status.HTTP_401_UNAUTHORIZED
-    assert client.get("/api/system/terminal", headers=auth_headers(access_token)).json() == {"enabled": False}
+    assert client.get("/api/system/terminal", headers=auth_headers(access_token)).json() == {"enabled": False, "reason": "root_missing"}
 
     with raises(WebSocketDisconnect) as error, client.websocket_connect(
         "/api/system/terminal/connect", headers={"origin": "https://other.example.com"}
@@ -221,6 +222,7 @@ def test_host_terminal_connects_to_real_pty(access_token, monkeypatch, tmp_path)
 
     sock_path = tmp_path / "terminal.sock"
     monkeypatch.setattr(terminal, "SOCKET_PATH", sock_path)
+    monkeypatch.setattr(terminal, "ROOT_SOCKET_PATH", tmp_path / "missing-root.sock")
     monkeypatch.setattr(terminal.server_settings, "host_terminal_enabled", True)
     script = Path(__file__).resolve().parents[2] / "deploy/terminal/host-pty.py"
 
@@ -240,7 +242,7 @@ def test_host_terminal_connects_to_real_pty(access_token, monkeypatch, tmp_path)
         listener.listen(1)
         listener.settimeout(8)
         service = pool.submit(run_host, listener)
-        assert client.get("/api/system/terminal", headers=auth_headers(access_token)).json() == {"enabled": True}
+        assert client.get("/api/system/terminal", headers=auth_headers(access_token)).json() == {"enabled": True, "reason": "root_missing"}
         with client.websocket_connect("/api/system/terminal/connect", headers={"origin": "https://testserver"}) as ws:
             ws.send_text(access_token)
             assert ws.receive_text() == "ready"

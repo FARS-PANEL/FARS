@@ -25,15 +25,7 @@ export function getPlatformNavigation(admin: AdminDetails | null) {
           },
         ]
       : []),
-    ...(canReadNodeLogs
-      ? [
-          {
-            title: 'nodes.logs.title',
-            url: '/nodes/logs',
-            icon: Logs,
-          },
-        ]
-      : []),
+
   ]
   const templateNavItems = [
     ...(canReadTemplates
@@ -221,6 +213,7 @@ export function getPlatformNavigation(admin: AdminDetails | null) {
       url: '/settings',
       icon: Settings2,
       items: [
+        ...(canReadNodeLogs ? [{ title: 'nodes.logs.title', url: '/settings/node-logs', icon: Logs }] : []),
         ...(hasPermission(admin, 'settings', 'read_general') && hasPermission(admin, 'settings', 'update')
           ? [
               {

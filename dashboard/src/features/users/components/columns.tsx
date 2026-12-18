@@ -1,3 +1,4 @@
+import { isRecent } from './use-online'
 import { UserListItem, UserStatus } from '@/service/api'
 import type { ColumnDef, Row, Table } from '@tanstack/react-table'
 import { ChevronDown } from 'lucide-react'
@@ -101,9 +102,7 @@ export const setupColumns = ({
 
         const currentTime = dayjs()
         const lastOnlineTime = dateUtils.toDayjs(onlineAt)
-        const diffInSeconds = currentTime.diff(lastOnlineTime, 'seconds')
-
-        const isOnline = diffInSeconds <= 60
+        const isOnline = isRecent(lastOnlineTime.valueOf())
 
         if (isOnline) {
           return null

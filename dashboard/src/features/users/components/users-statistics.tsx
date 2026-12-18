@@ -1,83 +1,37 @@
-import useDirDetection from '@/hooks/use-dir-detection'
-import { cn } from '@/lib/utils'
-import { type SystemUsersStats, useGetSystemUsersStats } from '@/service/api'
-import { UserCheck, Users } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import type { CSSProperties } from 'react'
+import type { SystemUsersStats } from '@/service/api'
 import { useTranslation } from 'react-i18next'
-import { Card, CardTitle } from '@/components/ui/card'
-import { CountUp } from '@/components/ui/count-up'
 
-const UsersStatistics = () => {
-  const { t } = useTranslation()
-  const dir = useDirDetection()
-  const [prevData, setPrevData] = useState<SystemUsersStats | null>(null)
-  const [isIncreased, setIsIncreased] = useState<Record<string, boolean>>({})
-
-  const { data } = useGetSystemUsersStats(undefined, {
-    query: {
-      refetchInterval: 5000,
-    },
-  })
-
-  useEffect(() => {
-    if (prevData && data) {
-      setIsIncreased({
-        online_users: data.online_users > prevData.online_users,
-        active_users: data.active_users > prevData.active_users,
-        total_user: data.total_user > prevData.total_user,
-      })
-    }
-    setPrevData(data ?? null)
-  }, [data])
+export default function UsersStatistics({ data }: { data?: SystemUsersStats }) {
+  const { t, i18n } = useTranslation()
+  const number = new Intl.NumberFormat(i18n.resolvedLanguage)
+  const percent = data?.total_user ? Math.min(100, Math.round(100 * data.active_users / data.total_user)) : 0
+  const metrics = [
+    { label: 'statistics.onlineUsers', value: data?.online_users, live: true },
+    { label: 'statistics.activeUsers', value: data?.active_users },
+    { label: 'statistics.users', value: data?.total_user },
+  ]
 
   return (
-    <div className={cn('grid w-full gap-3 sm:gap-4', 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3', 'auto-rows-fr', dir === 'rtl' && 'lg:grid-flow-col-reverse')}>
-      {/* Online Users */}
-      <div className="w-full">
-        <Card dir={dir} className="group relative w-full overflow-hidden px-4 py-6 transition-colors hover:bg-accent/40">
-          <CardTitle className="flex min-w-0 items-center justify-between gap-x-4 overflow-hidden">
-            <div className="flex min-h-8 min-w-0 flex-1 items-center gap-x-4 overflow-hidden">
-              <div className="min-h-[10px] min-w-[10px] shrink-0 rounded-full bg-green-500 shadow-sm" />
-              <span>{t('statistics.onlineUsers')}</span>
-            </div>
-            <span className={cn('mx-2 shrink-0 text-3xl tabular-nums transition-all duration-500', isIncreased.online_users ? 'animate-zoom-out' : '')}>
-              {data ? <CountUp end={data.online_users} /> : 0}
-            </span>
-          </CardTitle>
-        </Card>
+    <section className="users-summary" aria-label={t('statistics.title', { defaultValue: 'Statistics' })}>
+      <div className="users-summary-gauge" role="img" aria-label={`${t('statistics.activeUsers')} ${number.format(percent)}%`} style={{ '--users-arc': `${percent * 2.7}deg` } as CSSProperties}>
+        <div className="users-summary-gauge-face" aria-hidden="true">
+          <strong>{data ? `${number.format(percent)}%` : '—'}</strong>
+          <span>{t('status.active')}</span>
+        </div>
       </div>
-
-      {/* Active Users */}
-      <div className="w-full">
-        <Card dir={dir} className="group relative w-full overflow-hidden px-4 py-6 transition-colors hover:bg-accent/40">
-          <CardTitle className="flex min-w-0 items-center justify-between gap-x-4 overflow-hidden">
-            <div className="flex min-h-8 min-w-0 flex-1 items-center gap-x-4 overflow-hidden">
-              <UserCheck className="h-5 w-5 shrink-0" />
-              <span>{t('statistics.activeUsers')}</span>
-            </div>
-            <span className={cn('mx-2 shrink-0 text-3xl tabular-nums transition-all duration-500', isIncreased.active_users ? 'animate-zoom-out' : '')}>
-              {data ? <CountUp end={data.active_users} /> : 0}
-            </span>
-          </CardTitle>
-        </Card>
-      </div>
-
-      {/* Total Users */}
-      <div className="w-full sm:col-span-2 lg:col-span-1">
-        <Card dir={dir} className="group relative w-full overflow-hidden px-4 py-6 transition-colors hover:bg-accent/40">
-          <CardTitle className="flex min-w-0 items-center justify-between gap-x-4 overflow-hidden">
-            <div className="flex min-h-8 min-w-0 flex-1 items-center gap-x-4 overflow-hidden">
-              <Users className="h-5 w-5 shrink-0" />
-              <span>{t('statistics.users')}</span>
-            </div>
-            <span className={cn('mx-2 shrink-0 text-3xl tabular-nums transition-all duration-500', isIncreased.total_user ? 'animate-zoom-out' : '')}>
-              {data ? <CountUp end={data.total_user} /> : 0}
-            </span>
-          </CardTitle>
-        </Card>
-      </div>
-    </div>
+      <dl className="users-summary-metrics">
+        {metrics.map(({ label, value, live }) => (
+          <div className="users-summary-metric" key={label}>
+            <dt>
+              {live && <span className="users-live-dot" aria-hidden="true" />}
+              {t(label)}
+              {live && <span className="users-live-wave" aria-hidden="true">{[2, 5, 3, 7, 4, 6, 3].map((height, index) => <i key={index} style={{ height: `${height * 2}px`, animationDelay: `${index * 85}ms` }} />)}</span>}
+            </dt>
+            <dd>{value == null ? '—' : number.format(value)}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   )
 }
-
-export default UsersStatistics

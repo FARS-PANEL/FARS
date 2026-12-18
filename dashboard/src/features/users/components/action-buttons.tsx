@@ -32,6 +32,7 @@ type ActionButtonsProps = {
   user: UserResponse
   isModalHost?: boolean
   renderActions?: boolean
+  cardStyle?: boolean
 }
 
 export interface SubscribeLink {
@@ -219,7 +220,7 @@ const buildUserEditFormValues = (user: UserResponse): UseEditFormValues => ({
     : undefined,
 })
 
-const ActionButtons: FC<ActionButtonsProps> = ({ user, isModalHost = true, renderActions = true }) => {
+const ActionButtons: FC<ActionButtonsProps> = ({ user, isModalHost = true, renderActions = true, cardStyle = false }) => {
   const [isEditModalOpen, setEditModalOpen] = useState(false)
   const [isActionsMenuOpen, setActionsMenuOpen] = useState(false)
   const [selectedUser, setSelectedUser] = useState<UserResponse | null>(null)
@@ -631,10 +632,10 @@ const ActionButtons: FC<ActionButtonsProps> = ({ user, isModalHost = true, rende
   return (
     <>
       {renderActions && (
-        <div className="flex items-center justify-end" onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
+        <div className={cardStyle ? 'users-card-actions' : 'flex items-center justify-end'} onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
           {canUpdateUsers && (
-            <Button size="icon" variant="ghost" onClick={handleEdit} className="md:hidden">
-              <Pencil className="h-4 w-4" />
+            <Button size="icon" variant="ghost" onClick={handleEdit} className={cardStyle ? 'users-edit-button' : 'md:hidden'} aria-label={t('edit')}>
+              <Pencil className="h-4 w-4" />{cardStyle && <span>{t('edit')}</span>}
             </Button>
           )}
           <TooltipProvider>

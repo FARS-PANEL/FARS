@@ -1,6 +1,6 @@
 import warnings
 
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI, Request, WebSocket, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import get_swagger_ui_html
@@ -162,9 +162,13 @@ async def _ignore_worker_sync_message(_: dict):
     return None
 
 
-async def database_operational_error_handler(request: Request, exc: DBAPIError):
+async def database_operational_error_handler(request: Request | WebSocket, exc: DBAPIError):
     orig = getattr(exc, "orig", None)
     error_summary = f"{type(orig).__name__}: {orig}" if orig else type(exc).__name__
+    if isinstance(request, WebSocket):
+        logger.warning(f"Database unavailable while handling WebSocket {request.url.path}: {error_summary}")
+        await request.close(code=1011)
+        return
     logger.warning(f"Database unavailable while handling {request.method} {request.url.path}: {error_summary}")
     return JSONResponse(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

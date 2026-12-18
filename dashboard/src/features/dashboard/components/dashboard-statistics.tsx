@@ -1,3 +1,4 @@
+import './dashboard.css'
 import { Skeleton } from '@/components/ui/skeleton'
 import useDirDetection from '@/hooks/use-dir-detection'
 import { cn } from '@/lib/utils'
@@ -7,30 +8,6 @@ import { formatDuration } from '@/utils/formatDuration'
 import { Clock3, Cpu, Database, Download, HardDrive, MemoryStick, Upload, UserCheck, Users, Wifi } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Card, CardContent } from '@/components/ui/card'
-
-function DashboardGauge({ value, icon: Icon }: { value: number; icon: typeof Cpu }) {
-  const progress = Math.min(100, Math.max(0, Math.round(value * 10) / 10))
-  const level = progress >= 80 ? 'critical' : progress >= 60 ? 'warning' : 'normal'
-  const segments = 36
-
-  return (
-    <div className="dashboard-gauge-stack">
-      <svg viewBox="0 0 108 100" className="dashboard-gauge" data-level={level} role="img" aria-label={`${progress.toFixed(1)}%`}>
-        <circle cx="54" cy="52" r="36" className="dashboard-gauge-center" />
-        {Array.from({ length: segments }, (_, index) => (
-          <line
-            key={index}
-            x1="54" y1="5" x2="54" y2="13"
-            transform={`rotate(${-137 + index * 274 / (segments - 1)} 54 52)`}
-            className={index * 100 / segments < progress ? 'dashboard-gauge-segment filled' : 'dashboard-gauge-segment'}
-          />
-        ))}
-        <Icon x="41" y="39" width="26" height="26" aria-hidden="true" />
-      </svg>
-      <span className="dashboard-gauge-percent" dir="ltr" aria-hidden="true">{progress.toFixed(1)}%</span>
-    </div>
-  )
-}
 
 const DashboardStatistics = ({ resourceData, usersData }: { resourceData: SystemResourceStats | undefined; usersData: SystemUsersStats | undefined }) => {
   const { t } = useTranslation()
@@ -69,13 +46,6 @@ const DashboardStatistics = ({ resourceData, usersData }: { resourceData: System
         ))}
       </div>
     )
-  }
-
-  const getTotalTrafficValue = () => {
-    if (!usersData) return 0
-
-    // For master server stats - use total traffic
-    return Number(usersData.incoming_bandwidth) + Number(usersData.outgoing_bandwidth)
   }
 
   const getIncomingBandwidth = () => {
@@ -132,268 +102,142 @@ const DashboardStatistics = ({ resourceData, usersData }: { resourceData: System
   const activeUsersPercent = totalUsers > 0 ? Math.min(Math.max((activeUsers / totalUsers) * 100, 0), 100) : 0
   const onlineUsersPercent = activeUsers > 0 ? Math.min(Math.max((onlineUsers / activeUsers) * 100, 0), 100) : 0
   const uptime = resourceData ? formatDuration(resourceData.uptime_seconds, t) : null
-
+  const down = getIncomingBandwidth(),
+    up = getOutgoingBandwidth(),
+    total = down + up
+  const capacity = ({ used, total }: typeof memory) => {
+    const [amount, unit] = formatBytes(total, 1, true, true)
+    return formatBytes(used, 1, false, false, unit) + '/' + amount + ' ' + unit
+  }
+  const resources = [
+    { icon: Cpu, label: t('statistics.cpuUsage'), text: cpu.cores ? cpu.cores + ' ' + t('statistics.cores') : '—', pct: cpu.usage },
+    { icon: MemoryStick, label: t('statistics.ramUsage'), text: capacity(memory), pct: memoryPercent },
+    { icon: HardDrive, label: t('statistics.diskUsage'), text: capacity(disk), pct: diskPercent },
+  ]
+  const people = [
+    { icon: Users, label: t('statistics.users'), n: totalUsers, pct: totalUsers ? 100 : 0 },
+    { icon: UserCheck, label: t('statistics.activeUsers'), n: activeUsers, pct: activeUsersPercent },
+    { icon: Wifi, label: t('statistics.onlineUsers'), n: onlineUsers, pct: onlineUsersPercent },
+  ]
   return (
-    <div
-      className={cn(
-        'dashboard-summary grid h-full w-full gap-3 sm:gap-4 lg:gap-6',
-        // Responsive grid: 1 column on mobile, 2 on tablet, 4 on desktop
-        'grid-cols-1 sm:grid-cols-2',
-        dir === 'rtl' && 'lg:grid-flow-col-reverse',
-      )}
-    >
-      {/* CPU Usage */}
-      <div className="animate-fade-in h-full w-full" style={{ animationDuration: '600ms', animationDelay: '50ms' }}>
-        <Card dir={dir} className="group relative h-full w-full overflow-hidden rounded-lg border transition-all duration-300 hover:shadow-lg">
-          <div
-            className={cn(
-              'from-primary/10 absolute inset-0 bg-gradient-to-r to-transparent opacity-0 transition-opacity duration-500',
-              'dark:from-primary/5 dark:to-transparent',
-              'group-hover:opacity-100',
-            )}
-          />
-          <CardContent className="relative z-10 flex h-full flex-col justify-between p-4 sm:p-5 lg:p-6">
-            <div className="mb-2 flex items-start justify-between sm:mb-3">
-              <div className="flex items-center gap-2 sm:gap-3">
-                <div className="bg-primary/10 rounded-lg p-1.5 sm:p-2">
-                  <Cpu className="text-primary h-4 w-4 sm:h-5 sm:w-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-muted-foreground truncate text-xs font-medium sm:text-sm">{t('statistics.cpuUsage')}</p>
-                </div>
-              </div>
-              <DashboardGauge value={cpu.usage} icon={Cpu} />
+    <div className="fd-grid" dir={dir}>
+      {resourceData &&
+        resources.map(({ icon: Icon, label, text, pct }) => (
+          <section className="fd-panel fd-row" key={label}>
+            <div>
+              <h3>
+                <Icon />
+                {label}
+              </h3>
+              <strong dir="ltr">{text}</strong>
             </div>
-
-            <div className="flex items-end justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
-                <span dir="ltr" className="truncate text-xl font-bold transition-all duration-300 sm:text-2xl lg:text-3xl">
-                  {cpu.cores > 0 ? `${cpu.cores} ${t('statistics.cores')}` : '—'}
-                </span>
-              </div>
+            <div className="fd-meter">
+              <Gauge icon={Icon} value={pct} />
+              <small dir="ltr">{pct.toFixed(1)}%</small>
             </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Memory Usage */}
-      <div className="animate-fade-in h-full w-full" style={{ animationDuration: '600ms', animationDelay: '150ms' }}>
-        <Card dir={dir} className="group relative h-full w-full overflow-hidden rounded-lg border transition-all duration-300 hover:shadow-lg">
-          <div
-            className={cn(
-              'from-primary/10 absolute inset-0 bg-gradient-to-r to-transparent opacity-0 transition-opacity duration-500',
-              'dark:from-primary/5 dark:to-transparent',
-              'group-hover:opacity-100',
-            )}
-          />
-          <CardContent className="relative z-10 flex h-full flex-col justify-between p-4 sm:p-5 lg:p-6">
-            <div className="mb-2 flex items-start justify-between sm:mb-3">
-              <div className="flex items-center gap-2 sm:gap-3">
-                <div className="bg-primary/10 rounded-lg p-1.5 sm:p-2">
-                  <MemoryStick className="text-primary h-4 w-4 sm:h-5 sm:w-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-muted-foreground truncate text-xs font-medium sm:text-sm">{t('statistics.ramUsage')}</p>
-                </div>
-              </div>
-              <DashboardGauge value={memoryPercent} icon={MemoryStick} />
-            </div>
-
-            <div className="flex items-end justify-between gap-2">
-              <span dir="ltr" className="truncate text-lg font-bold transition-all duration-300 sm:text-xl lg:text-2xl">
-                <span className="whitespace-nowrap">
-                  {formatBytes(memory.used, 1, false, false, 'GB')}/{formatBytes(memory.total, 1, true, false, 'GB')}
-                </span>
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Disk Usage */}
-      <div className="animate-fade-in h-full w-full" style={{ animationDuration: '600ms', animationDelay: '250ms' }}>
-        <Card dir={dir} className="group relative h-full w-full overflow-hidden rounded-lg border transition-all duration-300 hover:shadow-lg">
-          <div
-            className={cn(
-              'from-primary/10 absolute inset-0 bg-gradient-to-r to-transparent opacity-0 transition-opacity duration-500',
-              'dark:from-primary/5 dark:to-transparent',
-              'group-hover:opacity-100',
-            )}
-          />
-          <CardContent className="relative z-10 flex h-full flex-col justify-between p-4 sm:p-5 lg:p-6">
-            <div className="mb-2 flex items-start justify-between sm:mb-3">
-              <div className="flex items-center gap-2 sm:gap-3">
-                <div className="bg-primary/10 rounded-lg p-1.5 sm:p-2">
-                  <HardDrive className="text-primary h-4 w-4 sm:h-5 sm:w-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-muted-foreground truncate text-xs font-medium sm:text-sm">{t('statistics.diskUsage')}</p>
-                </div>
-              </div>
-              <DashboardGauge value={diskPercent} icon={HardDrive} />
-            </div>
-
-            <div className="flex items-end justify-between gap-2">
-              <span dir="ltr" className="truncate text-lg font-bold transition-all duration-300 sm:text-xl lg:text-2xl">
-                <span className="whitespace-nowrap">
-                  {formatBytes(disk.used, 1, false, false, 'GB')}/{formatBytes(disk.total, 1, true, false, 'GB')}
-                </span>
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
+          </section>
+        ))}
       {usersData && (
-        <>
-          {/* Total Traffic with Incoming/Outgoing Details */}
-          <div className="animate-fade-in h-full w-full" style={{ animationDuration: '600ms', animationDelay: '350ms' }}>
-            <Card dir={dir} className="group relative h-full w-full overflow-hidden rounded-lg border transition-all duration-300 hover:shadow-lg">
-              <div
-                className={cn(
-                  'from-primary/10 absolute inset-0 bg-gradient-to-r to-transparent opacity-0 transition-opacity duration-500',
-                  'dark:from-primary/5 dark:to-transparent',
-                  'group-hover:opacity-100',
-                )}
-              />
-              <CardContent className="relative z-10 flex h-full flex-col justify-between p-4 sm:p-5 lg:p-6">
-                <div className="mb-2 flex items-start justify-between sm:mb-3">
-                  <div className="flex items-center gap-2 sm:gap-3">
-                    <div className="bg-primary/10 rounded-lg p-1.5 sm:p-2">
-                      <Database className="text-primary h-4 w-4 sm:h-5 sm:w-5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-muted-foreground truncate text-xs font-medium sm:text-sm">{t('statistics.totalTraffic')}</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-end justify-between gap-2">
-                  <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
-                    <span dir="ltr" className="truncate text-lg font-bold transition-all duration-300 sm:text-xl lg:text-2xl">
-                      {formatBytes(getTotalTrafficValue() || 0, 1)}
-                    </span>
-                  </div>
-
-                  {/* Incoming/Outgoing Details */}
-                  <div className="flex shrink-0 items-center gap-2 text-xs">
-                    <div className="bg-muted/50 flex items-center gap-1 rounded-md px-1.5 py-1 text-green-600 dark:text-green-400">
-                      <Download className="h-3 w-3" />
-                      <span dir="ltr" className="font-medium">
-                        {formatBytes(getIncomingBandwidth() || 0, 1)}
-                      </span>
-                    </div>
-                    <div className="bg-muted/50 flex items-center gap-1 rounded-md px-1.5 py-1 text-blue-600 dark:text-blue-400">
-                      <Upload className="h-3 w-3" />
-                      <span dir="ltr" className="font-medium">
-                        {formatBytes(getOutgoingBandwidth() || 0, 1)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+        <section className="fd-panel fd-traffic">
+          <h3>
+            <Database />
+            {t('statistics.totalTraffic')}
+          </h3>
+          <strong dir="ltr">{formatBytes(total, 1)}</strong>
+          <div className="fd-flow">
+            {[down, up].map((n, i) => (
+              <i key={i} style={{ width: (total ? (n / total) * 100 : 0) + '%' }} />
+            ))}
           </div>
-        </>
+          <div className="fd-row">
+            {[Download, Upload].map((Icon, i) => {
+              const n = i ? up : down
+              return (
+                <b key={i} dir="ltr">
+                  <Icon size={16} />
+                  {formatBytes(n, 1)} <em>{(total ? (n / total) * 100 : 0).toFixed(1)}%</em>
+                </b>
+              )
+            })}
+          </div>
+        </section>
       )}
-
-      {/* Panel Uptime */}
-      <div className="animate-fade-in h-full w-full sm:col-span-2" style={{ animationDuration: '600ms', animationDelay: '450ms' }}>
-        <Card dir={dir} className="group relative h-full w-full overflow-hidden rounded-lg border transition-all duration-300 hover:shadow-lg">
-          <div
-            className={cn(
-              'from-primary/10 absolute inset-0 bg-gradient-to-r to-transparent opacity-0 transition-opacity duration-500',
-              'dark:from-primary/5 dark:to-transparent',
-              'group-hover:opacity-100',
-            )}
-          />
-          <CardContent className="relative z-10 flex h-full flex-col justify-between p-4 sm:p-5 lg:p-6">
-            <div className="mb-2 flex items-start justify-between sm:mb-3">
-              <div className="flex items-center gap-2 sm:gap-3">
-                <div className="bg-primary/10 rounded-lg p-1.5 sm:p-2">
-                  <Clock3 className="text-primary h-4 w-4 sm:h-5 sm:w-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-muted-foreground truncate text-xs font-medium sm:text-sm">{t('statistics.uptime')}</p>
-                </div>
-              </div>
+      {resourceData && (
+        <section className="fd-panel">
+          <div className="fd-row">
+            <div>
+              <h3>
+                <Clock3 />
+                {t('statistics.uptime')}
+              </h3>
+              <strong>{uptime}</strong>
             </div>
-
-            <div className="flex items-end justify-between gap-2">
-              <span className="truncate text-lg leading-tight font-bold transition-all duration-300 sm:text-xl lg:text-2xl">{uptime}</span>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {usersData && (
-        <>
-          {/* Users Overview */}
-          <div className={cn('animate-fade-in h-full w-full', 'sm:col-span-2')} style={{ animationDuration: '600ms', animationDelay: '550ms' }}>
-            <Card dir={dir} className="group relative h-full w-full overflow-hidden rounded-lg border transition-all duration-300 hover:shadow-lg">
-              <div
-                className={cn(
-                  'from-primary/10 absolute inset-0 bg-gradient-to-r to-transparent opacity-0 transition-opacity duration-500',
-                  'dark:from-primary/5 dark:to-transparent',
-                  'group-hover:opacity-100',
-                )}
-              />
-              <CardContent className="relative z-10 flex h-full flex-col justify-between p-4 sm:p-5 lg:p-6">
-                <div className="mb-2 flex items-start justify-between sm:mb-3">
-                  <div className="flex items-center gap-2 sm:gap-3">
-                    <div className="bg-primary/10 rounded-lg p-1.5 sm:p-2">
-                      <Users className="text-primary h-4 w-4 sm:h-5 sm:w-5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-muted-foreground truncate text-xs font-medium sm:text-sm">{t('statistics.users')}</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3">
-                  <div className="bg-background/60 rounded-lg border p-3 sm:p-4">
-                    <div className="text-muted-foreground mb-1 flex items-center gap-1.5 text-xs font-medium sm:gap-2 sm:text-sm">
-                      <Users className="text-primary h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                      <span>{t('statistics.users')}</span>
-                    </div>
-                    <span dir="ltr" className="text-xl font-bold transition-all duration-300 sm:text-2xl lg:text-3xl">
-                      {totalUsers}
-                    </span>
-                  </div>
-
-                  <div className="bg-background/60 rounded-lg border p-3 sm:p-4">
-                    <div className="text-muted-foreground mb-1 flex items-center gap-1.5 text-xs font-medium sm:gap-2 sm:text-sm">
-                      <UserCheck className="text-primary h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                      <span>{t('statistics.activeUsers')}</span>
-                      {totalUsers > 0 && <DashboardGauge value={activeUsersPercent} icon={UserCheck} />}
-                    </div>
-                    <div className="flex items-end justify-between gap-2">
-                      <span dir="ltr" className="text-xl font-bold transition-all duration-300 sm:text-2xl lg:text-3xl">
-                        {activeUsers}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="bg-background/60 rounded-lg border p-3 sm:col-span-2 sm:p-4 lg:col-span-1">
-                    <div className="text-muted-foreground mb-1 flex items-center gap-1.5 text-xs font-medium sm:gap-2 sm:text-sm">
-                      <Wifi className="text-primary h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                      <span>{t('statistics.onlineUsers')}</span>
-                      {activeUsers > 0 && <DashboardGauge value={onlineUsersPercent} icon={Wifi} />}
-                    </div>
-                    <div className="flex items-end justify-between gap-2">
-                      <span dir="ltr" className="text-xl font-bold transition-all duration-300 sm:text-2xl lg:text-3xl">
-                        {onlineUsers}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+            <i className="fd-clock" />
           </div>
-        </>
+          <div className="fd-hours" dir="ltr">
+            {Array.from({ length: 24 }, (_, i) => (
+              <i key={i}>
+                <span style={{ width: Math.max(0, Math.min(1, resourceData.uptime_seconds / 3600 - i)) * 100 + '%' }} />
+              </i>
+            ))}
+          </div>
+          <div className="fd-row fd-caption" dir="ltr">
+            <span>0h</span>
+            {dir === 'rtl' ? 'زمان کارکرد پیوسته تا ۲۴ ساعت' : 'Continuous uptime · 24h scale'}
+            <span>24h</span>
+          </div>
+        </section>
+      )}
+      {usersData && (
+        <section className="fd-panel fd-people">
+          <h3>
+            <Users />
+            {t('statistics.users')}
+          </h3>
+          <div>
+            {people.map(({ icon, label, n, pct }, i) => (
+              <div className="fd-meter" key={label}>
+                <Gauge icon={icon} value={pct} summary />
+                <span>{label}</span>
+                <strong>{n}</strong>
+                {i > 0 && <small dir="ltr">{pct.toFixed(1)}%</small>}
+              </div>
+            ))}
+          </div>
+        </section>
       )}
     </div>
   )
 }
-
 export default DashboardStatistics
+
+export function Gauge({ icon: Icon, value, summary, colors }: { icon: typeof Cpu; value: number; summary?: boolean; colors?: string[] }) {
+  const count = colors ? 60 : summary ? 24 : 30
+  const hue = Icon === Wifi ? 142 : summary || value < 60 ? 214 : value < 85 ? 38 : 355
+  return (
+    <svg className="fd-ring" viewBox="0 2 64 54" aria-hidden="true" style={{ color: 'hsl(' + hue + ' 92% 61%)' }}>
+      <circle cx="32" cy="32" r="19" fill="var(--fd-inset)" stroke="var(--fd-border)" />
+      {Array.from({ length: count }, (_, i) => {
+        const lit = colors ? colors[i] : ((i + 0.5) * 100) / count <= value
+        const color = colors?.[i] ?? 'hsl(' + (hue + (hue === 214 ? 68 : -24) * (i / count - 0.4)) + ' 90% 60%)'
+        return (
+          <circle
+            key={i}
+            cx="32"
+            cy="32"
+            r="25"
+            fill="none"
+            strokeWidth="5.5"
+            stroke={lit ? color : 'var(--fd-track)'}
+            pathLength="360"
+            strokeDasharray={270 / count - (colors ? 1 : 1.7) + ' 360'}
+            transform={'rotate(' + (135 + ((i + 0.1) * 270) / count) + ' 32 32)'}
+            style={lit ? { animationDelay: i * 16 + 'ms', opacity: color === 'transparent' ? 0.15 : 1 } : undefined}
+            className={lit ? 'fd-lit' : ''}
+          />
+        )
+      })}
+      <Icon x="24" y="24" width="16" height="16" />
+    </svg>
+  )
+}

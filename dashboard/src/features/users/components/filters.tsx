@@ -1,3 +1,4 @@
+import type { SystemUsersStats } from '@/service/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem, PaginationLink, PaginationNext, PaginationPrevious } from '@/components/ui/pagination'
@@ -18,7 +19,6 @@ import { LoaderCircle } from 'lucide-react'
 import { getUsersAutoRefreshIntervalSeconds, setUsersAutoRefreshIntervalSeconds } from '@/utils/userPreferenceStorage'
 import { $fetch as publicFetch } from 'ofetch'
 import { resolveSubscriptionPanelBaseUrl } from '@/utils/subscription-config'
-import { statusColors } from '@/constants/UserSettings'
 
 // Compact sort configuration: one row per field
 const sortSections = [
@@ -90,6 +90,9 @@ const autoRefreshOptions = [
 
 interface FiltersProps {
   viewControl?: ReactNode
+  layoutControl?: ReactNode
+  stats?: SystemUsersStats
+  totalResults?: number
   filters: {
     search?: string
     proxy_id?: string
@@ -111,6 +114,7 @@ interface FiltersProps {
     online_after?: string | null
     online_before?: string | null
     online?: boolean
+    no_usage?: boolean
     no_data_limit?: boolean
     no_expire?: boolean
   }
@@ -145,7 +149,7 @@ const buildSubscriptionInfoUrl = (value: string) => {
   }
 }
 
-export const Filters = ({ filters, onFilterChange, refetch, autoRefetch, advanceSearchOnOpen, onClearAdvanceSearch, handleSort, viewControl }: FiltersProps) => {
+export const Filters = ({ filters, onFilterChange, refetch, autoRefetch, advanceSearchOnOpen, onClearAdvanceSearch, handleSort, viewControl, layoutControl, stats, totalResults }: FiltersProps) => {
   const { t } = useTranslation()
   const dir = useDirDetection()
   const visibleSortSections = sortSections
@@ -381,6 +385,7 @@ export const Filters = ({ filters, onFilterChange, refetch, autoRefetch, advance
   const handleStatusChip = (status: (typeof statusChipOptions)[number]) => {
     onFilterChange({
       status: filters.status === status ? undefined : status,
+      no_usage: undefined,
       offset: 0,
     })
   }
@@ -444,35 +449,17 @@ export const Filters = ({ filters, onFilterChange, refetch, autoRefetch, advance
   }
 
   return (
-    <div dir={dir} className="bg-background/80 sticky top-0 z-20 flex flex-col gap-2 py-3 backdrop-blur-md">
+    <div dir={dir} className="flex flex-col gap-2 py-3">
       <div className="flex items-center gap-2 md:gap-3">
       {/* Search Input */}
-      <div className="relative w-full min-w-0 max-w-xs flex-1 sm:max-w-sm sm:flex-none lg:w-64 lg:max-w-none">
+      <div className="relative w-full min-w-0 flex-1">
         <SearchIcon className={cn('absolute', dir === 'rtl' ? 'right-2' : 'left-2', 'text-muted-foreground top-1/2 h-4 w-4 -translate-y-1/2')} />
-        <Input placeholder={t('search')} value={search} onChange={handleSearchChange} className="h-8 pr-10 pl-8" />
+        <Input placeholder={t('search')} value={search} onChange={handleSearchChange} className="users-search-input h-10 pr-10 pl-8" />
         {search && (
           <button onClick={clearSearch} className={cn('absolute', dir === 'rtl' ? 'left-2' : 'right-2', 'text-muted-foreground hover:text-foreground top-1/2 -translate-y-1/2')}>
             <X className="h-4 w-4" />
           </button>
         )}
-      </div>
-      <div className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto lg:flex">
-        {statusChipOptions.map(status => {
-          const isActive = filters.status === status
-          return (
-            <button
-              key={status}
-              type="button"
-              onClick={() => handleStatusChip(status)}
-              className={cn(
-                'inline-flex h-8 shrink-0 items-center rounded-full px-2.5 text-xs font-medium transition-colors',
-                isActive ? statusColors[status]?.statusColor : 'text-muted-foreground hover:bg-accent bg-transparent',
-              )}
-            >
-              {t(`status.${status}`)}
-            </button>
-          )
-        })}
       </div>
       <div className="flex h-full flex-shrink-0 items-center gap-1">
         <Button size="icon-md" variant="ghost" className="relative flex h-9 w-9 items-center justify-center rounded-lg border" onClick={handleOpenAdvanceSearch}>
@@ -528,7 +515,7 @@ export const Filters = ({ filters, onFilterChange, refetch, autoRefetch, advance
           </DropdownMenu>
         </div>
       )}
-      <div className="shrink-0">{viewControl}</div>
+      <div className="flex shrink-0 gap-1">{layoutControl}{viewControl}</div>
       {/* Refresh Button */}
       <div className="flex h-full flex-shrink-0 items-center gap-0">
         <Button
@@ -599,6 +586,19 @@ export const Filters = ({ filters, onFilterChange, refetch, autoRefetch, advance
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      </div>
+      <div className="users-status-chips" role="group" aria-label={t('status.title', { defaultValue: 'Status' })}>
+        <button type="button" aria-pressed={!filters.status && !filters.no_usage} onClick={() => onFilterChange({ status: undefined, no_usage: undefined, offset: 0 })}>
+          {t('usersRedesign.all')}{stats && <span>{stats.total_user.toLocaleString()}</span>}
+        </button>
+        {statusChipOptions.map(status => (
+          <button key={status} type="button" aria-pressed={filters.status === status && !filters.no_usage} onClick={() => handleStatusChip(status)}>
+            {t(`status.${status}`)}{stats && <span>{(stats[`${status}_users`] ?? 0).toLocaleString()}</span>}
+          </button>
+        ))}
+        <button type="button" aria-pressed={!!filters.no_usage} onClick={() => onFilterChange({ status: undefined, no_usage: filters.no_usage ? undefined : true, offset: 0 })}>
+          {t('usersRedesign.noUsage')}{filters.no_usage && totalResults != null && <span>{totalResults.toLocaleString()}</span>}
+        </button>
       </div>
       {activeFilterChips.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">

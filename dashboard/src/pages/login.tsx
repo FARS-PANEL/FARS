@@ -1,6 +1,5 @@
 import { Footer } from '@/components/layout/footer'
 import { Language } from '@/components/common/language'
-import { useTheme } from '@/app/providers/theme-provider'
 import { ThemeToggle } from '@/components/common/theme-toggle'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -117,7 +116,6 @@ export const Login: FC = () => {
   const { t } = useTranslation()
   const dir = useDirDetection()
   const location = useLocation()
-  const { resolvedTheme } = useTheme()
   const {
     register,
     getValues,
@@ -414,7 +412,7 @@ export const Login: FC = () => {
         <div className="flex w-full items-center justify-center">
               <div className="mt-6 w-full max-w-85">
             <div className="flex flex-col items-center gap-2">
-              <img src={resolvedTheme === 'dark' ? '/statics/favicon/logo.png' : '/statics/favicon/logo-dark.png'} alt="" className="h-20 w-20 object-contain" />
+              <img src="/statics/favicon/fars.svg" alt="" className="h-20 w-20 object-contain" />
               <span className="text-sm font-semibold">{t('fars-panel')}</span>
               <span className="text-2xl font-semibold">{view === 'login' ? t('login.loginYourAccount') : t('setup.ownerAccess', { defaultValue: 'Owner access' })}</span>
               <span className="text-center text-muted-foreground">

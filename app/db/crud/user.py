@@ -588,6 +588,8 @@ async def get_users(
             filters.append(User.data_limit_reset_strategy.in_(query.data_limit_reset_strategy))
         else:
             filters.append(User.data_limit_reset_strategy == query.data_limit_reset_strategy)
+    if query.no_usage:
+        filters.append(User.used_traffic == 0)
     if query.no_data_limit:
         filters.append(or_(User.data_limit.is_(None), User.data_limit == 0))
     else:

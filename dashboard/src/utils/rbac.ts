@@ -66,7 +66,7 @@ export const firstAllowedRoute = (admin: AdminDetails | null | undefined) => {
   if (canReadResourcePage(admin, 'admins')) return '/admins'
   if (canReadResourcePage(admin, 'nodes')) return '/nodes'
   if (canReadResourcePage(admin, 'cores')) return '/nodes/cores'
-  if (hasPermission(admin, 'nodes', 'logs')) return '/nodes/logs'
+  if (hasPermission(admin, 'nodes', 'logs')) return '/settings/node-logs'
   if (canReadResourcePage(admin, 'templates')) return '/templates/user'
   if (canReadResourcePage(admin, 'client_templates')) return '/templates/client'
   return '/settings/theme'
@@ -98,7 +98,7 @@ export const canAccessRoute = (admin: AdminDetails | null | undefined, pathname:
   if (pathname === '/nodes/cores/new') return hasPermission(admin, 'cores', 'create')
   if (pathname.startsWith('/nodes/cores/')) return hasPermission(admin, 'cores', 'update')
   if (pathname.startsWith('/nodes/wireguard')) return canReadResourcePage(admin, 'cores')
-  if (pathname.startsWith('/nodes/logs')) return hasPermission(admin, 'nodes', 'logs')
+  if (pathname === '/nodes/logs' || pathname === '/settings/node-logs') return hasPermission(admin, 'nodes', 'logs')
   if (pathname === '/nodes') return canReadResourcePage(admin, 'nodes')
   if (pathname.startsWith('/nodes')) return canReadResourcePage(admin, 'nodes')
   if (pathname.startsWith('/settings/general')) return hasPermission(admin, 'settings', 'read_general') && hasPermission(admin, 'settings', 'update')

@@ -1,4 +1,11 @@
 {
+  "usersRedesign": {
+    "all": "همه",
+    "noUsage": "بدون مصرف",
+    "table": "نمایش جدولی",
+    "cards": "نمایش کارت‌ها",
+    "connection": "اتصال"
+  },
   "profilePreferences": {
     "colors": "تم رنگی",
     "mode": "حالت نمایش",
@@ -10,6 +17,9 @@
     "amber": "کهربایی"
   },
   "mobileNav": {
+    "addInbound": "ساخت اینباند",
+    "inboundCore": "هستهٔ Xray",
+    "retryInboundCores": "تلاش دوباره برای بارگیری هسته‌های Xray",
     "inboundsAndHosts": "اینباندها و هاست‌ها",
   "coreSettings": "تنظیمات هسته",
   "xraySettings": "تنظیمات Xray",

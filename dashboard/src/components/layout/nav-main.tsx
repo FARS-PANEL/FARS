@@ -58,24 +58,22 @@ export function NavMain({
       <SidebarMenu>
         {items.map(item => (
           <Collapsible key={item.title} defaultOpen={item.isActive || (item.groupOnly ? item.items?.some(isSubItemActive) : location.pathname.startsWith(item.url))}>
-            <SidebarMenuItem>
-              <CollapsibleTrigger asChild>
-                {item.groupOnly ? (
+            <SidebarMenuItem data-section={item.title}>
+              {item.groupOnly ? (
+                <CollapsibleTrigger asChild>
                   <SidebarMenuButton type="button" tooltip={t(item.title)} isActive={item.items?.some(isSubItemActive)}>
                     <item.icon />
                     <span>{t(item.title)}</span>
                   </SidebarMenuButton>
-                ) : (
+                </CollapsibleTrigger>
+              ) : (
+                <SidebarMenuButton asChild tooltip={t(item.title)} isActive={location.pathname === item.url || (item.url !== '/' && location.pathname.startsWith(item.url + '/'))}>
                   <NavLink to={item.url} onClick={handleNavigation}>
-                    {({ isActive }) => (
-                      <SidebarMenuButton tooltip={t(item.title)} isActive={isActive}>
-                        <item.icon />
-                        <span>{t(item.title)}</span>
-                      </SidebarMenuButton>
-                    )}
+                    <item.icon />
+                    <span>{t(item.title)}</span>
                   </NavLink>
-                )}
-              </CollapsibleTrigger>
+                </SidebarMenuButton>
+              )}
               {item.items?.length ? (
                 <>
                   <CollapsibleTrigger asChild>

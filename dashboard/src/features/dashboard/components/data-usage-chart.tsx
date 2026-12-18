@@ -52,12 +52,7 @@ const PERIOD_KEYS = [
   { key: 'all', period: 'day' as Period, allTime: true },
 ]
 
-const transformUsageData = (
-  apiData: { stats: UserUsageStat[] },
-  period: Period,
-  locale: string = 'en',
-  rangeHint?: { hours?: number; days?: number; months?: number; allTime?: boolean },
-) => {
+const transformUsageData = (apiData: { stats: UserUsageStat[] }, period: Period, locale: string = 'en', rangeHint?: { hours?: number; days?: number; months?: number; allTime?: boolean }) => {
   if (!apiData?.stats || !Array.isArray(apiData.stats)) {
     return []
   }
@@ -232,8 +227,8 @@ const DataUsageChart = ({ adminUsername }: { adminUsername?: string }) => {
   const { isAnimationActive, usePerBarRadius, areaCurveType } = useMemo(() => getChartRenderFlags(chartData.length), [chartData.length])
 
   return (
-    <Card className="flex h-full flex-col justify-between overflow-hidden">
-      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <Card className="fd-panel fd-usage flex h-full flex-col justify-between overflow-hidden">
+      <CardHeader className="flex flex-col gap-3">
         <div className="min-w-0 flex-1">
           <CardTitle>{t('admins.used.traffic', { defaultValue: 'Traffic Usage' })}</CardTitle>
           <CardDescription className="mt-1.5">{t('admins.monitor.traffic', { defaultValue: 'Monitor admin traffic usage over time' })}</CardDescription>
@@ -349,7 +344,9 @@ const DataUsageChart = ({ adminUsername }: { adminUsername?: string }) => {
                         }
                       : undefined
                   }
-                  onMouseLeave={usePerBarRadius ? () => setActiveIndex(null) : undefined}
+                  onClick={state => {
+                    if (state.activeTooltipIndex != null) setActiveIndex(Number(state.activeTooltipIndex))
+                  }}
                 >
                   <CartesianGrid vertical={false} strokeDasharray="3 3" />
                   <XAxis
@@ -367,11 +364,15 @@ const DataUsageChart = ({ adminUsername }: { adminUsername?: string }) => {
                   />
                   <YAxis dataKey={'traffic'} tickLine={false} tickMargin={4} axisLine={false} width={40} tickFormatter={val => formatBytes(val, 0, true).toString()} tick={{ fontSize: 10 }} />
                   <ChartTooltip cursor={false} content={<CustomBarTooltip period={activePeriod} />} />
-                  <Bar dataKey="traffic" radius={6} maxBarSize={48} fill="hsl(var(--primary))" isAnimationActive={isAnimationActive}>
-                    {usePerBarRadius &&
-                      chartData.map((_, index: number) => (
-                        <Cell key={`cell-${index}`} fill={index === activeIndex ? 'hsl(var(--muted-foreground))' : 'hsl(var(--primary))'} />
-                      ))}
+                  <defs>
+                    <linearGradient id="fd-bars" x2="0" y2="100%">
+                      <stop stopColor="#60a5fa" />
+                      <stop offset="45%" stopColor="#3b82f6" />
+                      <stop offset="100%" stopColor="#4f46e5" />
+                    </linearGradient>
+                  </defs>
+                  <Bar dataKey="traffic" radius={[9, 9, 3, 3]} maxBarSize={48} fill="url(#fd-bars)" isAnimationActive={isAnimationActive}>
+                    {usePerBarRadius && chartData.map((_, index: number) => <Cell key={`cell-${index}`} fill="url(#fd-bars)" opacity={index === (activeIndex ?? chartData.length - 1) ? 1 : 0.65} />)}
                   </Bar>
                 </BarChart>
               )}

@@ -3070,6 +3070,7 @@ expire_before?: string | null;
 online_after?: string | null;
 online_before?: string | null;
 online?: boolean;
+no_usage?: boolean;
 no_data_limit?: boolean;
 no_expire?: boolean;
 load_sub?: boolean;

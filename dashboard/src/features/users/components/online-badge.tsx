@@ -1,3 +1,4 @@
+import { useOnline } from './use-online'
 import { FC } from 'react'
 import { dateUtils } from '@/utils/dateFormatter'
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip'
@@ -10,6 +11,7 @@ type UserStatusProps = {
 
 export const OnlineBadge: FC<UserStatusProps> = ({ lastOnline }) => {
   const { t } = useTranslation()
+  const isOnline = useOnline(lastOnline)
 
   const getTooltipText = () => {
     if (!lastOnline) {
@@ -18,9 +20,6 @@ export const OnlineBadge: FC<UserStatusProps> = ({ lastOnline }) => {
 
     const currentTime = dayjs()
     const lastOnlineTime = dateUtils.toDayjs(lastOnline)
-    const diffInSeconds = currentTime.diff(lastOnlineTime, 'seconds')
-
-    const isOnline = diffInSeconds <= 60
 
     if (isOnline) {
       return t('online')
@@ -67,12 +66,6 @@ export const OnlineBadge: FC<UserStatusProps> = ({ lastOnline }) => {
     if (!lastOnline) {
       return <div className="min-h-[10px] min-w-[10px] rounded-full border border-gray-400 shadow-sm dark:border-gray-600" />
     }
-
-    const currentTime = dayjs()
-    const lastOnlineTime = dateUtils.toDayjs(lastOnline)
-    const diffInSeconds = currentTime.diff(lastOnlineTime, 'seconds')
-
-    const isOnline = diffInSeconds <= 60
 
     if (isOnline) {
       // Online - green dot

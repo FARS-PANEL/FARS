@@ -4,7 +4,7 @@ set -euo pipefail
 # Managed by the FARS PANEL installer
 
 install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
-script_version=1.2.0
+script_version=1.2.5
 script_file=${BASH_SOURCE[0]}
 command_dir=${FARS_COMMAND_DIR:-/usr/local/bin}
 
@@ -34,8 +34,9 @@ Usage: fars-panel [command]
   backup [file.zip]     Back up the database, panel data and configuration
   backup-service [enable-telegram|delete|edit-telegram|status|run|disable]
                         Manage scheduled backups (optional Telegram delivery)
-  restore file.zip [--check|--fresh|--yes]
+  restore FILE.sql|FILE.zip [--check|--dry-run|--fresh|--data-only|--yes]
                         Validate, restore on a fresh install, or restore in place
+  migrate-pasarguard FILE [--source=auto|mysql|mariadb|postgres|sqlite] [--check|--dry-run|--data-only]
   edit                  Edit the Compose configuration
   edit-env              Edit the panel environment
   ssl [DOMAIN EMAIL]    Issue a certificate and optionally apply it to the panel
@@ -688,7 +689,7 @@ write_completion() {
   mkdir -p -- "$directory"
   cat > "$directory/fars-panel" <<'COMPLETION'
 _fars_panel_completion() {
-  local choices='up down restart status logs cli tui install update update-github update-releases repair uninstall install-script install-node backup backup-service restore edit edit-env ssl ssl-status ssl-ip dependencies version-script completion owner-key help'
+  local choices='up down restart status logs cli tui install update update-github update-releases repair uninstall install-script install-node backup backup-service restore migrate-pasarguard edit edit-env ssl ssl-status ssl-ip dependencies version-script completion owner-key help'
   if [[ ${COMP_WORDS[COMP_CWORD-1]} == --database ]]; then
     choices='mysql'
   elif (( COMP_CWORD > 1 )); then
@@ -708,6 +709,474 @@ volume_tool() {
     --mount "type=volume,source=fars-panel_${volume},target=/volume" \
     --entrypoint /bin/sh fars-panel:1.0.0 "$@"
 }
+
+recovery_source() {
+  cat <<'FARS_RECOVERY_PY'
+import os, sys, re, json, shutil, zipfile, tarfile, stat, sqlite3, subprocess as sp
+from pathlib import Path, PurePosixPath
+from contextlib import contextmanager
+from datetime import datetime, timezone
+
+BASE = Path('/var/lib/pasarguard')
+TLS = {'UVICORN_SSL_CERTFILE':'fullchain.pem','UVICORN_SSL_KEYFILE':'privkey.pem'}
+DEST = BASE / 'panel-tls' / 'recovered'
+def require(ok, message):
+    if not ok:
+        raise SystemExit(message)
+
+def safe(name):
+    p = PurePosixPath(name)
+    require(not p.is_absolute() and '..' not in p.parts and '\\' not in name and '\0' not in name, 'Unsafe archive path')
+    return p
+
+def validate_tar(path):
+    with tarfile.open(path) as tar:
+        seen = set()
+        for item in tar:
+            name = safe(item.name)
+            require((item.isdir() or item.isreg()) and name not in seen and not item.issparse(), 'Unsafe or duplicate data member')
+            seen.add(name)
+
+def detect(file, hint):
+    with file.open('rb') as f:
+        head = f.read(1024*1024)
+    require(head.strip(), 'Empty database file')
+    if head.startswith(b'SQLite format 3\0'): return 'sqlite'
+    if head.startswith(b'PGDMP'): return 'pgdump'
+    require(b'\0' not in head and re.search(rb'(?im)^\s*(create|insert|copy|set|begin|drop|lock|alter|pragma|replace)\b',head), 'Not a recognized SQL dump')
+    if hint != 'auto': return hint
+    if re.search(rb'PostgreSQL|pg_catalog|COPY .* FROM stdin|SET statement_timeout|public\.',head,re.I): return 'postgres'
+    if re.search(rb'MariaDB dump|MariaDB Server',head,re.I): return 'mariadb'
+    if re.search(rb'PRAGMA |sqlite_sequence|BEGIN TRANSACTION;|AUTOINCREMENT',head,re.I): return 'sqlite'
+    return 'mysql'
+
+def unpack(file, root, hint):
+    db = root/'database.sql'
+    if zipfile.is_zipfile(file):
+        with zipfile.ZipFile(file) as z:
+            seen, candidates, configs, tls = set(), [], {}, {}
+            for entry in z.infolist():
+                p = safe(entry.filename)
+                require(p not in seen and not stat.S_ISLNK(entry.external_attr>>16), 'Duplicate or linked ZIP member')
+                seen.add(p)
+                if entry.is_dir(): continue
+                if p.suffix.lower() in ('.sql','.db','.sqlite','.sqlite3','.dump','.backup'):
+                    candidates.append(entry)
+                if p.name in ('.env','.installer.env','panel-data.tar'):
+                    require(p.name not in configs,'Ambiguous backup configuration')
+                    configs[p.name] = entry
+                if p.suffix.lower() in ('.pem','.key','.crt','.cer'):
+                    tls[str(p)] = entry
+            require(len(candidates)==1,'Expected one SQL, SQLite or PostgreSQL dump in the ZIP')
+            configs['database.sql']=candidates[0]
+            for name, entry in configs.items():
+                if name.startswith('.'): require(entry.file_size<=1048576,'Configuration too large')
+                require(entry.file_size<shutil.disk_usage(root).free, 'Insufficient staging space')
+                with z.open(entry) as src, (root/name).open('xb') as out: shutil.copyfileobj(src,out)
+            # Some PasarGuard exports store the mounted data as a directory, not a tar.
+            data_tar=root/'panel-data.tar'
+            if not data_tar.exists():
+                members={}
+                for item in z.infolist():
+                    if item.is_dir() or item==candidates[0]: continue
+                    match=re.search(r'(?:^|/)(?:var/lib/pasarguard|panel-data)/(.+)',item.filename)
+                    if match:
+                        rel=str(safe(match[1]))
+                        require(rel not in members,'Duplicate data path')
+                        members[rel]=item
+                if members:
+                    with tarfile.open(data_tar,'w') as out:
+                        for rel,item in members.items():
+                            obj=tarfile.TarInfo(rel)
+                            obj.size=item.file_size
+                            with z.open(item) as src: out.addfile(obj,src)
+            if data_tar.exists(): validate_tar(data_tar)
+            values=settings(root/'.env') if (root/'.env').exists() else {}
+            for key,dest in TLS.items():
+                val=values.get(key,'')
+                paths=[]
+                if val:
+                    paths=[e for n,e in tls.items() if n==val.lstrip('/') or n.endswith('/'+val.lstrip('/'))]
+                    if not paths: paths=[e for n,e in tls.items() if Path(n).name==Path(val).name]
+                if not paths and 'tls/'+dest in tls: paths=[tls['tls/'+dest]]
+                if len(paths)==1:
+                    require(paths[0].file_size<1048576,'TLS file too large')
+                    (root/dest).write_bytes(z.read(paths[0]))
+    else:
+        db=file
+    print(detect(db,hint))
+
+def settings(file):
+    values={}
+    for line in file.read_text().splitlines():
+        m=re.fullmatch(r'\s*([A-Z][A-Z_0-9]*)\s*=\s*(.*)',line)
+        if m: values[m[1]]=m[2].strip().strip('"\'')
+    return values
+
+def write(root, stage, target):
+    require((root/'.env').is_file(), 'Missing panel .env; backup cancelled')
+    require((stage/'database.sql').stat().st_size>0, 'Empty SQL dump')
+    validate_tar(stage/'panel-data.tar')
+    with os.fdopen(os.open(target,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'wb') as out:
+        try:
+            with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
+                z.writestr('format','fars-panel-logical-v2\n')
+                for name in ('.env','.installer.env','docker-compose.yml','docker-compose.yaml','compose.yml','compose.yaml'):
+                    if (root/name).is_file(): z.write(root/name,name)
+                for name in ('database.sql','panel-data.tar'):
+                    z.write(stage/name,name)
+                with tarfile.open(stage/'panel-data.tar') as tar:
+                    for name in TLS.values():
+                        try: member=tar.getmember('panel-tls/recovered/'+name)
+                        except KeyError: continue
+                        z.writestr('tls/'+name,tar.extractfile(member).read())
+        except BaseException:
+            target.unlink()
+            raise
+
+def capture():
+    from config import server_settings
+    pair=[server_settings.ssl_certfile,server_settings.ssl_keyfile]
+    require(not any(pair) or all(pair),'Incomplete TLS configuration')
+    with tarfile.open(fileobj=sys.stdout.buffer,mode='w|',dereference=True) as tar:
+        if BASE.is_dir():
+            for folder,dirs,files in os.walk(BASE):
+                dirs[:]=[d for d in dirs if not (Path(folder)/d).is_symlink()]
+                for name in files:
+                    p=Path(folder)/name
+                    if p.is_file() and not p.is_symlink() and not (all(pair) and p.parent==DEST and name in TLS.values()):
+                        tar.add(p,str(p.relative_to(BASE)),recursive=False)
+        if all(pair):
+            for src,dest in zip(pair,TLS.values()):
+                require(Path(src).is_file(),'Cannot read configured certificate or key')
+                tar.add(src,'panel-tls/recovered/'+dest,recursive=False)
+
+def prepare(root, current, migration):
+    # Preserve the target's database, network and Compose variables. Never source an uploaded env.
+    values=settings(root/'.env') if (root/'.env').exists() else {}
+    updates={}
+    if values:
+        allowed={'DASHBOARD_PATH','XRAY_SUBSCRIPTION_PATH','CUSTOM_TEMPLATES_DIRECTORY','UVICORN_SSL_CA_TYPE','SUBSCRIPTION_PAGE_TEMPLATE','HOME_PAGE_TEMPLATE',
+                 'SUBSCRIPTION_PATH','JWT_ACCESS_TOKEN_EXPIRE_MINUTES'}
+        updates={k:v for k,v in values.items() if k in allowed and re.fullmatch(r'[a-zA-Z0-9_/:.,*+ @%-]+',v)}
+    if not migration:
+        for key in ('UVICORN_WORKERS','UVICORN_LOOP','GZIP_ENABLED','GZIP_MINIMUM_SIZE','SQLALCHEMY_POOL_SIZE','SQLALCHEMY_MAX_OVERFLOW','SQLALCHEMY_POOL_RECYCLE','SQLALCHEMY_POOL_TIMEOUT'):
+            if re.fullmatch('[a-zA-Z0-9]+',values.get(key,'')): updates[key]=values[key]
+    pair=[(root/v).is_file() for v in TLS.values()]
+    require(not any(pair) or all(pair),'Incomplete TLS pair; use --data-only or provide both files')
+    if all(pair):
+        import ssl
+        ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(root/'fullchain.pem', root/'privkey.pem',password='')
+        updates.update({k:str(DEST/v) for k,v in TLS.items()})
+    elif any(values.get(k) for k in TLS):
+        print('No portable TLS pair; retaining destination TLS settings.',file=sys.stderr)
+    if updates:
+        lines=[l for l in current.read_text().splitlines() if l.partition('=')[0].strip() not in updates]
+        (root/'merged.env').write_text('\n'.join(lines+[k+'='+v for k,v in updates.items()])+'\n')
+    with tarfile.open(root/'files.tar','w') as out:
+        if (root/'panel-data.tar').exists():
+            with tarfile.open(root/'panel-data.tar') as src:
+                for m in src:
+                    if m.isfile() and not (all(pair) and m.name in ['panel-tls/recovered/'+v for v in TLS.values()]):
+                        out.addfile(m,src.extractfile(m))
+        if all(pair):
+            for v in TLS.values(): out.add(root/v,'panel-tls/recovered/'+v)
+
+def apply_files():
+    import tempfile
+    BASE.mkdir(parents=True,exist_ok=True)
+    with tarfile.open(fileobj=sys.stdin.buffer,mode='r|') as tar:
+        for item in tar:
+            path=BASE/safe(item.name)
+            require(item.isfile() and BASE in path.resolve().parents and not path.is_symlink(),'Unsafe data path')
+            path.parent.mkdir(parents=True,exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as tmp:
+                shutil.copyfileobj(tar.extractfile(item),tmp)
+            os.replace(tmp.name,path)
+
+def ident(name):
+    require(re.fullmatch('[A-Za-z_][A-Za-z0-9_]*',name),'Unsupported table or column identifier')
+    return name
+
+@contextmanager
+def scratch(engine, file):
+    import time, secrets
+    pg=engine in ('postgres','pgdump')
+    maria=engine=='mariadb'
+    image='postgres:17-alpine' if pg else 'mariadb:11' if maria else 'mysql:8.4'
+    env=['-e','POSTGRES_HOST_AUTH_METHOD=trust','-e','POSTGRES_DB=transfer'] if pg else ['-e','MYSQL_ALLOW_EMPTY_PASSWORD=yes','-e','MYSQL_DATABASE=transfer']
+    name='fars-import-'+secrets.token_hex(8)
+    run=['docker','exec','-i',name]
+    cli=run+(['psql','-X','-qAt','-v','ON_ERROR_STOP=1','-U','postgres','-d','transfer'] if pg else
+             ['mariadb' if maria else 'mysql','--binary-mode','--local-infile=0','-NBr','-uroot','transfer'])
+    try:
+        sp.run(['docker','run','--rm','-d','--network','none','--name',name,*env,image],check=True,stdout=sp.DEVNULL)
+        for _ in range(120):
+            if sp.run(cli+['-h','127.0.0.1'],input=b'SELECT 1;\n',stdout=sp.DEVNULL,stderr=sp.DEVNULL).returncode==0: break
+            time.sleep(1)
+        else: raise SystemExit('Temporary database startup timed out')
+        with file.open('rb') as src:
+            loader=run+['pg_restore','-U','postgres','-d','transfer','--no-owner','--no-privileges','-e'] if engine=='pgdump' else cli
+            if pg and engine!='pgdump':
+                # Ignore ownership and grants that refer to roles on the old host.
+                import tempfile
+                with tempfile.TemporaryFile() as cleaned:
+                    copy=False
+                    for line in src:
+                        if not copy and re.match(rb'^(ALTER .* OWNER TO |GRANT |REVOKE |ALTER DEFAULT PRIVILEGES )',line): continue
+                        cleaned.write(line)
+                        if line.startswith(b'COPY '): copy=True
+                        elif line.strip()==b'\\.': copy=False
+                    cleaned.seek(0)
+                    sp.run(loader,stdin=cleaned,stdout=sp.DEVNULL,check=True)
+            else: sp.run(loader,stdin=src,stdout=sp.DEVNULL,check=True)
+        def lines(sql):
+            with sp.Popen(cli+['-c' if pg else '-e',sql],stdout=sp.PIPE) as proc:
+                for line in proc.stdout: yield line.rstrip(b'\r\n').decode()
+                require(proc.wait()==0,'Could not read temporary database')
+        yield lines
+    finally:
+        sp.run(['docker','rm','-fv',name],stdout=sp.DEVNULL,stderr=sp.DEVNULL)
+
+def emit(obj):
+    print(json.dumps(obj,ensure_ascii=True,default=lambda v:{'$bytes':v.hex()}))
+
+def export(file,engine):
+    if engine=='sqlite':
+        with file.open('rb') as f: binary=f.read(16)==b'SQLite format 3\0'
+        db=sqlite3.connect(file.as_uri()+'?mode=ro&immutable=1',uri=True) if binary else sqlite3.connect(':memory:')
+        db.execute('PRAGMA trusted_schema=OFF')
+        if not binary:
+            def allow(op,arg,other,*rest):
+                if op in (sqlite3.SQLITE_ATTACH,sqlite3.SQLITE_DETACH) or (op==sqlite3.SQLITE_PRAGMA and arg.lower() not in ('foreign_keys','defer_foreign_keys')):
+                    return sqlite3.SQLITE_DENY
+                return sqlite3.SQLITE_OK
+            db.set_authorizer(allow)
+            db.executescript(file.read_text())
+            db.set_authorizer(None)
+        require(db.execute('PRAGMA quick_check').fetchone()==('ok',),'Invalid SQLite file')
+        for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"):
+            cur=db.execute('SELECT * FROM "'+ident(table)+'"')
+            emit([table,[d[0] for d in cur.description]])
+            for row in cur: emit([list(row)])
+    else:
+        pg=engine in ('postgres','pgdump')
+        with scratch(engine,file) as lines:
+            schema="table_schema='public'" if pg else 'table_schema=DATABASE()'
+            for table in list(lines("SELECT table_name FROM information_schema.tables WHERE "+schema+" AND table_type='BASE TABLE'")):
+                ident(table)
+                cols=list(lines("SELECT column_name FROM information_schema.columns WHERE "+schema+" AND table_name='"+table+"' ORDER BY ordinal_position"))
+                for c in cols: ident(c)
+                emit([table,cols])
+                if pg:
+                    for line in lines('SELECT row_to_json(t) FROM public."'+table+'" t'):
+                        record=json.loads(line)
+                        emit([[record[c] for c in cols]])
+                else:
+                    fields=','.join('IFNULL(HEX(CAST(`'+c+'` AS BINARY)),\'-\')' for c in cols)
+                    for line in lines('SELECT '+fields+' FROM `'+table+'`'):
+                        emit([[None if h=='-' else {'$bytes':h} for h in line.split('\t')]])
+    emit([])
+
+def read_rows():
+    for line in sys.stdin.buffer: yield json.loads(line)
+    raise ValueError('Incomplete data stream')
+
+def convert(value,typ,pg):
+    if value is None: return None
+    binary=typ in ('binary','varbinary','blob','longblob','mediumblob','tinyblob')
+    if isinstance(value,dict) and set(value)=={'$bytes'} and not pg:
+        raw=bytes.fromhex(value['$bytes'])
+        return raw if binary else raw.decode()
+    if binary and pg and isinstance(value,str) and value.startswith('\\x'): return bytes.fromhex(value[2:])
+    if typ=='json':
+        if pg or not isinstance(value,str): return json.dumps(value)
+        json.loads(value)
+    if isinstance(value,list): return ','.join(map(str,value))
+    if isinstance(value,dict): return json.dumps(value)
+    if typ in ('datetime','timestamp') and isinstance(value,str):
+        dt=datetime.fromisoformat(value.replace('Z','+00:00'))
+        return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt
+    return value
+
+async def transfer(engine,mode,apply):
+    from config import database_settings
+    from sqlalchemy.engine import make_url
+    import asyncmy
+    url=make_url(database_settings.url)
+    require(url.get_backend_name()=='mysql' and not any(k.startswith('ssl') for k in url.query),'Expected a MySQL target without custom TLS options')
+    conn=await asyncmy.connect(host=url.host,port=url.port or 3306,user=url.username,password=url.password or '',db=url.database,charset='utf8mb4',autocommit=False)
+    try:
+        async with conn.cursor() as cur:
+            await cur.execute("SET SESSION time_zone='+00:00', sql_mode='STRICT_ALL_TABLES,NO_AUTO_VALUE_ON_ZERO', foreign_key_checks=0")
+            await cur.execute("SELECT table_name,column_name,data_type,is_nullable,column_default,extra FROM information_schema.columns WHERE table_schema=DATABASE()")
+            schema={}
+            for table,col,typ,null,default,extra in await cur.fetchall():
+                schema.setdefault(ident(table),{})[ident(col)]=(typ,null=='NO' and default is None and not extra)
+            require({'admins','users'}<=schema.keys(),'Initialize FARS first')
+            await cur.execute("SELECT count(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND engine!='InnoDB'")
+            require((await cur.fetchone())[0]==0,'Restore requires transactional InnoDB tables')
+            source=set()
+            counts={}
+            stream=read_rows()
+            pg=engine in ('postgres','pgdump')
+            header=next(stream)
+            while header:
+                table,cols=header
+                require(table not in source,'Duplicate database table')
+                source.add(table)
+                target=schema.get(table) if table!='alembic_version' else None
+                if table=='admins' and 'role_id' not in cols and 'is_sudo' not in cols:
+                    raise SystemExit('Missing admin role mapping')
+                if table=='admins': legacy_roles='role_id' not in cols
+                if target:
+                    await cur.execute('DELETE FROM `'+table+'`')
+                    counts[table]=0
+                elif table!='alembic_version':
+                    require(mode=='migrate','Unknown table '+ident(table)+'; check schema or use migrate-pasarguard')
+                    print('Skipped non-FARS table:',ident(table))
+                batch=[]
+                fields=None
+                while True:
+                    header=next(stream)
+                    if len(header)!=1: break
+                    if not target: continue
+                    require(len(cols)==len(header[0]),'Corrupt row')
+                    row=dict(zip(cols,header[0]))
+                    if table=='admins':
+                        if 'status' not in row:
+                            row['status']='disabled' if row.get('is_disabled') in (True,1,'1',{'$bytes':'31'}) else 'active'
+                        if 'role_id' not in row:
+                            row['role_id']=2 if row.get('is_sudo') in (True,1,'1',{'$bytes':'31'}) else 3
+                    if fields is None:
+                        fields=[c for c in target if c in row]
+                        missing=[c for c,(_,required) in target.items() if required and c not in row]
+                        require(fields and not missing,'Incompatible schema: '+table+' missing '+','.join(missing))
+                        sql='INSERT INTO `'+table+'` (`'+'`,`'.join(fields)+'`) VALUES ('+','.join(['%s']*len(fields))+')'
+                    batch.append(tuple(convert(row[c],target[c][0],pg) for c in fields))
+                    counts[table]+=1
+                    if len(batch)>=200:
+                        await cur.executemany(sql,batch)
+                        batch.clear()
+                if batch: await cur.executemany(sql,batch)
+            require({'users','admins'}<=counts.keys() and counts['admins']>0,'Missing users/admins or empty admin list')
+            if legacy_roles and 'admin_roles' not in source:
+                await cur.execute("SELECT id FROM admins WHERE role_id=2 ORDER BY id")
+                sudo=await cur.fetchall()
+                if len(sudo)==1: await cur.execute('UPDATE admins SET role_id=1 WHERE id=%s',(sudo[0][0],))
+            # Old sessions, keys and passkeys cannot be retained across an identity replacement.
+            for table in ('api_keys','temp_keys','passkey_challenges','admin_passkeys','jwt'):
+                if table in schema and table not in source:
+                    await cur.execute('DELETE FROM `'+table+'`')
+            await cur.execute("SELECT count(*) FROM admins a JOIN admin_roles r ON a.role_id=r.id WHERE r.is_owner=1 AND a.status='active'")
+            require((await cur.fetchone())[0]>0,'No active owner. Assign a unique source owner before migrating.')
+            await cur.execute("SELECT table_name,column_name,referenced_table_name,referenced_column_name FROM information_schema.key_column_usage WHERE table_schema=DATABASE() AND referenced_table_name IS NOT NULL")
+            for table,col,parent,key in await cur.fetchall():
+                await cur.execute(f'SELECT 1 FROM `{ident(table)}` a LEFT JOIN `{ident(parent)}` b ON a.`{ident(col)}`=b.`{ident(key)}` WHERE a.`{col}` IS NOT NULL AND b.`{key}` IS NULL LIMIT 1')
+                require(not await cur.fetchone(),'Broken reference: '+table+'.'+col)
+            for table,n in counts.items():
+                await cur.execute('SELECT COUNT(*) FROM `'+table+'`')
+                require((await cur.fetchone())[0]==n,'Row count mismatch: '+table)
+            print('Validated:',counts['admins'],'admins,',counts['users'],'users,',len(counts),'tables')
+            if apply: await conn.commit()
+            else: await conn.rollback()
+    except BaseException:
+        await conn.rollback()
+        raise
+    finally: conn.close()
+
+if __name__=='__main__':
+    import asyncio
+    cmd,*args=sys.argv[1:]
+    try:
+        if cmd=='unpack': unpack(Path(args[0]),Path(args[1]),args[2])
+        elif cmd=='write': write(*map(Path,args))
+        elif cmd=='capture': capture()
+        elif cmd=='prepare': prepare(Path(args[0]),Path(args[1]),args[2]=='migrate')
+        elif cmd=='files': apply_files()
+        elif cmd=='export': export(Path(args[0]).resolve(),args[1])
+        elif cmd=='transfer': asyncio.run(transfer(args[0],args[1],args[2]=='apply'))
+    except Exception as exc:
+        sys.exit('Recovery failed: '+type(exc).__name__+' (check format, schema, database availability and disk space)')
+
+FARS_RECOVERY_PY
+}
+
+recovery() {
+  python3 -c "$(recovery_source)" "$@"
+}
+
+portable_restore() (
+  local input=$1 mode=$2 hint=$3 stage engine panel_sql snapshot root
+  umask 077
+  stage=$(mktemp -d)
+  trap 'rm -rf -- "$stage"' EXIT
+  engine=$(recovery unpack "$input" "$stage" "$hint") || die 'Invalid or ambiguous logical backup.'
+  panel_sql=$stage/database.sql
+  [[ -f $panel_sql ]] || panel_sql=$input
+  printf 'Logical backup: %s → MySQL. ' "$engine"
+  if [[ -f $stage/.env || -f $stage/panel-data.tar || -f $stage/fullchain.pem ]] && ! $data_only; then
+    printf 'Panel files or settings found. Destination DB credentials and ports will be kept.\n'
+  else
+    printf 'Database only. Keeping local settings and certificates.\n'
+  fi
+  if $check; then
+    printf 'Format check passed. Run --dry-run to test the schema on the installed panel.\n'
+    exit 0
+  fi
+  if ! $dry && ! $yes; then
+    confirm 'Use a trusted backup only. Replace matching tables and restore available panel files?' || exit 1
+  fi
+  recovery export "$panel_sql" "$engine" >"$stage/rows" || die 'Source conversion failed. Destination unchanged.'
+  if $fresh; then
+    [[ ! -e $install_dir/.installer.env && ! -e $install_dir/.env ]] || die 'Destination already exists.'
+    if docker volume inspect fars-panel_panel-data >/dev/null 2>&1 || docker volume inspect fars-panel_database-data >/dev/null 2>&1; then
+      die 'Existing FARS volumes found. Use an in-place restore.'
+    fi
+    run_installer install --database mysql
+  fi
+  backup_context
+  root=$backup_root
+  exec 9>"$root/.archive.lock"
+  flock -n 9 || die 'A backup or restore is already running.'
+  if ! $data_only && [[ -f $stage/.env || -f $stage/panel-data.tar || -f $stage/fullchain.pem ]]; then
+    recovery prepare "$stage" "$root/.env" "$mode" || die 'Cannot prepare panel files.'
+  fi
+  local code
+  code=$(recovery_source)
+  if $dry; then
+    compose run --rm --no-deps -T --entrypoint python fars-panel -c "$code" transfer "$engine" "$mode" test < "$stage/rows"
+    printf 'Trial transaction rolled back. No panel files installed.\n'
+    exit 0
+  fi
+  snapshot="$root/backups/fars-panel-before-$(date -u +%Y%m%dT%H%M%S%N).zip"
+  backup_manual "$snapshot" >/dev/null
+  printf 'Pre-restore backup: %s\n' "$snapshot"
+  compose stop fars-panel
+  restart_pending=true
+  cleanup_restore() {
+    local rc=$?
+    if $restart_pending; then
+      printf 'Restore incomplete. Safety backup retained at %s\n' "$snapshot" >&2
+      if [[ -f $stage/previous.env ]]; then install -m 600 "$stage/previous.env" "$root/.env"; fi
+      compose up -d fars-panel >&2 || true
+    fi
+    rm -rf -- "$stage"
+    exit "$rc"
+  }
+  trap cleanup_restore EXIT
+  compose run --rm --no-deps -T --entrypoint python fars-panel -c "$code" transfer "$engine" "$mode" apply < "$stage/rows"
+  if [[ -f $stage/files.tar ]]; then
+    compose run --rm --no-deps -T --entrypoint python fars-panel -c "$code" files < "$stage/files.tar"
+  fi
+  if [[ -f $stage/merged.env ]]; then
+    cp "$root/.env" "$stage/previous.env"
+    install -m 600 "$stage/merged.env" "$root/.env"
+  fi
+  compose up -d --force-recreate --wait --wait-timeout 240 fars-panel
+  restart_pending=false
+  printf 'FARS PANEL: %s completed. Keep the pre-restore backup until verified.\n' "$mode"
+)
 
 archive_tool() {
   python3 - "$@" <<'PY'
@@ -746,6 +1215,8 @@ if action == "write":
             raise
 else:
     with zipfile.ZipFile(archive) as source:
+        if not (files("mysql") | {"format"}) <= set(source.namelist()):
+            sys.exit("Incomplete physical backup. Expected installer metadata and both volumes.")
         metadata = source.read(".installer.env").decode()
         database = setting(metadata, "FARS_DATABASE")
         if database not in databases or source.read("format") != b"fars-panel-volume-backup-v1\n":
@@ -809,13 +1280,14 @@ sys.stdout.buffer.write(b"".join(value.encode() + b"\0" for value in fields))
     done
     export MYSQL_PWD
     exec mysqldump --protocol=TCP --host="$host" --port="$port" --user="$user" \
-      --single-transaction --quick --no-tablespaces --set-gtid-purged=OFF \
+      --single-transaction --quick --hex-blob --no-tablespaces --set-gtid-purged=OFF \
       --column-statistics=0 -- "$database"
   '
 }
 
 backup_manual() (
   local destination=$1 stage driver host database username metadata
+  umask 077
   stage=$(mktemp -d)
   trap 'rm -rf -- "$stage"' EXIT
   metadata=$(compose exec -T fars-panel python -c '
@@ -825,7 +1297,7 @@ url = make_url(database_settings.url)
 print("|".join((url.get_backend_name(), url.host or "", url.database or "", url.username or "")))
 ') || die 'Could not identify the running panel database.'
   IFS='|' read -r driver host database username <<< "$metadata"
-  local member format services
+  local services
   if [[ $driver == mysql ]]; then
     services=$(compose config --services) || die 'Could not list Compose services.'
     if [[ ! $host =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || ! grep -Fxq -- "$host" <<< "$services"; then
@@ -838,40 +1310,29 @@ print("|".join((url.get_backend_name(), url.host or "", url.database or "", url.
     external_mysql) ;;
     mysql)
       compose exec -T "$host" sh -ec '
-        [ "$2" = "${MYSQL_USER:-}" ] || exit 1
-        export MYSQL_PWD="${MYSQL_PASSWORD:-}"
-        exec mysqldump --single-transaction --quick --no-tablespaces --set-gtid-purged=OFF \
+        [ "$2" = "${MYSQL_USER:-${MARIADB_USER:-}}" ] || exit 1
+        export MYSQL_PWD="${MYSQL_PASSWORD:-${MARIADB_PASSWORD:-}}"
+        if command -v mariadb-dump >/dev/null; then
+          exec mariadb-dump --single-transaction --quick --hex-blob --user="$2" -- "$1"
+        fi
+        exec mysqldump --single-transaction --quick --hex-blob --no-tablespaces --set-gtid-purged=OFF \
           --column-statistics=0 --user="$2" -- "$1"
       ' fars-panel "$database" "$username" > "$stage/database.sql" ||
         die 'Could not dump MySQL. Check the service credentials.'
       ;;
     *) die 'Only MySQL backups are supported.' ;;
   esac
-  member=database.sql
-  format=fars-panel-manual-mysql-v1
   mkdir -p -- "$(dirname -- "$destination")"
-  python3 - "$stage/$member" "$destination" "$member" "$format" <<'PYTHON' || return 1
-import os, sys, zipfile
-source, target, member, fmt = sys.argv[1:]
-with open(source, "rb") as db:
-    header = db.read(16)
-    if not header:
-        sys.exit("The panel did not return a valid database backup.")
-with os.fdopen(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as file:
-    try:
-        with zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED) as archive:
-            archive.write(source, member)
-            archive.writestr("format", fmt + "\n")
-    except BaseException:
-        os.unlink(target)
-        raise
-PYTHON
+  compose exec -T fars-panel python -c "$(recovery_source)" capture >"$stage/panel-data.tar" ||
+    die 'Cannot capture panel files or TLS certificates.'
+  recovery write "$backup_root" "$stage" "$destination" || die 'Could not create full backup.'
   printf '%s\n' "$destination"
 )
 
 backup() (
   backup_context
   [[ $# -le 1 ]] || die 'Usage: fars-panel backup [file.zip]'
+  umask 077
   local destination=${1:-"$backup_root/backups/fars-panel-$(date -u +%Y%m%dT%H%M%S%N).zip"}
   local stage database previous=''
   [[ ! -e $destination && ! -L $destination ]] || die 'Backup destination already exists.'
@@ -916,20 +1377,32 @@ backup() (
 )
 
 restore() (
-  [[ $# -ge 1 ]] || die 'Usage: fars-panel restore file.zip [--check|--fresh|--yes|--recreate]'
+  [[ $# -ge 1 ]] || die 'Usage: fars-panel restore FILE.sql|FILE.zip [--check|--fresh|--yes|--recreate]'
   local archive=$1 stage engine current flag snapshot
   shift
-  local check=false fresh=false yes=false recreate=false
+  local check=false fresh=false yes=false recreate=false dry=false data_only=false hint=auto mode=${FARS_RECOVERY_MODE:-restore}
   for flag in "$@"; do
     case "$flag" in
       --check) check=true ;;
       --fresh) fresh=true ;;
       --recreate) recreate=true ;;
       --yes|-y) yes=true ;;
+      --dry-run) dry=true ;;
+      --data-only) data_only=true ;;
+      --source=auto|--source=mysql|--source=mariadb|--source=postgres|--source=sqlite) hint=${flag#*=} ;;
       *) die "Unknown restore option: $flag" ;;
     esac
   done
   [[ -f $archive ]] || die 'Backup file not found.'
+  if $dry && { $fresh || $check; }; then die 'Choose either --dry-run, --check or --fresh.'; fi
+  if ! python3 -c 'import sys,zipfile
+p=sys.argv[1]
+sys.exit(0 if zipfile.is_zipfile(p) and "database-data.tar" in zipfile.ZipFile(p).namelist() else 1)' "$archive"; then
+    portable_restore "$archive" "$mode" "$hint"
+    exit $?
+  fi
+  [[ $mode == restore ]] || die 'A physical FARS volume snapshot must be restored with restore.'
+  if $dry || $data_only; then die 'Use --check for a physical volume backup.'; fi
   if $check; then
     engine=$(archive_tool check "$archive" '') || die 'Backup validation failed.'
     printf 'Backup verified. Database: %s\n' "$engine"
@@ -1119,6 +1592,7 @@ backup_service() {
       [[ -f $file ]] || die 'Backup did not produce an archive; no document was sent.'
       printf 'Backup created: %s\n' "$file"
       if [[ -r $service_config ]]; then
+        printf 'Warning: full ZIP contains private database, configuration and TLS material. Send only to a trusted private chat.\n' >&2
         token=$(sed -n 's/^BOT_TOKEN=//p' "$service_config")
         chat=$(sed -n 's/^CHAT_ID=//p' "$service_config")
         [[ $token =~ ^[0-9]+:[A-Za-z0-9_-]+$ && $chat =~ $chat_pattern ]] ||
@@ -1658,8 +2132,8 @@ show_menu() {
     'Owner setup key — Generate a one-time owner key'
     'Update from GitHub — Download the latest stable release'
     'Manual update — Apply a local ZIP and offer recovery if needed'
-    'Backup — Save a local MySQL backup'
-    'Restore backup — Recover a managed MySQL installation'
+    'Backup — Save database, settings, panel data and TLS'
+    'Restore backup — SQL, SQLite or full ZIP'
     'Edit environment — Open the panel .env file'
     'Edit Compose — Open the service configuration'
     'Install node — Run the node installer'
@@ -1674,11 +2148,12 @@ show_menu() {
     'Get SSL certificate — Request HTTPS and optionally apply it'
     'Download / repair dependencies — Prepare required packages'
     'Diagnose local ZIP and panel paths — Validate without applying'
+    'Migrate PasarGuard to FARS PANEL — SQL or ZIP'
     'Exit — Close this menu'
   )
   while select_menu 'FARS PANEL — Management' "${labels[@]}"; do
     case "$menu_choice" in
-      0|25|q|Q) return 0 ;;
+      0|26|q|Q) return 0 ;;
       1) bash "$script_file" status || true ;;
       2) bash "$script_file" up -n || true ;;
       3) bash "$script_file" down || true ;;
@@ -1720,7 +2195,9 @@ show_menu() {
         printf 'Local ZIP path or extracted release directory: '
         if IFS= read -r choice && [[ -n $choice ]]; then bash "$script_file" update --check --from "$choice" || true; fi
         ;;
-      *) printf 'Choose a number from 0 to 25.\n' ;;
+      25) printf 'PasarGuard backup path (SQL, SQLite or ZIP): '
+          IFS= read -r choice && [[ -n $choice ]] && bash "$script_file" migrate-pasarguard "$choice" || true ;;
+      *) printf 'Choose a number from 0 to 26.\n' ;;
     esac
     if [[ -t 0 && -t 1 && ${TERM:-dumb} != dumb ]]; then
       printf '\nPress Enter to return to the menu. '
@@ -1761,6 +2238,7 @@ run_command() {
     ssl-ip) issue_ip_ssl "$@" ;;
     dependencies) repair_dependencies "$@" ;;
     restore) restore "$@" ;;
+    migrate-pasarguard) FARS_RECOVERY_MODE=migrate restore "$@" ;;
     edit|edit-env) edit_file "$command" ;;
     version-script|script-version) printf 'FARS PANEL management script v%s\n' "$script_version" ;;
     completion) write_completion ;;

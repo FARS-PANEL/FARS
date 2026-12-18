@@ -963,9 +963,10 @@ type InboundDialogFormValues = Record<string, string>
 interface XrayInboundsSectionProps {
   headerAddPulse?: SectionHeaderAddPulse
   headerAddEpoch?: number
+  addOnly?: { onSave: (inbound: Inbound) => Promise<void>; onClose: () => void }
 }
 
-export function XrayInboundsSection({ headerAddPulse, headerAddEpoch }: XrayInboundsSectionProps) {
+export function XrayInboundsSection({ headerAddPulse, headerAddEpoch, addOnly }: XrayInboundsSectionProps) {
   const { t, i18n } = useTranslation()
   const isPersian = i18n.resolvedLanguage?.startsWith('fa')
   const [managedDomainInput, setManagedDomainInput] = useState('')
@@ -1396,6 +1397,15 @@ export function XrayInboundsSection({ headerAddPulse, headerAddEpoch }: XrayInbo
   }, [profile, detailOpen, dialogMode, draftInbound])
 
   useSectionHeaderAddPulseEffect(headerAddPulse, headerAddEpoch, 'inbounds', beginAddInbound)
+  const addOnlyOpened = useRef(false)
+  const savingInboundRef = useRef(false)
+  const [savingInbound, setSavingInbound] = useState(false)
+  useEffect(() => {
+    if (!addOnly || !profile || addOnlyOpened.current) return
+    addOnlyOpened.current = true
+    beginAddInbound()
+  }, [addOnly, profile, beginAddInbound])
+
 
   const inboundSecurity = useMemo(() => (inbound ? getInboundSecurityRecord(inbound) : null), [inbound])
   const inboundSecurityType = useMemo(() => (typeof inboundSecurity?.type === 'string' ? inboundSecurity.type : undefined), [inboundSecurity])
@@ -1689,11 +1699,13 @@ export function XrayInboundsSection({ headerAddPulse, headerAddEpoch }: XrayInbo
   )
 
   const handleDetailOpenChange = (open: boolean) => {
+    if (savingInboundRef.current) return
     if (open) {
       setDetailOpen(true)
       return
     }
     finalizeDetailClose()
+    addOnly?.onClose()
   }
 
   const assertMldsa65PairForCommit = async (): Promise<boolean> => {
@@ -1734,7 +1746,7 @@ export function XrayInboundsSection({ headerAddPulse, headerAddEpoch }: XrayInbo
   }
 
   const commitAddInbound = async () => {
-    if (!profile) return
+    if (!profile || savingInboundRef.current) return
     if (!draftInbound || draftInbound.protocol === 'unmanaged') return
     if (!validateUsageCoefficient()) return
     if (!assertNoPersistBlockingErrors()) return
@@ -1762,6 +1774,20 @@ export function XrayInboundsSection({ headerAddPulse, headerAddEpoch }: XrayInbo
     // Also written on change; repeating it here normalizes untouched stored values (reserved `AQID` or "1,2,3", a padded secret key, port or address).
     const committedInbound = normalizeWireguardInboundForCommit(draftInbound, { mtu: form.getValues('wgMtu') ?? '', reserved: form.getValues('wgReserved') ?? '' })
     if (!assertStreamFormsCommittable(committedInbound)) return
+    if (addOnly) {
+      if (savingInboundRef.current) return
+      savingInboundRef.current = true
+      setSavingInbound(true)
+      try {
+        await addOnly.onSave(withUsageCoefficient(committedInbound))
+      } catch {
+        // The parent displays the API error. Keep this draft open.
+      } finally {
+        savingInboundRef.current = false
+        setSavingInbound(false)
+      }
+      return
+    }
     updateXrayProfile(p => ({ ...p, inbounds: [...p.inbounds, withUsageCoefficient(committedInbound)] }))
     setSelected(insertAt)
     finalizeDetailClose()
@@ -2604,62 +2630,64 @@ export function XrayInboundsSection({ headerAddPulse, headerAddEpoch }: XrayInbo
 
   return (
     <div className="space-y-6">
-      <CoreEditorDataTable
-        columns={columns}
-        data={profile.inbounds}
-        getSearchableText={inboundSearchHaystack}
-        getRowId={(_row: Inbound, i: number) => String(i)}
-        minRowCount={1}
-        minRowCountMessage={t('coreEditor.inbound.keepAtLeastOne', {
-          defaultValue: 'At least one inbound is required.',
-        })}
-        onRowClick={(_row, rowIndex) => {
-          if (detailOpen && dialogMode === 'add' && draftInbound !== null) {
-            setBlockAddWhileDraftOpen(true)
-            return
-          }
-          const cloned = cloneInbound(profile.inbounds[rowIndex])
-          setUsageCoefficientText(String((cloned as InboundWithUsageCoefficient).usageCoefficient ?? 1))
-          setUsageCoefficientInvalid(false)
-          setDraftInbound(cloned)
-          setDialogMode('edit')
-          setEditOriginalInbound(cloneInbound(cloned))
-          setSelected(rowIndex)
-          setDetailOpen(true)
-        }}
-        onRemoveRow={i => {
-          updateXrayProfile(p => removeInbound(p, i))
-          setSelected(0)
-        }}
-        onBulkRemove={indices => {
-          const rm = new Set(indices)
-          updateXrayProfile(p => ({ ...p, inbounds: p.inbounds.filter((_, idx) => !rm.has(idx)) }))
-          setSelected(0)
-        }}
-        enableReorder
-        onReorder={(from, to) => {
-          updateXrayProfile(p => ({ ...p, inbounds: arrayMove(p.inbounds, from, to) }))
-          setSelected(sel => remapIndexAfterArrayMove(sel, from, to))
-        }}
-        getRowActions={(_row, index) => [
-          {
-            key: 'duplicate',
-            label: t('duplicate'),
-            icon: <Copy className="size-4 shrink-0" />,
-            onSelect: () => {
-              updateXrayProfile(p => {
-                const source = p.inbounds[index]
-                if (!source) return p
-                const duplicated = buildDuplicatedInbound(p, source)
-                const next = [...p.inbounds]
-                next.splice(index + 1, 0, duplicated)
-                return { ...p, inbounds: next }
-              })
-              setSelected(index + 1)
+      {!addOnly && (
+        <CoreEditorDataTable
+          columns={columns}
+          data={profile.inbounds}
+          getSearchableText={inboundSearchHaystack}
+          getRowId={(_row: Inbound, i: number) => String(i)}
+          minRowCount={1}
+          minRowCountMessage={t('coreEditor.inbound.keepAtLeastOne', {
+            defaultValue: 'At least one inbound is required.',
+          })}
+          onRowClick={(_row, rowIndex) => {
+            if (detailOpen && dialogMode === 'add' && draftInbound !== null) {
+              setBlockAddWhileDraftOpen(true)
+              return
+            }
+            const cloned = cloneInbound(profile.inbounds[rowIndex])
+            setUsageCoefficientText(String((cloned as InboundWithUsageCoefficient).usageCoefficient ?? 1))
+            setUsageCoefficientInvalid(false)
+            setDraftInbound(cloned)
+            setDialogMode('edit')
+            setEditOriginalInbound(cloneInbound(cloned))
+            setSelected(rowIndex)
+            setDetailOpen(true)
+          }}
+          onRemoveRow={i => {
+            updateXrayProfile(p => removeInbound(p, i))
+            setSelected(0)
+          }}
+          onBulkRemove={indices => {
+            const rm = new Set(indices)
+            updateXrayProfile(p => ({ ...p, inbounds: p.inbounds.filter((_, idx) => !rm.has(idx)) }))
+            setSelected(0)
+          }}
+          enableReorder
+          onReorder={(from, to) => {
+            updateXrayProfile(p => ({ ...p, inbounds: arrayMove(p.inbounds, from, to) }))
+            setSelected(sel => remapIndexAfterArrayMove(sel, from, to))
+          }}
+          getRowActions={(_row, index) => [
+            {
+              key: 'duplicate',
+              label: t('duplicate'),
+              icon: <Copy className="size-4 shrink-0" />,
+              onSelect: () => {
+                updateXrayProfile(p => {
+                  const source = p.inbounds[index]
+                  if (!source) return p
+                  const duplicated = buildDuplicatedInbound(p, source)
+                  const next = [...p.inbounds]
+                  next.splice(index + 1, 0, duplicated)
+                  return { ...p, inbounds: next }
+                })
+                setSelected(index + 1)
+              },
             },
-          },
-        ]}
-      />
+          ]}
+        />
+      )}
 
       <CoreEditorFormDialog
         isDialogOpen={detailOpen}
@@ -2711,8 +2739,8 @@ export function XrayInboundsSection({ headerAddPulse, headerAddEpoch }: XrayInbo
         size="md"
         footerExtra={
           dialogMode === 'add' && draftInbound ? (
-            <Button type="button" className="sm:min-w-[88px]" onClick={commitAddInbound}>
-              {t('coreEditor.inbound.addToList', { defaultValue: 'Add to list' })}
+            <Button type="button" className="sm:min-w-[88px]" onClick={commitAddInbound} disabled={savingInbound}>
+              {addOnly ? t('save', { defaultValue: 'Save' }) : t('coreEditor.inbound.addToList', { defaultValue: 'Add to list' })}
             </Button>
           ) : dialogMode === 'edit' ? (
             <Button type="button" className="sm:min-w-[88px]" onClick={commitEditInbound}>

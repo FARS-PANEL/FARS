@@ -15,6 +15,8 @@ import {
 } from '@/service/api'
 import { DataTable } from './data-table'
 import { setupColumns } from './columns'
+import AdminCards from './admin-cards'
+import { Table2, LayoutGrid } from 'lucide-react'
 import { Filters } from './filters'
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { PaginationControls } from './filters'
@@ -213,6 +215,7 @@ export default function AdminsTable({ onEdit, onDelete, onToggleStatus, onResetU
   const [itemsPerPage, setItemsPerPage] = useState(getAdminsPerPageLimitSize())
   const [isChangingPage, setIsChangingPage] = useState(false)
   const isFirstLoadRef = useRef(true)
+  const [cards, setCards] = useState(true)
   const [filters, setFilters] = useState<AdminFilters>({
     sort: '-created_at',
     limit: itemsPerPage,
@@ -244,7 +247,8 @@ export default function AdminsTable({ onEdit, onDelete, onToggleStatus, onResetU
     isLoading,
     isFetching,
     refetch,
-  } = useGetAdmins(filters, {
+    isError,
+  } = useGetAdmins(cards ? { sort: '-created_at' } : filters, {
     query: {
       staleTime: 0,
       gcTime: 0,
@@ -870,35 +874,52 @@ export default function AdminsTable({ onEdit, onDelete, onToggleStatus, onResetU
 
   return (
     <div>
-      <Filters filters={filters} onFilterChange={handleFilterChange} handleSort={handleSort} refetch={handleManualRefresh} />
-      {canUseBulkSelection && <BulkActionsBar selectedCount={selectedCount} onClear={clearSelection} actions={bulkActions} />}
-      <DataTable
-        columns={columns}
-        data={adminsData || []}
-        onEdit={canUpdateAdmins ? onEdit : undefined}
-        onDelete={canDeleteAdmins ? handleDeleteClick : undefined}
-        onToggleStatus={canUpdateAdmins ? handleStatusToggleClick : undefined}
-        onResetUsage={canResetAdmins ? handleResetUsersUsageClick : undefined}
-        onDisableAllActiveUsers={canUpdateAllUsers ? handleDisableAllActiveUsersClick : undefined}
-        onActivateAllDisabledUsers={canUpdateAllUsers ? handleActivateAllDisabledUsersClick : undefined}
-        onRemoveAllUsers={canDeleteAllUsers ? handleRemoveAllUsersClick : undefined}
-        onSelectionChange={canUseBulkSelection ? setSelectedAdminUsernames : undefined}
-        resetSelectionKey={resetSelectionKey}
-        currentAdminUsername={currentAdmin?.username}
-        enableSelection={canUseBulkSelection}
-        setStatusToggleDialogOpen={setStatusToggleDialogOpen}
-        isLoading={isCurrentlyLoading && isFirstLoadRef.current}
-        isFetching={isPageLoading}
-      />
-      <PaginationControls
-        currentPage={currentPage}
-        totalPages={Math.ceil((adminsResponse?.total || 0) / itemsPerPage)}
-        itemsPerPage={itemsPerPage}
-        totalItems={adminsResponse?.total || 0}
-        isLoading={isPageLoading}
-        onPageChange={handlePageChange}
-        onItemsPerPageChange={handleItemsPerPageChange}
-      />
+      <button
+        className="fa-view"
+        aria-label={cards ? 'Table' : 'Cards'}
+        title={cards ? 'Table' : 'Cards'}
+        onClick={() => {
+          clearSelection()
+          setCards(!cards)
+        }}
+      >
+        {cards ? <Table2 size={18} /> : <LayoutGrid size={18} />}
+      </button>
+      {cards ? (
+        <AdminCards response={adminsResponse} columns={columns} edit={canUpdateAdmins ? onEdit : undefined} busy={isFetching} error={isError} refresh={handleManualRefresh} pageSize={itemsPerPage} />
+      ) : (
+        <>
+          <Filters filters={filters} onFilterChange={handleFilterChange} handleSort={handleSort} refetch={handleManualRefresh} />
+          {canUseBulkSelection && <BulkActionsBar selectedCount={selectedCount} onClear={clearSelection} actions={bulkActions} />}
+          <DataTable
+            columns={columns}
+            data={adminsData || []}
+            onEdit={canUpdateAdmins ? onEdit : undefined}
+            onDelete={canDeleteAdmins ? handleDeleteClick : undefined}
+            onToggleStatus={canUpdateAdmins ? handleStatusToggleClick : undefined}
+            onResetUsage={canResetAdmins ? handleResetUsersUsageClick : undefined}
+            onDisableAllActiveUsers={canUpdateAllUsers ? handleDisableAllActiveUsersClick : undefined}
+            onActivateAllDisabledUsers={canUpdateAllUsers ? handleActivateAllDisabledUsersClick : undefined}
+            onRemoveAllUsers={canDeleteAllUsers ? handleRemoveAllUsersClick : undefined}
+            onSelectionChange={canUseBulkSelection ? setSelectedAdminUsernames : undefined}
+            resetSelectionKey={resetSelectionKey}
+            currentAdminUsername={currentAdmin?.username}
+            enableSelection={canUseBulkSelection}
+            setStatusToggleDialogOpen={setStatusToggleDialogOpen}
+            isLoading={isCurrentlyLoading && isFirstLoadRef.current}
+            isFetching={isPageLoading}
+          />
+          <PaginationControls
+            currentPage={currentPage}
+            totalPages={Math.ceil((adminsResponse?.total || 0) / itemsPerPage)}
+            itemsPerPage={itemsPerPage}
+            totalItems={adminsResponse?.total || 0}
+            isLoading={isPageLoading}
+            onPageChange={handlePageChange}
+            onItemsPerPageChange={handleItemsPerPageChange}
+          />
+        </>
+      )}
       {adminToDelete && <DeleteAlertDialog admin={adminToDelete} isOpen={deleteDialogOpen} onClose={() => setDeleteDialogOpen(false)} onConfirm={handleConfirmDelete} />}
       {adminToToggleStatus && (
         <ToggleAdminStatusModal admin={adminToToggleStatus} isOpen={statusToggleDialogOpen} onClose={() => setStatusToggleDialogOpen(false)} onConfirm={handleConfirmStatusToggle} />

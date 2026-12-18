@@ -1,4 +1,11 @@
 {
+  "usersRedesign": {
+    "all": "All",
+    "noUsage": "No usage",
+    "table": "Table view",
+    "cards": "Card view",
+    "connection": "Connection"
+  },
   "profilePreferences": {
     "colors": "Color theme",
     "mode": "Appearance mode",
@@ -10,6 +17,9 @@
     "amber": "Amber"
   },
   "mobileNav": {
+    "addInbound": "Add inbound",
+    "inboundCore": "Xray core",
+    "retryInboundCores": "Retry loading Xray cores",
     "inboundsAndHosts": "Inbounds and hosts",
   "coreSettings": "Core settings",
   "xraySettings": "Xray settings",

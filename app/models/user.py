@@ -293,6 +293,7 @@ class UserListQuery(BaseModel):
     online_after: OptionalAwareDatetime = Field(default=None, examples=["2026-01-01T00:00:00+03:30"])
     online_before: OptionalAwareDatetime = Field(default=None, examples=["2026-01-31T23:59:59+03:30"])
     online: bool = Field(default=False)
+    no_usage: bool = Field(default=False)
     no_data_limit: bool = Field(default=False)
     no_expire: bool = Field(default=False)
     load_sub: bool = Field(default=False)

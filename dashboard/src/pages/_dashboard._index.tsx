@@ -99,9 +99,9 @@ const Dashboard = () => {
   })
 
   return (
-    <div className="flex w-full flex-col items-start gap-2">
+    <div className="fd-page flex w-full flex-col items-start gap-2">
       <div className="w-full">
-        <PageHeader title="dashboard" description="dashboardDescription" buttonIcon={Bookmark} buttonText="quickActions.title" onButtonClick={handleOpenQuickActions} />
+        <PageHeader className="fd-header" title="dashboard" description="dashboardDescription" buttonIcon={Bookmark} buttonText="quickActions.title" onButtonClick={handleOpenQuickActions} />
         <Separator />
       </div>
 

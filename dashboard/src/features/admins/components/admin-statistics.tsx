@@ -1,96 +1,46 @@
-import useDirDetection from '@/hooks/use-dir-detection'
-import { cn } from '@/lib/utils.ts'
 import { useTranslation } from 'react-i18next'
-import { Card, CardTitle } from '@/components/ui/card'
 import { CountUp } from '@/components/ui/count-up'
-import { User, UserCheck, UserLock, UserX } from 'lucide-react'
-import React, { useEffect, useState } from 'react'
+import './admin-cards.css'
 
-interface AdminsStatisticsProps {
-  counts: { total: number; active: number; disabled: number; limited: number } | null
-}
-
-export default function AdminStatisticsSection({ counts }: AdminsStatisticsProps) {
+export default function AdminStatistics({ counts }: { counts: Record<'total' | 'active' | 'disabled' | 'limited', number> | null }) {
   const { t } = useTranslation()
-  const dir = useDirDetection()
-  const [prevStats, setPrevStats] = useState<{ total: number; active: number; disabled: number; limited: number } | null>(null)
-  const [isIncreased, setIsIncreased] = useState<Record<string, boolean>>({})
-
-  const total = counts?.total || 0
-  const active = counts?.active || 0
-  const disabled = counts?.disabled || 0
-  const limited = counts?.limited || 0
-
-  const currentStats = { total, active, disabled, limited }
-
-  useEffect(() => {
-    if (prevStats) {
-      setIsIncreased({
-        total: currentStats.total > prevStats.total,
-        active: currentStats.active > prevStats.active,
-        disabled: currentStats.disabled > prevStats.disabled,
-        limited: currentStats.limited > prevStats.limited,
-      })
-    }
-    setPrevStats(currentStats)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [counts])
-
-  const stats = [
-    {
-      icon: User,
-      label: t('admins.total'),
-      value: total,
-      color: '',
-      key: 'total',
-    },
-    {
-      icon: UserCheck,
-      label: t('admins.active'),
-      value: active,
-      color: '',
-      key: 'active',
-    },
-    {
-      icon: UserX,
-      label: t('admins.disable'),
-      value: disabled,
-      color: '',
-      key: 'disabled',
-    },
-    {
-      icon: UserLock,
-      label: t('admins.limited'),
-      value: limited,
-      color: '',
-      key: 'limited',
-    },
-  ]
-
+  const pct = counts?.total ? (100 * counts.active) / counts.total : 0
+  const names = [t('admins.total'), t('admins.active'), t('admins.disable'), t('admins.limited')]
   return (
-    <div className={cn('flex flex-col items-center justify-between gap-x-4 gap-y-4 lg:flex-row', dir === 'rtl' && 'lg:flex-row-reverse')}>
-      {stats.map((stat, idx) => (
-        <Card
-          key={stat.label}
-          dir={dir}
-          className={cn('group relative w-full overflow-hidden transition-colors hover:bg-accent/40')}
-          style={{
-            animationDuration: '600ms',
-            animationDelay: `${(idx + 1) * 100}ms`,
-            animationFillMode: 'both',
-          }}
-        >
-          <CardTitle className="flex items-center justify-between gap-x-4 px-4 py-6">
-            <div className="flex items-center gap-x-4">
-              {React.createElement(stat.icon, { className: 'h-5 w-5' })}
-              <span>{stat.label}</span>
-            </div>
-            <span className={cn('mx-2 text-3xl tabular-nums transition-all duration-500', isIncreased[stat.key] ? 'animate-zoom-out' : '')}>
-              <CountUp end={stat.value} />
-            </span>
-          </CardTitle>
-        </Card>
-      ))}
-    </div>
+    <section className="fa-stats">
+      <svg viewBox="0 2 64 56" width="112" role="img" aria-label={names[1] + ' ' + Math.round(pct) + '%'} direction="ltr">
+        <circle cx="32" cy="32" r="19" fill="var(--inset)" stroke="var(--track)" />
+        {Array.from({ length: 40 }, (_, i) => (
+          <circle
+            key={i}
+            cx="32"
+            cy="32"
+            r="26"
+            fill="none"
+            strokeWidth="5"
+            strokeDasharray="5.25 360"
+            pathLength="360"
+            transform={'rotate(' + (136 + i * 6.75) + ' 32 32)'}
+            stroke={i + 0.5 <= pct * 0.4 ? 'hsl(' + (188 + i * 1.8) + ' 92% 61%)' : 'var(--track)'}
+            style={{ animationDelay: i * 25 + 'ms' }}
+          />
+        ))}
+        <text x="32" y="33" textAnchor="middle" fill="currentColor" fontWeight="700" fontSize="13">
+          {Math.round(pct)}%
+        </text>
+        <text x="32" y="41" textAnchor="middle" fill="var(--sub)" fontSize="6.5">
+          {t('status.active')}
+        </text>
+      </svg>
+      <div>
+        {(['total', 'active', 'disabled', 'limited'] as const).map((key, i) => (
+          <div key={key}>
+            <i />
+            {names[i]}
+            <b>{counts ? <CountUp end={counts[key]} duration={1200} /> : '—'}</b>
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }

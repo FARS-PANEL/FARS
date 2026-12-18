@@ -1,3 +1,4 @@
+import { useOnline } from './use-online'
 import useDirDetection from '@/hooks/use-dir-detection'
 import { cn } from '@/lib/utils'
 import { dateUtils } from '@/utils/dateFormatter'
@@ -11,6 +12,7 @@ type UserStatusProps = {
 
 export const OnlineStatus: FC<UserStatusProps> = ({ lastOnline }) => {
   const { t } = useTranslation()
+  const isOnline = useOnline(lastOnline)
   const dir = useDirDetection()
 
   if (!lastOnline) {
@@ -19,9 +21,6 @@ export const OnlineStatus: FC<UserStatusProps> = ({ lastOnline }) => {
 
   const currentTime = dayjs()
   const lastOnlineTime = dateUtils.toDayjs(lastOnline)
-  const diffInSeconds = currentTime.diff(lastOnlineTime, 'seconds')
-
-  const isOnline = diffInSeconds <= 60
 
   if (isOnline) {
     return <span className={cn('inline-block text-xs font-medium', dir === 'rtl' ? 'mr-0.5 md:mr-2' : 'ml-0.5 md:ml-2', 'text-muted-foreground')}>{t('online')}</span>

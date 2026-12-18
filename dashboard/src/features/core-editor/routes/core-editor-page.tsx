@@ -21,7 +21,7 @@ import type { CoreKind } from '@pasarguard/core-kit'
 import { getGetCoreConfigQueryKey, useCreateCoreConfig, useGetCoreConfig, useModifyCoreConfig } from '@/service/api'
 import { queryClient } from '@/utils/query-client'
 import { ArrowLeft } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -192,6 +192,8 @@ export default function CoreEditorPage() {
   const wgDraft = useCoreEditorStore(s => s.wgDraft)
   const xrayImportWarnings = useCoreEditorStore(s => s.xrayImportWarnings)
   const activeSection = useCoreEditorStore(s => s.activeSection)
+  const setActiveSection = useCoreEditorStore(s => s.setActiveSection)
+  const inboundIntentHandled = useRef(false)
 
   const [discardOpen, setDiscardOpen] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -203,6 +205,25 @@ export default function CoreEditorPage() {
   useLayoutEffect(() => {
     setHeaderAddEpoch(e => e + 1)
   }, [activeSection, kind])
+
+  useEffect(() => {
+    if (inboundIntentHandled.current || !hydrated || kind !== 'xray' || searchParams.get('add') !== 'inbound') return
+    if (activeSection !== 'inbounds') {
+      setActiveSection('inbounds')
+      return
+    }
+    const frame = requestAnimationFrame(() => {
+      inboundIntentHandled.current = true
+      setHeaderAddPulse(pulse => ({ target: 'inbounds', n: pulse.n + 1 }))
+      if (isNew) return
+      setSearchParams(previous => {
+        const updated = new URLSearchParams(previous)
+        updated.delete('add')
+        return updated
+      }, { replace: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [activeSection, hydrated, isNew, kind, searchParams, setActiveSection, setSearchParams])
 
   const createMutation = useCreateCoreConfig()
   const modifyMutation = useModifyCoreConfig()
@@ -297,6 +318,7 @@ export default function CoreEditorPage() {
             },
           })
           toast.success(t('coreConfigModal.createSuccess', { name }))
+          queryClient.invalidateQueries({ queryKey: ['/api/inbounds/details'] })
           markClean()
           queryClient.invalidateQueries({ queryKey: ['/api/cores'] })
           queryClient.invalidateQueries({ queryKey: ['/api/cores/simple'] })
@@ -314,6 +336,7 @@ export default function CoreEditorPage() {
             params: { restart_nodes: restartNodes },
           })
           toast.success(t('coreConfigModal.editSuccess', { name }))
+          queryClient.invalidateQueries({ queryKey: ['/api/inbounds/details'] })
           markClean()
           queryClient.invalidateQueries({ queryKey: ['/api/cores'] })
           queryClient.invalidateQueries({ queryKey: ['/api/cores/simple'] })
@@ -335,6 +358,7 @@ export default function CoreEditorPage() {
             },
           })
           toast.success(t('coreConfigModal.createSuccess', { name }))
+          queryClient.invalidateQueries({ queryKey: ['/api/inbounds/details'] })
           markClean()
           queryClient.invalidateQueries({ queryKey: ['/api/cores'] })
           queryClient.invalidateQueries({ queryKey: ['/api/cores/simple'] })
@@ -352,6 +376,7 @@ export default function CoreEditorPage() {
             params: { restart_nodes: restartNodes },
           })
           toast.success(t('coreConfigModal.editSuccess', { name }))
+          queryClient.invalidateQueries({ queryKey: ['/api/inbounds/details'] })
           markClean()
           queryClient.invalidateQueries({ queryKey: ['/api/cores'] })
           queryClient.invalidateQueries({ queryKey: ['/api/cores/simple'] })

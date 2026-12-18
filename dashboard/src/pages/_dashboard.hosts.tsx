@@ -2,16 +2,18 @@ import MainSection from '@/features/hosts/components/hosts-list'
 import { mapHostTransportSettingsForApi, type HostFormValues } from '@/features/hosts/forms/host-form'
 import PageHeader from '@/components/layout/page-header'
 import { Separator } from '@/components/ui/separator'
-import { BaseHost, createHost, CreateHost, getGetHostsQueryKey, getHosts, useGetInboundDetails, modifyHost, MultiplexProtocol, ProxyHostALPN, ProxyHostFingerprint, Xudp } from '@/service/api'
+import { BaseHost, createHost, CreateHost, getGetHostsQueryKey, getHosts, useGetInboundDetails, useGetCoresSimple, modifyHost, MultiplexProtocol, ProxyHostALPN, ProxyHostFingerprint, Xudp } from '@/service/api'
 import { useAdmin } from '@/hooks/use-admin'
 import { hasPermission } from '@/utils/rbac'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
-import { useCallback, useState } from 'react'
+import { lazy, Suspense, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { useCommandCreate } from '@/hooks/use-command-create'
+
+const AddInboundDialog = lazy(() => import('@/features/hosts/dialogs/add-inbound-dialog'))
 
 export default function HostsPage() {
   const { admin } = useAdmin()
@@ -20,6 +22,15 @@ export default function HostsPage() {
   const showInbounds = canReadInbounds && params.get('tab') !== 'hosts'
   const inbounds = useGetInboundDetails({ query: { enabled: showInbounds } })
   const [inboundSearch, setInboundSearch] = useState('')
+  const canEditXray = hasPermission(admin, 'cores', 'read') && hasPermission(admin, 'cores', 'update')
+  const canCreateXray = hasPermission(admin, 'cores', 'create')
+  const [targetCoreId, setTargetCoreId] = useState<number>()
+  const xrayCoresQuery = useGetCoresSimple({ all: true }, { query: { enabled: showInbounds && (canEditXray || canCreateXray) } })
+  const xrayCores = xrayCoresQuery.data?.cores.filter(core => core.type == null || core.type === 'xray') ?? []
+  const targetCore = xrayCores.find(core => core.id === targetCoreId) ?? xrayCores[0]
+  const canAddInbound = targetCore ? canEditXray : canCreateXray && xrayCoresQuery.isSuccess
+  const [addingInboundTo, setAddingInboundTo] = useState<number | null>()
+  const closeAddInbound = useCallback(() => setAddingInboundTo(undefined), [])
   const canCreateHosts = hasPermission(admin, 'hosts', 'create')
   const canUpdateHosts = hasPermission(admin, 'hosts', 'update')
   const [isDialogOpen, setIsDialogOpen] = useState(false)
@@ -267,9 +278,43 @@ export default function HostsPage() {
         {showInbounds ? (
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <input aria-label={t('search', { defaultValue: 'Search' })} placeholder={t('search', { defaultValue: 'Search' })} className="rounded-md border bg-background px-3 py-2" value={inboundSearch} onChange={event => setInboundSearch(event.target.value)} />
-              {hasPermission(admin, 'cores', 'read') && <Link className="rounded-md bg-primary px-4 py-2 text-primary-foreground" to="/core-settings/xray">{t('mobileNav.xraySettings')}</Link>}
+              {canEditXray && xrayCores.length > 0 && (
+                <select
+                  aria-label={t('mobileNav.inboundCore', { defaultValue: 'Xray core' })}
+                  className="min-w-0 max-w-full rounded-md border bg-background px-3 py-2"
+                  value={targetCore?.id}
+                  onChange={event => setTargetCoreId(Number(event.target.value))}
+                >
+                  {xrayCores.map(core => <option key={core.id} value={core.id}>{core.name}</option>)}
+                </select>
+              )}
+              {(canEditXray || canCreateXray) && xrayCoresQuery.isError && (
+                <button type="button" className="rounded-md border px-3 py-2" onClick={() => void xrayCoresQuery.refetch()}>
+                  {t('mobileNav.retryInboundCores', { defaultValue: 'Retry loading Xray cores' })}
+                </button>
+              )}
+              <input aria-label={t('search', { defaultValue: 'Search' })} placeholder={t('search', { defaultValue: 'Search' })} className="min-w-0 flex-1 rounded-md border bg-background px-3 py-2" value={inboundSearch} onChange={event => setInboundSearch(event.target.value)} />
             </div>
+            {(canAddInbound || hasPermission(admin, 'cores', 'read')) && (
+              <div className="flex items-stretch justify-end gap-2">
+                {canAddInbound && (
+                  <button type="button" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-center text-sm font-medium text-primary-foreground sm:px-4" onClick={() => setAddingInboundTo(targetCore?.id ?? null)}>
+                    <Plus className="size-4 shrink-0" aria-hidden="true" />
+                    {t('mobileNav.addInbound', { defaultValue: 'Add inbound' })}
+                  </button>
+                )}
+                {hasPermission(admin, 'cores', 'read') && (
+                  <Link className="inline-flex min-h-10 items-center justify-center rounded-md border border-primary/40 px-3 py-2 text-center text-sm font-medium text-primary hover:bg-primary/10 sm:px-4" to="/core-settings/xray">
+                    {t('mobileNav.xraySettings')}
+                  </Link>
+                )}
+              </div>
+            )}
+            {addingInboundTo !== undefined && (
+              <Suspense fallback={<p role="status">{t('loading')}</p>}>
+                <AddInboundDialog coreId={addingInboundTo} onClose={closeAddInbound} />
+              </Suspense>
+            )}
             {inbounds.isPending ? <p role="status">{t('loading', { defaultValue: 'Loading…' })}</p> : inbounds.isError ? <p role="alert">{t('mobileNav.inboundsError')}</p> : (
               <div className="overflow-x-auto rounded-lg border">
                 <table className="w-full text-start text-sm">

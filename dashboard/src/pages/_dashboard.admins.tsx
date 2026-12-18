@@ -224,9 +224,9 @@ export default function AdminsPage() {
   useCommandCreate('admin', handleCreateAdmin)
 
   return (
-    <div className="flex w-full flex-col items-start gap-2">
+    <div className="fa-admin flex w-full flex-col items-start gap-2">
       <div className="w-full transform-gpu">
-        <PageHeader
+        <PageHeader className="fa-head"
           title="admins.title"
           description="admins.description"
           buttonIcon={Plus}

@@ -3,7 +3,7 @@ import PageTransition from '@/components/layout/page-transition'
 import { useAdmin } from '@/hooks/use-admin'
 import { getDocsUrl } from '@/utils/docs-url'
 import { hasPermission } from '@/utils/rbac'
-import { LucideIcon, Share2, Plus, Logs } from 'lucide-react'
+import { LucideIcon, Share2, Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Outlet, useLocation, useNavigate } from 'react-router'
@@ -18,7 +18,6 @@ interface Tab {
 
 const tabs: Tab[] = [
   { id: 'nodes.title', label: 'nodes.title', icon: Share2, url: '/nodes' },
-  { id: 'nodes.logs.title', label: 'nodes.logs.title', icon: Logs, url: '/nodes/logs' },
 ]
 
 const Settings = () => {
@@ -29,10 +28,8 @@ const Settings = () => {
   const canReadNodes = hasPermission(admin, 'nodes', 'read')
   const canCreateNodes = hasPermission(admin, 'nodes', 'create')
   const canCreateCores = hasPermission(admin, 'cores', 'create')
-  const canReadNodeLogs = hasPermission(admin, 'nodes', 'logs')
   const visibleTabs = tabs.filter(tab => {
     if (tab.url === '/nodes') return canReadNodes
-    if (tab.url === '/nodes/logs') return canReadNodeLogs
     return false
   })
   const [activeTab, setActiveTab] = useState<string>(tabs[0].id)
@@ -63,7 +60,7 @@ const Settings = () => {
   }, [location.pathname])
 
   useEffect(() => {
-    if (location.pathname.startsWith('/nodes/cores') || location.pathname === '/nodes/wireguard' || visibleTabs.length === 0) return
+    if (location.pathname === '/nodes/logs' || location.pathname.startsWith('/nodes/cores') || location.pathname === '/nodes/wireguard' || visibleTabs.length === 0) return
     const currentTab = visibleTabs.find(tab => location.pathname === tab.url)
     if (!currentTab) {
       navigate(visibleTabs[0].url, { replace: true })
@@ -93,15 +90,7 @@ const Settings = () => {
         onButtonClick: undefined,
       }
     }
-    if (location.pathname === '/nodes/logs') {
-      return {
-        title: 'nodes.logs.title',
-        description: 'nodes.logs.description',
-        buttonIcon: undefined,
-        buttonText: undefined,
-        onButtonClick: undefined,
-      }
-    }
+
     return {
       title: 'nodes.title',
       description: 'manageNodes',

@@ -1,3 +1,4 @@
+import { UserCard } from './user-card'
 import { ColumnDef, RowSelectionState, flexRender, getCoreRowModel, useReactTable } from '@tanstack/react-table'
 import React, { useState, useCallback, useMemo, memo, useEffect, useRef } from 'react'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -27,13 +28,15 @@ interface DataTableProps<TData extends UserListItem, TValue> {
   allowedFields: UserFieldId[]
   groupNames: ReadonlyMap<number, string>
   previewExpanded?: boolean
+  cards?: boolean
+  showOwner?: boolean
 }
 
 const SCROLLBAR_HIDE_DELAY = 900
 const SCROLLBAR_GAP = 6
 const SCROLLBAR_MIN_THUMB = 20
 
-function useTableOverlayScrollbar() {
+function useTableOverlayScrollbar(enabled: boolean) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLTableSectionElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
@@ -127,7 +130,7 @@ function useTableOverlayScrollbar() {
 
   useEffect(() => {
     const scroller = scrollRef.current
-    if (!scroller) return
+    if (!enabled || !scroller) return
 
     const observer = new ResizeObserver(() => layout())
     observer.observe(scroller)
@@ -139,7 +142,7 @@ function useTableOverlayScrollbar() {
       observer.disconnect()
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
     }
-  }, [layout])
+  }, [enabled, layout])
 
   return {
     scrollRef,
@@ -187,14 +190,14 @@ const ExpandedRowContent = memo(({ row, fields, groupNames }: { row: { original:
 )})
 
 export const DataTable = memo(
-  <TData extends UserListItem, TValue>({ columns, data, isLoading = false, isFetching = false, onEdit, onSelectionChange, resetSelectionKey = 0, view, allowedFields, groupNames, previewExpanded = false }: DataTableProps<TData, TValue>) => {
+  <TData extends UserListItem, TValue>({ columns, data, isLoading = false, isFetching = false, onEdit, onSelectionChange, resetSelectionKey = 0, view, allowedFields, groupNames, previewExpanded = false, cards = false, showOwner = false }: DataTableProps<TData, TValue>) => {
     const { t } = useTranslation()
     const [expandedRow, setExpandedRow] = useState<number | null>(previewExpanded ? data[0]?.id ?? null : null)
     /** CSS :hover can stick after closing portaled menus; drive md+ row bg with pointer events instead. */
     const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
     const dir = useDirDetection()
     const isRTL = dir === 'rtl'
-    const { scrollRef, headerRef, trackRef, thumbRef, onScroll, onThumbPointerDown, onThumbPointerMove, onThumbPointerUp, layout } = useTableOverlayScrollbar()
+    const { scrollRef, headerRef, trackRef, thumbRef, onScroll, onThumbPointerDown, onThumbPointerMove, onThumbPointerUp, layout } = useTableOverlayScrollbar(!cards)
     const hasSelectionColumn = useMemo(() => columns.some(column => column.id === 'select'), [columns])
 
     const handleRowSelectionChange = useCallback(
@@ -363,6 +366,22 @@ export const DataTable = memo(
     useEffect(() => {
       layout()
     }, [data, expandedRow, isLoadingData, view, layout])
+
+    if (cards) {
+      return (
+        <div className="users-cards" aria-busy={isLoadingData}>
+          {isLoadingData ? Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-28 rounded-2xl" />) :
+            table.getRowModel().rows.map(row => (
+              <UserCard key={row.id} user={row.original} showOwner={showOwner} expanded={expandedRow === row.original.id}
+                toggle={() => handleRowToggle(row.original.id)}
+                selected={hasSelectionColumn ? row.getIsSelected() : undefined}
+                onSelect={() => row.toggleSelected()}
+                fields={view.mobileExpanded.filter(id => allowedFields.includes(id))}
+                groupNames={groupNames} />
+            ))}
+        </div>
+      )
+    }
 
     return (
       <div className="relative overflow-hidden rounded-xl border">

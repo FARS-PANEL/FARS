@@ -35,6 +35,7 @@ get_user_list_query = make_query_dependency(
         "online_after": Query(None, examples=["2026-01-01T00:00:00+03:30"]),
         "online_before": Query(None, examples=["2026-01-31T23:59:59+03:30"]),
         "online": Query(False),
+        "no_usage": Query(False),
         "no_data_limit": Query(False),
         "no_expire": Query(False),
         "load_sub": Query(False),

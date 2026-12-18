@@ -18,6 +18,7 @@ import {
   useGetUsers,
   useGetGroupsSimple,
   UserResponse,
+  type SystemUsersStats,
   UserStatus,
 } from '@/service/api'
 
@@ -31,13 +32,14 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Layers, Link2Off, Power, PowerOff, RefreshCcw, Trash2, UserCog, Users } from 'lucide-react'
+import { LayoutGrid, Table2, Layers, Link2Off, Power, PowerOff, RefreshCcw, Trash2, UserCog, Users } from 'lucide-react'
 import UserModal from '../dialogs/user-modal.lazy'
 import { PaginationControls } from './filters'
 import AdvanceSearchModal from '@/features/users/dialogs/advance-search-modal'
 import type { AdvanceSearchFormValue } from '@/features/users/forms/advance-search-form'
 import { BulkActionItem, BulkActionsBar } from '@/features/users/components/bulk-actions-bar'
 import { BulkActionAlertDialog } from '@/features/users/components/bulk-action-alert-dialog'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { removeUsersFromUsersCache } from '@/utils/usersCache'
 import { hasPermission, hasScopeAll } from '@/utils/rbac'
@@ -144,13 +146,15 @@ const parseURLParams = (searchParams: URLSearchParams, defaultItemsPerPage: numb
     onlineAfter: online ? undefined : onlineAfter,
     onlineBefore: online ? undefined : onlineBefore,
     online,
+    noUsage: parseBooleanFlag(searchParams.get('no_usage')),
     noDataLimit,
     noExpire,
     noGroup,
   }
 }
 
-const UsersTable = memo(() => {
+const UsersTable = memo(({ stats }: { stats?: SystemUsersStats }) => {
+  const [showCards, setShowCards] = useState(true)
   const { t } = useTranslation()
   const dir = useDirDetection()
   const queryClient = useQueryClient()
@@ -194,6 +198,7 @@ const UsersTable = memo(() => {
         online_after: urlParams.onlineAfter,
         online_before: urlParams.onlineBefore,
         online: urlParams.online || undefined,
+        no_usage: urlParams.noUsage || undefined,
         no_data_limit: urlParams.noDataLimit || undefined,
         no_expire: urlParams.noExpire || undefined,
       },
@@ -253,6 +258,7 @@ const UsersTable = memo(() => {
     online_after?: string | null
     online_before?: string | null
     online?: boolean
+    no_usage?: boolean
     no_data_limit?: boolean
     no_expire?: boolean
   }>(initialState.filters)
@@ -325,6 +331,7 @@ const UsersTable = memo(() => {
     if (filters.online) {
       searchParams.set('online', 'true')
     }
+    if (filters.no_usage) searchParams.set('no_usage', 'true')
     if (filters.no_data_limit) {
       searchParams.set('no_data_limit', 'true')
     }
@@ -352,6 +359,7 @@ const UsersTable = memo(() => {
     filters.online_after,
     filters.online_before,
     filters.online,
+    filters.no_usage,
     filters.no_data_limit,
     filters.no_expire,
   ])
@@ -490,6 +498,7 @@ const UsersTable = memo(() => {
     filters.online_after,
     filters.online_before,
     filters.online,
+    filters.no_usage,
     filters.no_data_limit,
     filters.no_expire,
     advanceSearchForm,
@@ -580,6 +589,8 @@ const UsersTable = memo(() => {
       if (nextOnline !== filters.online) {
         setFilters(prev => ({ ...prev, online: nextOnline }))
       }
+      const nextNoUsage = urlParams.noUsage || undefined
+      if (nextNoUsage !== filters.no_usage) setFilters(prev => ({ ...prev, no_usage: nextNoUsage }))
       const nextNoDataLimit = urlParams.noDataLimit || undefined
       if (nextNoDataLimit !== filters.no_data_limit) {
         setFilters(prev => ({ ...prev, no_data_limit: nextNoDataLimit }))
@@ -612,6 +623,7 @@ const UsersTable = memo(() => {
     filters.online_after,
     filters.online_before,
     filters.online,
+    filters.no_usage,
     filters.no_data_limit,
     filters.no_expire,
   ])
@@ -1121,6 +1133,7 @@ const UsersTable = memo(() => {
       online_after: undefined,
       online_before: undefined,
       online: undefined,
+      no_usage: undefined,
       no_data_limit: undefined,
       no_expire: undefined,
       is_protocol: false,
@@ -1149,6 +1162,7 @@ const UsersTable = memo(() => {
     filters.online_after ||
     filters.online_before ||
     filters.online ||
+    filters.no_usage ||
     filters.no_data_limit ||
     filters.no_expire
   )
@@ -1160,6 +1174,13 @@ const UsersTable = memo(() => {
   return (
     <div>
       <Filters
+        stats={stats}
+        totalResults={usersData?.total}
+        layoutControl={
+          <Button type="button" size="icon-md" variant="outline" aria-label={showCards ? t('usersRedesign.table') : t('usersRedesign.cards')} onClick={() => setShowCards(value => !value)}>
+            {showCards ? <Table2 className="size-4" /> : <LayoutGrid className="size-4" />}
+          </Button>
+        }
         viewControl={
           <CustomizeUserView
             value={view}
@@ -1232,6 +1253,8 @@ const UsersTable = memo(() => {
       {isCurrentlyLoading && !isSearchEmpty && (
         <DataTable
           columns={columns}
+          cards={showCards}
+          showOwner={canReadAllUsers && view.showCreatedBy}
           view={view}
           allowedFields={allowedFields}
           groupNames={groupNames}
@@ -1246,6 +1269,8 @@ const UsersTable = memo(() => {
       {!isEmpty && !isSearchEmpty && !isCurrentlyLoading && (
         <DataTable
           columns={columns}
+          cards={showCards}
+          showOwner={canReadAllUsers && view.showCreatedBy}
           view={view}
           allowedFields={allowedFields}
           groupNames={groupNames}

@@ -242,11 +242,7 @@ export const router = createHashRouter([
           },
           {
             path: '/nodes/logs',
-            element: (
-              <Suspense fallback={<LoadingSpinner />}>
-                <NodeLogs />
-              </Suspense>
-            ),
+            element: <Navigate to="/settings/node-logs" replace />,
           },
           {
             path: '/nodes/wireguard',
@@ -334,6 +330,14 @@ export const router = createHashRouter([
             element: (
               <Suspense fallback={<LoadingSpinner />}>
                 <SettingsIndex />
+              </Suspense>
+            ),
+          },
+          {
+            path: '/settings/node-logs',
+            element: (
+              <Suspense fallback={<LoadingSpinner />}>
+                <NodeLogs />
               </Suspense>
             ),
           },

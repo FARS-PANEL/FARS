@@ -61,3 +61,16 @@ def test_settings_messages_reach_node_workers_without_the_bot(monkeypatch, enabl
 
     handler = fake_router.handlers.get(app_factory.MessageTopic.SETTING)
     assert (handler.__name__ if handler else None) == expected
+
+
+@pytest.mark.asyncio
+async def test_database_failure_closes_websocket():
+    from unittest.mock import AsyncMock
+    from starlette.websockets import WebSocket
+
+    send = AsyncMock()
+    socket = WebSocket({"type": "websocket", "path": "/ws", "headers": []}, AsyncMock(), send)
+    await database_operational_error_handler(socket, OperationalError(None, None, Exception("offline")))
+    send.assert_awaited_once()
+    assert send.call_args.args[0]["type"] == "websocket.close"
+    assert send.call_args.args[0]["code"] == 1011

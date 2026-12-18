@@ -80,7 +80,7 @@ const AdminStatisticsCard = ({
             <span className="truncate text-lg font-bold md:text-xl">{admin.username === 'Total' ? t('admins.total') : admin.username}</span>
           </div>
         </div>
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
           <UserStatisticsCard data={statsToUse} />
           <DeferredDataUsageChart adminUsername={shouldScopeAdminData ? admin.username : undefined} />
         </div>
@@ -88,7 +88,7 @@ const AdminStatisticsCard = ({
     )
 
   return (
-    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
       <UserStatisticsCard data={statsToUse} />
       <DeferredDataUsageChart adminUsername={shouldScopeAdminData ? admin.username : undefined} />
     </div>

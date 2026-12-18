@@ -93,6 +93,7 @@ export default defineConfig({
     },
     VitePWA({
       registerType: 'prompt',
+      manifest: false,
       injectRegister: false,
       workbox: {
         globPatterns: ['**/*.{js,css,ico,png,svg,woff2}'],
