@@ -1,6 +1,43 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ -z ${BASH_SOURCE[0]:-} && ${1:-} == install ]]; then shift; set -- node "$@"; fi
+# Online bootstrap for bash -c. Local installation uses the extracted bundle.
+if [[ -z ${BASH_SOURCE[0]:-} && ( ${1:-} == install || ${1:-} == node ) ]]; then
+  (
+    set -euo pipefail
+    umask 077
+    work=$(mktemp -d)
+    trap 'rm -rf -- "$work"' EXIT
+    if ! command -v python3 >/dev/null; then
+      apt-get update -qq
+      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3
+    fi
+    echo 'FARS PANEL 1.3.2 | Downloading verified release...'
+    curl -fsSL --retry 3 --connect-timeout 15 --max-time 600 --proto '=https' --proto-redir '=https' \
+      https://github.com/FARS-PANEL/FARS/releases/download/v1.3.2/FARS-PANEL-1.3.2.zip -o "$work/release.zip"
+    (cd "$work" && echo '58410dabd16e09b4178d98631cbef2891a366f2870d0257c350425bdacc9098a  release.zip' | sha256sum -c -)
+    python3 -m zipfile -e "$work/release.zip" "$work"
+    root="$work/fars-panel"
+    chmod +x "$root/fars-panel" "$root/"*.sh
+    if [[ $1 == node ]]; then
+      if [[ ${2:-} == --help || ${2:-} == -h ]]; then bash "$root/install-node.sh" --help; exit 0; fi
+      install -d -m 0700 /opt/fars-node-bundles
+      base=$(mktemp -d /opt/fars-node-bundles/v1.3.2.XXXXXXXX)
+      mkdir -p "$base/deploy/installer"
+      cp "$root/install-node.sh" "$base/"
+      cp "$root/deploy/installer/prerequisites.sh" "$base/deploy/installer/"
+      cp -a "$root/deploy/fars-node" "$base/deploy/"
+      shift
+      bash "$base/install-node.sh" install "$@"
+    else
+      bash "$root/install.sh" "$@"
+    fi
+  )
+  exit $?
+fi
+
+
 die() { printf 'FARS PANEL: %s\n' "$*" >&2; exit 1; }
 
 case "${1:-}" in

@@ -1,3 +1,15 @@
+### Install FARS PANEL
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database mysql
+```
+
+### Install FARS Node
+
+```bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ node
+```
+
 > FARS PANEL 1.3.2 · Fresh install from the extracted directory · `sudo bash ./install.sh install --database mysql`
 
 <p align="center">
