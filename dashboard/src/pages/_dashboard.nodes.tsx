@@ -4,7 +4,7 @@ import { useAdmin } from '@/hooks/use-admin'
 import { getDocsUrl } from '@/utils/docs-url'
 import { hasPermission } from '@/utils/rbac'
 import { Plus } from 'lucide-react'
-import { useCallback } from 'react'
+import { createElement, useCallback } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { useCommandCreate } from '@/hooks/use-command-create'
 
@@ -57,7 +57,7 @@ const Settings = () => {
       title: 'nodes.title',
       description: 'manageNodes',
       buttonIcon: canCreateNodes ? Plus : undefined,
-      buttonText: canCreateNodes ? 'nodes.addNode' : undefined,
+      buttonText: canCreateNodes && !admin?.role?.is_owner ? 'nodes.addNode' : undefined,
       onButtonClick: canCreateNodes
         ? () => {
             const event = new CustomEvent('openNodeDialog')
@@ -74,6 +74,7 @@ const Settings = () => {
           <PageHeader {...getPageHeaderProps()} tutorialUrl={getDocsUrl(location.pathname)} />
         </PageTransition>
       )}
+      {admin?.role?.is_owner && location.pathname.replace(/\/$/, '') === '/nodes' && createElement('fars-node-actions')}
       <div className="flex min-h-0 w-full flex-1 flex-col">
         <PageTransition isContentTransition={true} className="flex min-h-0 flex-1 flex-col">
           <Outlet />

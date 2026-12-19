@@ -59,9 +59,11 @@ from .dependencies import (
     get_node_usage_query,
 )
 
+from .fars_deploy import installer
 node_operator = NodeOperation(operator_type=OperatorType.API)
 logger = get_logger("node-router")
 router = APIRouter(tags=["Node"], prefix="/api/node", responses={401: responses._401, 403: responses._403})
+router.add_api_route("/install/ssh", installer, methods=["POST"])
 
 
 async def _node_logs_local(node_id: int, request: Request) -> EventSourceResponse:

@@ -13,6 +13,13 @@ KEYFILE=${UVICORN_SSL_KEYFILE}
 UDS=${UVICORN_UDS}
 DEBUG=${DEBUG:-false}
 
+# Only accept this panel's health contract. Other apps can answer on the same port.
+probe_panel() {
+    local response
+    response=$(curl --noproxy '*' --connect-timeout 3 --max-time 7 "$@" 2>/dev/null) || return 1
+    [[ $response =~ ^[[:space:]]*\{[[:space:]]*\"status\"[[:space:]]*:[[:space:]]*\"ok\"[[:space:]]*\}[[:space:]]*$ ]] || return 1
+    printf '%s\n' "$response"
+}
 # Function to check health via HTTP/HTTPS
 check_http_health() {
     local protocol=$1
@@ -25,7 +32,7 @@ check_http_health() {
         curl_flags="$curl_flags --insecure"
     fi
 
-    curl $curl_flags "${protocol}://${host}:${port}/health" 2>/dev/null
+    probe_panel $curl_flags "${protocol}://${host}:${port}/health" 2>/dev/null
     return $?
 }
 
@@ -38,7 +45,7 @@ check_uds_health() {
     fi
 
     # Use curl with unix socket
-    curl -sf --unix-socket "$socket_path" "http://localhost/health" 2>/dev/null
+    probe_panel -sf --unix-socket "$socket_path" "http://localhost/health" 2>/dev/null
     return $?
 }
 

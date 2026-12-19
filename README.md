@@ -1,4 +1,4 @@
-> FARS PANEL 1.3.1 · Fresh install from the extracted directory · `sudo bash ./install.sh install --database mysql`
+> FARS PANEL 1.3.2 · Fresh install from the extracted directory · `sudo bash ./install.sh install --database mysql`
 
 <p align="center">
   <a href="https://github.com/FARS-PANEL/FARS" target="_blank" rel="noopener noreferrer">
@@ -137,13 +137,13 @@ sudo /opt/fars-panel/compose.sh exec fars-panel fars-panel-cli generate-temp-key
 
 ### Install FARS PANEL Node
 
-Run on the node server with Docker Engine and Compose v2 already installed:
+Extract the same panel ZIP on the node host and run from fars-panel:
 
 ```bash
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install-node.sh)" @ install
+sudo bash install.sh node
 ```
 
-The online installer downloads `FARS-PANEL-node-0.5.1.zip` from release `v0.5.1`.
+The panel and node share one release. Package repositories and image registries must be reachable.
 
 The installer builds the node image from the bundled source and detects the node address automatically and reuses the address of an existing node certificate. Register the node under **Nodes** with **gRPC**, port **62050**, and the certificate and API key from the paths shown by the installer. To install on the panel host, use `sudo fars-panel install-node`.
 

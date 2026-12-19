@@ -71,3 +71,11 @@ backups/
 *.key
 *.sql
 *.sql.gz
+
+!deploy/
+deploy/*
+!deploy/fars-node/
+!deploy/fars-node/**
+!deploy/installer/
+deploy/installer/*
+!deploy/installer/prerequisites.sh

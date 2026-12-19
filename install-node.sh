@@ -10,66 +10,16 @@ case "${1:-}" in
 esac
 [[ $# -le 1 ]] || die 'Enter a single node address.'
 [[ $(id -u) == 0 ]] || die 'Run with sudo.'
-docker compose version >/dev/null || die 'Docker Engine and Compose v2 are required.'
+base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-./install-node.sh}")" && pwd)
+source_dir=$base/deploy/fars-node
+for part in compose.yml Dockerfile go.mod go.sum Makefile; do
+  [[ -s $source_dir/$part ]] || die 'Extract the complete FARS PANEL bundle before installing a node.'
+done
+port=${FARS_NODE_PORT:-62050}
+[[ $port =~ ^[1-9][0-9]{0,4}$ && $port -le 65535 ]] || die 'Invalid node port'
+bash "$base/deploy/installer/prerequisites.sh"
+docker compose version >/dev/null || die 'Docker Compose v2 is required.'
 docker info >/dev/null || die 'Docker Engine is unavailable.'
-
-source_dir=''
-if [[ -f ${BASH_SOURCE[0]:-} ]]; then
-  source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/deploy/fars-node
-fi
-if [[ -z $source_dir || ! -f $source_dir/compose.yml || ! -f $source_dir/go.mod ]]; then
-  ref=${FARS_NODE_REF:-v0.5.1}
-  [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_NODE_REF must be a version tag.'
-  command -v curl >/dev/null || die 'curl is required for online installation.'
-  command -v python3 >/dev/null || die 'Python 3 is required to extract the node release.'
-  cache=/var/lib/fars-node/releases/${ref#v}-auto-address
-  if [[ ! -f $cache/install-node.sh || ! -f $cache/deploy/fars-node/compose.yml || ! -f $cache/deploy/fars-node/go.mod ]]; then
-    umask 077
-    install -d -m 0700 -- /var/lib/fars-node/releases
-    work=$(mktemp -d /var/lib/fars-node/releases/.download.XXXXXX)
-    trap 'rm -rf -- "$work"' EXIT
-    asset=FARS-PANEL-node-${ref#v}.zip
-    curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 --max-filesize 16000000 \
-      --proto '=https' --proto-redir '=https' \
-      "https://github.com/FARS-PANEL/FARS/releases/download/$ref/$asset" -o "$work/node.zip" ||
-      die "Could not download $asset from release $ref."
-    python3 - "$work/node.zip" "$work" <<'PYTHON'
-import shutil
-import stat
-import sys
-import zipfile
-from pathlib import Path, PurePosixPath
-
-prefix = PurePosixPath("fars-panel-node")
-with zipfile.ZipFile(sys.argv[1]) as archive:
-    entries = archive.infolist()
-    if len(entries) > 4000 or sum(entry.file_size for entry in entries) > 64000000:
-        sys.exit("Unexpected node release size")
-    for entry in entries:
-        path = PurePosixPath(entry.filename)
-        kind = stat.S_IFMT(entry.external_attr >> 16)
-        if prefix not in path.parents or ".." in path.parts or "\\" in entry.filename or kind not in (0, stat.S_IFREG, stat.S_IFDIR):
-            sys.exit("Unsafe entry in node release")
-        if entry.is_dir():
-            continue
-        target = Path(sys.argv[2]).joinpath(*path.parts)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with archive.open(entry) as source, target.open("xb") as output:
-            shutil.copyfileobj(source, output)
-        if entry.external_attr >> 16 & 0o111:
-            target.chmod(0o700)
-PYTHON
-    [[ -f $work/fars-panel-node/install-node.sh && -f $work/fars-panel-node/deploy/fars-node/compose.yml &&
-       -f $work/fars-panel-node/deploy/fars-node/go.mod ]] || die 'Node release is incomplete.'
-    if [[ ! -e $cache ]]; then
-      mv -nT -- "$work/fars-panel-node" "$cache"
-    fi
-    [[ -f $cache/install-node.sh && -f $cache/deploy/fars-node/compose.yml && -f $cache/deploy/fars-node/go.mod ]] ||
-      die "Node release cache is incomplete: $cache"
-  fi
-  bash "$cache/install-node.sh" install "$@"
-  exit
-fi
 
 data=/var/lib/fars-node
 umask 077
@@ -143,11 +93,34 @@ else
 fi
 
 if [[ ! -s $data/node.env ]]; then
-  printf 'FARS_NODE_KEY=%s\nFARS_NODE_PORT=62050\nFARS_NODE_DATA=%s\n' \
-    "$(python3 -c 'from uuid import uuid4; print(uuid4())')" "$data" > "$data/node.env"
+  if ss -H -ltn "sport = :$port" | grep -q .; then die 'Node port in use'; fi
+  printf 'FARS_NODE_KEY=%s\nFARS_NODE_PORT=%s\nFARS_NODE_DATA=%s\n' \
+    "$(python3 -c 'from uuid import uuid4; print(uuid4())')" "$port" "$data" > "$data/node.env"
 fi
 
+port=$(sed -n 's/^FARS_NODE_PORT=//p' "$data/node.env")
+[[ $port =~ ^[1-9][0-9]{0,4}$ && $port -le 65535 ]] || die 'Invalid saved port'
+if [[ -n ${FARS_NODE_PORT:-} && $port != "$FARS_NODE_PORT" ]]; then
+  die "Existing installation uses port $port. Configuration preserved."
+fi
+export FARS_NODE_PORT="$port"
 docker compose --env-file "$data/node.env" -p fars-node -f "$source_dir/compose.yml" up -d --build --wait --wait-timeout 90
+python3 - "$port" "$address" <<'CHECK'
+import socket, ssl, sys, time
+ctx = ssl.create_default_context(cafile='/var/lib/fars-node/server.crt')
+ctx.set_alpn_protocols(['h2'])
+for attempt in range(45):
+    try:
+        with socket.create_connection(('127.0.0.1', int(sys.argv[1])), 3) as sock:
+            with ctx.wrap_socket(sock, server_hostname=sys.argv[2]) as tls:
+                if tls.selected_alpn_protocol() == 'h2':
+                    break
+    except OSError:
+        pass
+    time.sleep(2)
+else:
+    sys.exit('Node TLS readiness check failed')
+CHECK
 printf '\nFARS PANEL Node started. Register %s in Nodes with connection type gRPC.\n' "$address"
 grep '^FARS_NODE_PORT=' "$data/node.env"
 printf 'Certificate: %s/server.crt\nAPI key: sudo sed -n "s/^FARS_NODE_KEY=//p" %s/node.env\n' "$data" "$data"

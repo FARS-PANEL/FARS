@@ -2,6 +2,10 @@
 set -euo pipefail
 
 install_dir=$1
+# Also called by previously installed management scripts after copying a release.
+if [[ -f $install_dir/deploy/refresh_env.py && -f $install_dir/.env ]]; then
+  python3 "$install_dir/deploy/refresh_env.py" "$install_dir/.env" "$install_dir/.env.example"
+fi
 launcher=$install_dir/compose.sh
 settings=$install_dir/.installer.env
 database=$(sed -n 's/^FARS_DATABASE=//p' "$settings")

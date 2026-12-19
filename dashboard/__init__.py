@@ -4,7 +4,8 @@ import re
 import subprocess
 from pathlib import Path
 
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse
+from starlette.datastructures import Headers
 from fastapi.staticfiles import StaticFiles
 
 from app import on_startup
@@ -20,6 +21,12 @@ HASHED_ASSET_RE = re.compile(r".+-[A-Za-z0-9_-]{6,}\.[A-Za-z0-9]+$")
 
 class DashboardStaticFiles(StaticFiles):
     async def get_response(self, path, scope):
+        # Only redirect dashboard entry pages. API, assets and subscriptions stay independent.
+        if (dashboard_settings.url_prefix and self.html and path in (".", "", "index.html")
+                and scope["method"] in ("GET", "HEAD")
+                and not dashboard_settings.matches_host(Headers(scope=scope).get("host", ""))):
+            return RedirectResponse(dashboard_settings.public_url, status_code=302,
+                                    headers={"Cache-Control": "no-store"})
         if not advertising_config.is_file():
             return PlainTextResponse(
                 "FARS PANEL dashboard unavailable: missing statics/Ad.ntml.",

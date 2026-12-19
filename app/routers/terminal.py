@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, WebSoc
 from app.db import GetDB
 from app.models.admin import AdminDetails, admin_access_expired
 from app.utils.logger import get_logger
-from config import server_settings
+from config import dashboard_settings, server_settings
 
 from .authentication import get_admin, get_current_session
 
@@ -100,7 +100,7 @@ def _allowed_origin(ws: WebSocket) -> bool:
     origin = _origin_parts(ws.headers.get("origin", ""))
     if origin is None:
         return False
-    expected = server_settings.host_terminal_origin or f"{origin[0]}://{ws.headers.get('host', '')}"
+    expected = server_settings.host_terminal_origin or dashboard_settings.url_prefix or f"{origin[0]}://{ws.headers.get('host', '')}"
     return origin == _origin_parts(expected)
 
 

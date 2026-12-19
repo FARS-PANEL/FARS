@@ -4,7 +4,7 @@ set -euo pipefail
 # Managed by the FARS PANEL installer
 
 install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
-script_version=1.3.1
+script_version=1.3.2
 script_file=${BASH_SOURCE[0]}
 command_dir=${FARS_COMMAND_DIR:-/usr/local/bin}
 
@@ -510,7 +510,7 @@ panel_image_reference() {
 }
 
 update_panel() (
-  local stage source_dir image=fars-panel:1.3.1 managed=true check=false relocated_project=false resolved_project='' containers
+  local stage source_dir image=fars-panel:1.3.2 managed=true check=false relocated_project=false resolved_project='' containers
   local -a ids=()
   if [[ ${1:-} == --check ]]; then check=true; shift; fi
   if [[ $# -eq 2 && $1 == --from ]]; then
@@ -574,6 +574,15 @@ if not url or not url.startswith(("mysql://", "mysql+")):
     verify_relocated_mounts
   fi
   printf 'Validated local release: %s\nPanel directory: %s\nImage: %s\n' "$source_dir" "${discovered_dir:-$install_dir}" "$image"
+  local env_root=${discovered_dir:-$install_dir}
+  if $managed; then env_root=$install_dir; fi
+  if [[ $env_root == */deploy/installer && -f ${env_root%/deploy/installer}/.installer.env ]]; then
+    env_root=${env_root%/deploy/installer}
+  fi
+  local env_tool="$stage/source/deploy/refresh_env.py"
+  if [[ -f $env_tool && -f $env_root/.env ]]; then
+    python3 "$env_tool" "$env_root/.env" "$stage/source/.env.example" --check
+  fi
   if $check; then
     printf 'Check complete. No update was applied.\n'
     return 0
@@ -588,6 +597,9 @@ if not url or not url.startswith(("mysql://", "mysql+")):
     local container security terminal_repair=$stage/source/deploy/terminal/repair-compose-owner.sh
     container=$(compose ps --all -q fars-panel)
     [[ -n $container && $container != *$'\n'* ]] || die 'Expected exactly one existing panel container.'
+    if [[ -f $env_tool && -f $env_root/.env ]]; then
+      python3 "$env_tool" "$env_root/.env" "$stage/source/.env.example"
+    fi
     install_global_command "$stage/source/fars-panel"
     if [[ -f $terminal_repair && -d /run/systemd/system ]] &&
       security=$(docker info --format '{{json .SecurityOptions}}') &&
@@ -622,6 +634,11 @@ SWITCH
   if [[ -f $stage/source/deploy/installer/enable-tools.sh ]]; then
     install -m 644 -- "$stage/source/deploy/installer/enable-tools.sh" "$install_dir/deploy/installer/enable-tools.sh"
   fi
+  for helper in prerequisites.sh panel-host.nginx.example; do
+    if [[ -f $stage/source/deploy/installer/$helper ]]; then
+      install -m 644 "$stage/source/deploy/installer/$helper" "$install_dir/deploy/installer/$helper"
+    fi
+  done
   rm -rf -- "$stage/source/deploy/installer"
   cp -a -- "$stage/source/." "$install_dir/"
   chmod 755 -- "$install_dir/fars-panel"
@@ -742,7 +759,7 @@ volume_tool() {
   shift
   docker run --rm -i --network none \
     --mount "type=volume,source=fars-panel_${volume},target=/volume" \
-    --entrypoint /bin/sh fars-panel:1.3.1 "$@"
+    --entrypoint /bin/sh fars-panel:1.3.2 "$@"
 }
 
 recovery_source() {
@@ -2110,7 +2127,7 @@ apply_panel_certificate() (
   trap 'rm -rf -- "$stage"' EXIT
   install -m 600 -- "$cert_dir/fullchain.pem" "$cert_dir/privkey.pem" "$stage/"
   cp -p -- "$env_file" "$stage/previous.env"
-  target=/var/lib/pasarguard/panel-tls/$(openssl rand -hex 12)
+  target=/var/lib/fars-panel/panel-tls/$(openssl rand -hex 12)
 
   tar -C "$stage" -cf - fullchain.pem privkey.pem |
     compose run --rm --no-deps -T --entrypoint sh fars-panel -ec '

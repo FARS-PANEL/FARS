@@ -31,3 +31,7 @@
  .dashboard-scroll :is(.fs-summary,.insights)>div{transition:border-color .2s,transform .2s}
  .dashboard-scroll :is(.fs-summary,.insights)>div:hover{transform:translateY(-2px);border-color:var(--fp-tone)}
 }
+
+.dashboard-scroll .fp-head,
+.dashboard-scroll[data-page] .fp-head { border-block-end: 0; }
+.dashboard-scroll .fp-head::after { content: none; }

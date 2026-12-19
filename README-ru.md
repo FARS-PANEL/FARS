@@ -1,4 +1,4 @@
-> FARS PANEL 1.3.1 · Fresh install from the extracted directory · `sudo bash ./install.sh install --database mysql`
+> FARS PANEL 1.3.2 · Fresh install from the extracted directory · `sudo bash ./install.sh install --database mysql`
 
 <p align="center">
   <a href="https://github.com/FARS-PANEL/FARS" target="_blank" rel="noopener noreferrer">

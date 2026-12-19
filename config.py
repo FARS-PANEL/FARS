@@ -98,6 +98,37 @@ class ServerSettings(EnvSettings):
 
 
 class DashboardSettings(EnvSettings):
+    url_prefix: str = Field(default="", validation_alias="PANEL_URL_PREFIX")
+
+    @field_validator("url_prefix")
+    @classmethod
+    def validate_public_origin(cls, value: str) -> str:
+        import re
+        from urllib.parse import urlsplit
+
+        value = value.strip()
+        if not value:
+            return ""
+        if not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?/?", value):
+            raise ValueError("PANEL_URL_PREFIX must be an HTTPS origin without a path")
+        parsed = urlsplit(value)
+        host = parsed.hostname or ""
+        if len(host) > 253 or not all(
+            re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+            for label in host.split(".")
+        ) or parsed.port == 0:
+            raise ValueError("Invalid panel host or port")
+        return f"https://{host}" + (f":{parsed.port}" if parsed.port not in (443, None) else "")
+
+    def matches_host(self, host: str) -> bool:
+        authority = host.lower().removesuffix(":443")
+        return bool(self.url_prefix) and authority == self.url_prefix.removeprefix("https://")
+
+    @property
+    def public_url(self) -> str:
+        return self.url_prefix + "/" + self.path.strip("/") + ("/" if self.path.strip("/") else "")
+
+
     path: str = Field(default="/dashboard/", validation_alias="DASHBOARD_PATH")
     vite_base_api: str = Field(default="/", validation_alias="VITE_BASE_API")
 
@@ -145,6 +176,7 @@ class CorsSettings(EnvSettings):
 
 
 class SubscriptionEnvSettings(EnvSettings):
+    url_prefix: str = Field(default="", validation_alias="XRAY_SUBSCRIPTION_URL_PREFIX")
     xray_path: str = Field(default="", validation_alias="XRAY_SUBSCRIPTION_PATH")
     fallback_path: str = Field(default="sub", validation_alias="SUBSCRIPTION_PATH")
     external_config: str = Field(default="", validation_alias="EXTERNAL_CONFIG")

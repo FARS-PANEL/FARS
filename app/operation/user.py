@@ -224,7 +224,7 @@ class UserOperation(BaseOperation):
         url_prefix = (
             user.admin.sub_domain.replace("*", salt)
             if user.admin and user.admin.sub_domain
-            else (settings.url_prefix).replace("*", salt)
+            else (subscription_env_settings.url_prefix.strip().rstrip("/") or settings.url_prefix).replace("*", salt)
         )
         token = await create_subscription_token(user.id)
         return f"{url_prefix}/{subscription_env_settings.path}/{token}"

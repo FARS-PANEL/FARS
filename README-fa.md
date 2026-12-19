@@ -1,4 +1,4 @@
-> FARS PANEL 1.3.1 · نصب تازه از پوشهٔ استخراج‌شده · `sudo bash ./install.sh install --database mysql`
+> FARS PANEL 1.3.2 · نصب تازه از پوشهٔ استخراج‌شده · `sudo bash ./install.sh install --database mysql`
 
 <p align="center">
   <a href="https://github.com/FARS-PANEL/FARS" target="_blank" rel="noopener noreferrer">
@@ -215,7 +215,7 @@ sudo bash ./fars-panel install-script
 `install-node.sh` و `deploy/fars-node` را دارد، اجرا کنید:
 
 ```bash
-sudo bash install-node.sh install
+sudo bash install.sh node
 ```
 
 نصب‌کننده ایمیج نود را از سورس داخل بسته می‌سازد. روی سرور پنل گزینهٔ

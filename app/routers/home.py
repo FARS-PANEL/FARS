@@ -1,5 +1,5 @@
-from fastapi import APIRouter, status
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Request, status
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.templates import render_template
 from config import dashboard_settings, template_settings
@@ -9,7 +9,9 @@ router = APIRouter()
 
 
 @router.get("/", response_class=HTMLResponse)
-async def base():
+async def base(request: Request):
+    if DASHBOARD_ROUTE and dashboard_settings.matches_host(request.headers.get("host", "")):
+        return RedirectResponse(dashboard_settings.public_url, status_code=302, headers={"Cache-Control": "no-store"})
     return render_template(template_settings.home_page_template)
 
 

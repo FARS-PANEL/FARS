@@ -36,6 +36,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && update-ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
+RUN /usr/local/bin/python -m pip install --no-cache-dir --target=/opt/fars-ssh paramiko==4.0.0
+
+RUN ln -s /var/lib/pasarguard /var/lib/fars-panel
+
 COPY cli_wrapper.sh /usr/bin/fars-panel-cli
 RUN chmod +x /usr/bin/fars-panel-cli
 

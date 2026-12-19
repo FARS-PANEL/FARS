@@ -4,6 +4,7 @@ set -euo pipefail
 usage() {
   printf 'Usage: %s install [--database mysql] [--no-logs]\n' "${0##*/}"
   printf '       %s repair-menu\n' "${0##*/}"
+  printf '       %s node [IPv4 or DNS name]\n' "${0##*/}"
   printf 'Optional environment variables: FARS_INSTALL_DIR, FARS_PANEL_PORT, FARS_REF, FARS_COMMAND_DIR\n'
 }
 
@@ -12,10 +13,12 @@ die() {
   exit 1
 }
 
-step() {
-  printf '\n[FARS PANEL] %s\n' "$*"
-}
 
+if [[ ${1:-} == node ]]; then
+  if [[ ${2:-} == --help || ${2:-} == -h ]]; then usage; exit 0; fi
+  shift
+  exec bash "$(dirname -- "${BASH_SOURCE[0]}")/install-node.sh" install "$@"
+fi
 repair_menu=false
 if [[ ${1:-} == repair-menu ]]; then
   [[ $# -eq 1 ]] || { usage >&2; exit 2; }
@@ -24,7 +27,6 @@ if [[ ${1:-} == repair-menu ]]; then
 fi
 
 database=mysql
-show_logs=true
 if [[ ${1:-} == install ]]; then
   shift
   while [[ $# -gt 0 ]]; do
@@ -35,7 +37,7 @@ if [[ ${1:-} == install ]]; then
         database=$2
         shift
         ;;
-      -n|--no-logs) show_logs=false ;;
+      -n|--no-logs) : ;;
       *) usage >&2; exit 2 ;;
     esac
     shift
@@ -53,7 +55,7 @@ image=mysql:8.4
 
 install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
 panel_port=${FARS_PANEL_PORT:-8000}
-ref=${FARS_REF:-v1.3.1}
+ref=${FARS_REF:-v1.3.2}
 [[ $install_dir == /* && $install_dir != / ]] || die 'FARS_INSTALL_DIR must be an absolute installation directory.'
 [[ $panel_port =~ ^[1-9][0-9]{0,4}$ && $panel_port -le 65535 ]] || die 'Invalid FARS_PANEL_PORT.'
 [[ $ref =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ && $ref != *..* ]] || die 'Invalid FARS_REF.'
@@ -133,7 +135,44 @@ if $repair_menu; then
   exit 0
 fi
 
-step "Installation settings: $database on port $panel_port"
+
+exec 3>&1 4>&2
+log=$(mktemp /var/log/fars-install.XXXXXXXX 2>/dev/null || mktemp)
+exec >>"$log" 2>&1
+export DEBIAN_FRONTEND=noninteractive
+current=''
+finish_step() {
+  if [[ -n $current ]]; then
+    if [[ -t 3 ]]; then
+      local color=92
+      [[ ${1:-OK} == OK ]] || color=91
+      printf '\r  %-24s  \033[%sm%s\033[0m\033[K\n' "$current" "$color" "${1:-OK}" >&3
+    else
+      printf ' %s\n' "${1:-OK}" >&3
+    fi
+    current=''
+  fi
+}
+step() {
+  finish_step
+  current=${1:0:32}
+  printf '  %-24s  Installing...' "$current" >&3
+  printf '\n[%s]\n' "$current" >>"$log"
+}
+finish_install() {
+  local rc=$?
+  if (( rc )); then
+    finish_step FAILED
+    printf '\nInstallation failed. Log: %s\n' "$log" >&4
+  else
+    finish_step
+  fi
+  cleanup
+  exit "$rc"
+}
+trap finish_install EXIT
+printf '\n  FARS PANEL   /   1.3.2\n  01  Prerequisites\n\n' >&3
+
 prepare_low_memory_host() (
   local memory swap available swap_file=/swap-fars-panel
   read -r memory swap < <(awk '/^MemTotal:/ {mem=$2} /^SwapTotal:/ {swap=$2} END {print mem, swap}' /proc/meminfo)
@@ -162,12 +201,15 @@ prepare_low_memory_host() (
   if ! awk -v file="$swap_file" '$1 == file {found=1} END {exit !found}' /etc/fstab; then
     printf '\n%s none swap sw 0 0\n' "$swap_file" >> /etc/fstab || return 1
   fi
-  step "Swap is enabled for this low-memory server"
+  echo "Swap enabled"
 )
 
-step "Checking Docker Engine and Compose"
+step "System prerequisites"
+if [[ $EUID == 0 && -f $source_dir/deploy/installer/prerequisites.sh ]]; then
+  bash "$source_dir/deploy/installer/prerequisites.sh"
+fi
 missing_tools=()
-for tool in curl openssl python3; do
+for tool in curl openssl python3 tar; do
   command -v "$tool" >/dev/null || missing_tools+=("$tool")
 done
 if ! command -v crontab >/dev/null && [[ $(id -u) == 0 ]] && command -v apt-get >/dev/null; then
@@ -176,10 +218,14 @@ fi
 if (( ${#missing_tools[@]} )); then
   [[ $(id -u) == 0 ]] && command -v apt-get >/dev/null ||
     die "Missing system packages: ${missing_tools[*]}. Automatic setup needs root and apt-get."
-  step "Installing required system packages: ${missing_tools[*]}"
+  step "Package index"
   apt-get update
-  apt-get install -y --no-install-recommends ca-certificates "${missing_tools[@]}"
+  for package in ca-certificates "${missing_tools[@]}"; do
+    step "$package"
+    apt-get install -y --no-install-recommends "$package"
+  done
 fi
+step "Docker + Compose v2"
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
   [[ $(id -u) == 0 ]] || die 'Installing Docker requires root. Rerun with sudo.'
   docker_os=$(
@@ -212,6 +258,7 @@ if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; t
 fi
 docker info >/dev/null 2>&1 || die 'Docker Engine is unavailable. Start Docker and check your permissions.'
 docker compose version >/dev/null 2>&1 || die 'Docker Compose v2 is required.'
+finish_step
 if ! prepare_low_memory_host; then
   printf 'FARS PANEL: Could not configure swap automatically. Low memory may prevent startup.\n' >&2
 fi
@@ -278,7 +325,7 @@ if [[ ! -f $install_dir/.installer.env ]]; then
   elif [[ -n $source_dir ]]; then
     die 'Run install.sh from the complete extracted FARS PANEL bundle.'
   else
-    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag, such as v1.3.1.'
+    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag, such as v1.3.2.'
     release_zip="FARS-PANEL-${ref#v}.zip"
     step "Downloading the prepared FARS PANEL release $ref"
     curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 --proto '=https' --proto-redir '=https' \
@@ -340,7 +387,72 @@ PYTHON
   fi
   [[ -f $work/source/dashboard/build/index.html ]] || die 'Dashboard build did not produce index.html.'
 
-  password=$(openssl rand -hex 24)
+  finish_step
+  args=()
+  dashboard_path=/dashboard/
+  password=''
+  {
+  if [[ -t 0 ]] || { [[ -t 3 ]] && { exec </dev/tty; } 2>/dev/null; }; then
+    while true; do
+      printf '\n  02  Panel security\n\n  1) Domain SSL   /   Let’s Encrypt (ports 80 + 443)\n  2) IPv4 SSL     /   Self-signed (browser warning)\n  3) No SSL       /   Local HTTP only\n\n'
+      read -r -p '  Select [1-3]: ' choice || break
+      case "$choice" in
+        1)
+          read -r -p '  Panel domain: ' host || break
+          read -r -p '  Contact email: ' email || break
+          if [[ ! $host =~ ^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$ || ! $email =~ ^[^[:space:]@]+@[^[:space:]@]+\.[a-zA-Z]{2,}$ ]]; then
+            echo '  Invalid domain or email. Try again.'
+            continue
+          fi
+          args=(ssl "$host" "$email" --panel)
+          ;;
+        2)
+          read -r -p '  Panel IPv4: ' host || break
+          if ! python3 -c 'import ipaddress,sys;ipaddress.IPv4Address(sys.argv[1])' "$host" 2>/dev/null; then
+            echo '  Invalid IPv4. Try again.'
+            continue
+          fi
+          args=(ssl-ip "$host")
+          ;;
+        3) break ;;
+        *) continue ;;
+      esac
+      break
+
+    done
+    printf '\n\033[96m  03  MySQL · Panel account\033[0m\n'
+    while true; do
+      IFS= read -rs -p '  Password [Enter = generate]: ' password || exit 1
+      printf '\n'
+      if [[ $password != *"'"* && $password != *'\'* && ${#password} -le 128 ]]; then break; fi
+      echo "  Max 128 characters. Avoid single quotes and backslashes."
+    done
+    printf '\n\033[96m  04  Panel settings\033[0m\n'
+    while true; do
+      read -r -p "  Local panel port [$panel_port]: " value || exit 1
+      value=${value:-$panel_port}
+      if [[ $value =~ ^[1-9][0-9]{0,4}$ && $value -le 65535 && $value != 443 && $value != 80 ]] &&
+         python3 -c 'import socket,sys;socket.socket().bind(("127.0.0.1",int(sys.argv[1])))' "$value" 2>/dev/null; then
+        panel_port=$value
+        break
+      fi
+      echo "  Reserved, busy or invalid port."
+    done
+    while true; do
+      read -r -p '  Panel path [/dashboard/]: ' value || exit 1
+      value=${value:-dashboard}
+      value=${value#/}; value=${value%/}
+      if [[ $value =~ ^[a-zA-Z0-9_-]{1,64}$ && ! $value =~ ^(api|statics|sub|health|docs|redoc)$ ]]; then
+        dashboard_path="/$value/"
+        break
+      fi
+      echo "  Use one path segment with letters, digits, - or _."
+    done
+  fi
+  } >&3 2>&4
+  [[ -n $password ]] || password=$(openssl rand -hex 24)
+  encoded=$(printf %s "$password" | python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.stdin.read(),safe=""))')
+  password="'$password'"
   root_password=$(openssl rand -hex 24)
   phpmyadmin_key=$(openssl rand -hex 32)
   phpmyadmin_reader=$(openssl rand -hex 32)
@@ -355,15 +467,21 @@ PYTHON
     [[ ${phpmyadmin_url%/} != "$panel_origin" ]] ||
       die 'phpMyAdmin and the panel require separate HTTPS origins.'
   fi
-  database_url="mysql+asyncmy://fars_panel:$password@database:3306/fars_panel"
+  database_url="mysql+asyncmy://fars_panel:$encoded@database:3306/fars_panel"
 
   step "Writing the panel and database settings"
   (
     umask 077
-    sed -E '/^[[:space:]]*(UVICORN_HOST|UVICORN_PORT|SQLALCHEMY_DATABASE_URL)[[:space:]]*=/d' \
+    sed -E '/^[[:space:]]*(UVICORN_HOST|UVICORN_PORT|DASHBOARD_PATH|SQLALCHEMY_DATABASE_URL)[[:space:]]*=/d' \
       "$work/source/.env.example" > "$work/source/.env"
     printf '\n# Values generated by the installer\nUVICORN_HOST=0.0.0.0\nUVICORN_PORT=8000\nSQLALCHEMY_DATABASE_URL=%s\n' \
       "$database_url" >> "$work/source/.env"
+    if [[ -n ${PANEL_URL_PREFIX:-} ]]; then
+      [[ $PANEL_URL_PREFIX =~ ^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?/?$ ]] || die 'Invalid PANEL_URL_PREFIX'
+      sed -i '/^[[:space:]]*PANEL_URL_PREFIX[[:space:]]*=/d' "$work/source/.env"
+      printf 'PANEL_URL_PREFIX=%s\n' "${PANEL_URL_PREFIX%/}" >> "$work/source/.env"
+    fi
+    printf 'DASHBOARD_PATH=%s\n' "$dashboard_path" >> "$work/source/.env"
     printf 'FARS_DATABASE=%s\nPANEL_PORT=%s\nDB_IMAGE=%s\nDB_PASSWORD=%s\nDB_ROOT_PASSWORD=%s\n' \
       "$database" "$panel_port" "$image" "$password" "$root_password" > "$work/source/.installer.env"
     if [[ -n ${phpmyadmin_key:-} ]]; then
@@ -394,6 +512,7 @@ if [[ ! -x $install_dir/compose.sh ]]; then
   chmod 755 "$install_dir/compose.sh"
 fi
 if [[ -f $install_dir/deploy/installer/enable-tools.sh ]]; then
+  step "Panel tools"
   bash "$install_dir/deploy/installer/enable-tools.sh" "$install_dir"
 fi
 step "Registering the fars-panel command"
@@ -413,51 +532,43 @@ if grep -Fq 'deploy/phpmyadmin/compose.yml' "$install_dir/compose.sh"; then
   bash "$install_dir/deploy/phpmyadmin/provision-reader.sh" "$install_dir"
 fi
 
-printf '\nFARS PANEL (%s) is running at http://127.0.0.1:%s/dashboard/\n' "$database" "$panel_port"
-printf 'Management menu: sudo fars-panel\n'
-printf 'Owner setup key: sudo fars-panel owner-key\n'
-printf 'Logs: sudo %q logs -f fars-panel\n' "$install_dir/compose.sh"
 
-if $fresh_install && [[ -t 0 ]]; then
-  step "Choose HTTPS for the panel"
-  printf '%s\n' '1) SSL for a domain (Let’s Encrypt)' \
-    '2) SSL for an IPv4 address (self-signed)' '3) Without SSL (localhost HTTP)'
-  while true; do
-    read -r -p 'Choose [1–3, default 3]: ' tls_choice || break
-    case "${tls_choice:-3}" in
-      1)
-        if ! FARS_INSTALL_DIR=$install_dir bash "$install_dir/fars-panel" ssl; then
-          printf 'FARS PANEL: Domain SSL setup failed. See the error above.\n' >&2
-        fi
-        break
-        ;;
-      2)
-        read -r -p 'IPv4 address: ' panel_ip || break
-        if ! FARS_INSTALL_DIR=$install_dir bash "$install_dir/fars-panel" ssl-ip "$panel_ip"; then
-          printf 'FARS PANEL: IPv4 SSL setup failed. See the error above.\n' >&2
-        fi
-        break
-        ;;
-      3) break ;;
-      *) printf 'Choose 1, 2, or 3.\n' ;;
-    esac
-  done
-  if "$install_dir/compose.sh" exec -T fars-panel /code/healthcheck.sh >/dev/null 2>&1 &&
-      read -r -p 'Install the optional node now? [y/N] ' install_node &&
-      [[ $install_node == [yY] ]]; then
-    step "Installing the node after the panel"
-    if ! FARS_INSTALL_DIR=$install_dir bash "$install_dir/fars-panel" install-node; then
-      printf 'FARS PANEL: Node installation failed. See the error above.\n' >&2
-    fi
+finish_step
+exec >&3 2>&4
+printf '\n  FARS PANEL installed   OK\n'
+if $fresh_install; then
+  panel_url="http://127.0.0.1:$panel_port$dashboard_path"
+  if (( ${#args[@]} )); then
+      step "Panel SSL"
+      if FARS_INSTALL_DIR=$install_dir bash "$install_dir/fars-panel" "${args[@]}" >>"$log" 2>&1; then
+        finish_step
+        panel_url="https://$host$dashboard_path"
+      else
+      finish_step FAILED
+      printf '  Check DNS, ports and SSL settings. Log: %s\n' "$log" >&4
+      if grep -Eq '^UVICORN_SSL_CERTFILE=/' "$install_dir/.env"; then
+        echo '  Local TLS configured. Public HTTPS could not be verified.' >&4
+        exit 1
+      fi
+      exit 1
+      fi
+  fi
+  if [[ -n ${PANEL_URL_PREFIX:-} ]]; then panel_url="${PANEL_URL_PREFIX%/}$dashboard_path"; fi
+  printf '  Panel: %s\n' "$panel_url"
+  if [[ -t 0 ]] && read -r -p '  Install optional node now? [y/N] ' node && [[ $node == [yY] ]]; then
+    while true; do
+      read -r -p '  Node gRPC port [62050]: ' node_port || exit 1
+      node_port=${node_port:-62050}
+      if [[ $node_port =~ ^[1-9][0-9]{0,4}$ && $node_port -le 65535 ]] &&
+        python3 -c 'import socket,sys;socket.socket().bind(("0.0.0.0",int(sys.argv[1])))' "$node_port" 2>/dev/null; then break; fi
+      echo '  Invalid or occupied port.'
+    done
+    step "FARS Node"
+    FARS_NODE_PORT=${node_port:-62050} bash "$install_dir/install-node.sh" install >>"$log" 2>&1
+    finish_step
+    printf '  Manual registration · gRPC\n'
+    cat /var/lib/fars-node/server.crt
+    sed -n 's/^FARS_NODE_KEY=/  API key: /p;s/^FARS_NODE_PORT=/  Node port: /p' /var/lib/fars-node/node.env
   fi
 fi
-
-if $show_logs; then
-  step "Panel logs"
-  if [[ -t 0 && -t 1 ]]; then
-    printf 'Press Ctrl+C to stop following logs.\n'
-    "$install_dir/compose.sh" logs --tail 80 --follow fars-panel
-  else
-    "$install_dir/compose.sh" logs --tail 80 fars-panel
-  fi
-fi
+printf '  Management: sudo fars-panel\n  Owner key: sudo fars-panel owner-key\n'
