@@ -41,7 +41,6 @@ Usage: fars-panel [command]
   edit-env              Edit the panel environment
   ssl [DOMAIN EMAIL]    Issue a certificate and optionally apply it to the panel
   ssl-status            Show issued certificates and expiry dates
-  public-port PORT      Change the managed HTTPS listener
   ssl-ip IP             Apply a self-signed certificate for an IPv4 address
   dependencies          Install missing host packages and prepare local build dependencies
   version-script        Show the management script version
@@ -1868,91 +1867,15 @@ sys.exit(not delivered)
   esac
 }
 
-public_port_change() (
-  set -euo pipefail
-  [[ $EUID == 0 && $# == 1 && $1 =~ ^[1-9][0-9]{0,4}$ && $1 -le 65535 && $1 != 80 ]] || die 'Usage: sudo bash fars-panel public-port PORT (80 reserved)'
-  local new=$1 env="$install_dir/.installer.env" manager="$install_dir/fars-panel"
-  [[ -f $env && ! -L $env && -x $install_dir/compose.sh && -f $manager ]] || die 'Managed installation required'
-  umask 077
-  exec 8>/run/lock/fars-panel-port.lock
-  flock -n 8 || die 'Port change already in progress'
-  local old local_port config domain backup path
-  old=$(sed -n 's/^FARS_HTTPS_PORT=//p' "$env")
-  old=${old:-443}
-  local_port=$(sed -n 's/^PANEL_PORT=//p' "$env")
-  [[ $old =~ ^[0-9]+$ && $local_port =~ ^[0-9]+$ ]] || die 'Invalid installation metadata'
-  [[ $old != "$new" ]] || { echo "Already configured on $new"; exit 0; }
-  local files=() f
-  for f in /etc/nginx/conf.d/fars-panel-*.conf; do
-    [[ -f $f && ! -L $f ]] || continue
-    if grep -Fxq "    listen $old ssl;" "$f" && grep -Fxq "        proxy_pass https://127.0.0.1:$local_port;" "$f"; then files+=("$f"); fi
-  done
-  (( ${#files[@]} == 1 )) || die 'Expected exactly one managed HTTPS configuration'
-  config=${files[0]}
-  domain=${config##*/fars-panel-}; domain=${domain%.conf}
-  [[ $domain =~ ^[a-zA-Z0-9.-]+$ ]] && grep -Fxq "    server_name $domain;" "$config" || die 'Unexpected server name'
-  [[ $(grep -cE '^\s*listen ' "$config") == 1 ]] || die 'Custom listeners found'
-  nginx -t
-  [[ $("$install_dir/compose.sh" port fars-panel 8000) == "127.0.0.1:$local_port" ]] || die 'Unexpected Docker binding'
-  local next=$local_port
-  if [[ $new == "$local_port" ]]; then
-    next=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
-  else
-    python3 -c 'import socket,sys;socket.socket().bind(("0.0.0.0",int(sys.argv[1])))' "$new"
-  fi
-  backup=$(mktemp -d /var/backups/fars-port.XXXXXXXX)
-  cp -p "$config" "$env" "$manager" "$backup/"
-  printf 'Backup: %s\n' "$backup"
-  restart_panel(){ "$install_dir/compose.sh" up -d --no-deps --force-recreate --no-build --wait --wait-timeout 240 fars-panel; }
-  rollback(){
-    local rc=$?
-    trap - EXIT
-    set +e
-    echo "Port change failed. Restoring from $backup" >&2
-    cp -p "$backup/.installer.env" "$env"
-    cp -p "$backup/fars-panel" "$manager"
-    cp -p "$backup/${config##*/}" "$config"
-    nginx -t && systemctl reload nginx
-    sleep 1
-    if [[ $next != "$local_port" ]]; then restart_panel; fi
-    exit "$rc"
-  }
-  trap rollback EXIT
-  trap 'exit 130' INT TERM
-  sed -i -e "/^FARS_HTTPS_PORT=/d" -e "s/^PANEL_PORT=.*/PANEL_PORT=$next/" "$env"
-  printf '\nFARS_HTTPS_PORT=%s\n' "$new" >> "$env"
-  sed -i -e "s/listen $old ssl;/listen $new ssl;/" -e "s|proxy_pass https://127[.]0[.]0[.]1:$local_port;|proxy_pass https://127.0.0.1:$next;|" -e 's/Host \$host;/Host $http_host;/' "$config"
-  nginx -t
-  if [[ $next != "$local_port" ]]; then restart_panel; fi
-  systemctl reload nginx
-  path=$(sed -n 's/^DASHBOARD_PATH=//p' "$install_dir/.env")
-  path=${path:-/dashboard/}
-  [[ $path =~ ^/[a-zA-Z0-9_-]+/$ ]] || path=/dashboard/
-  local ca
-  ca=$(awk '$1=="ssl_certificate"{sub(/;$/,"",$2);print $2}' "$config")
-  curl --noproxy '*' -fsS --retry 5 --retry-connrefused --max-time 10 --cacert "$ca" --connect-to "$domain:$new:127.0.0.1:$new" "https://$domain:$new$path" -o /dev/null
-  if [[ ! $script_file -ef $manager ]]; then install -m755 "$script_file" "$manager"; fi
-  trap - EXIT INT TERM
-  printf 'OK  https://%s:%s%s\n' "$domain" "$new" "$path"
-)
-
 configure_public_https() (
   local domain=$1 cert_dir=$2 upstream port stage directory=/etc/nginx/conf.d
   local config=$directory/fars-panel-$1.conf upstream_name=$1
-  local public=443 path=/dashboard/
-  if [[ -f $install_dir/.installer.env ]]; then
-    public=$(sed -n 's/^FARS_HTTPS_PORT=//p' "$install_dir/.installer.env")
-    public=${public:-443}
-    path=$(sed -n 's/^DASHBOARD_PATH=//p' "$install_dir/.env")
-    path=${path:-/dashboard/}
-  fi
-  [[ $public =~ ^[1-9][0-9]{0,4}$ && $public -le 65535 ]] || return 1
   local trust=/etc/ssl/certs/ca-certificates.crt
-  local -a probe_options=(--resolve "$domain:$public:127.0.0.1")
+  local -a probe_options=(--resolve "$domain:443:127.0.0.1")
   if [[ ${3:-public} == private ]]; then
     trust=$cert_dir/fullchain.pem
     upstream_name=fars-panel
-    probe_options=(--cacert "$trust" --connect-to "$domain:$public:127.0.0.1:$public")
+    probe_options=(--cacert "$trust" --connect-to "$domain:443:127.0.0.1:443")
   fi
   upstream=$(compose port fars-panel 8000) || return 1
   [[ $upstream =~ ^127\.0\.0\.1:([0-9]+)$ ]] || {
@@ -1961,8 +1884,8 @@ configure_public_https() (
   }
   port=${BASH_REMATCH[1]}
   if ! command -v nginx >/dev/null; then
-    if [[ -n $(ss -H -ltn "sport = :$public") ]]; then
-      printf "Port $public already has a listener. Configure that service for %s.\n" "$domain" >&2
+    if [[ -n $(ss -H -ltn 'sport = :443') ]]; then
+      printf 'Port 443 already has a listener. Configure that service for %s.\n' "$domain" >&2
       return 1
     fi
     apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nginx || return 1
@@ -1977,7 +1900,7 @@ configure_public_https() (
     trap 'rm -f -- "$stage"' EXIT
     cat > "$stage" <<NGINX
 server {
-    listen $public ssl;
+    listen 443 ssl;
     server_name $domain;
     ssl_certificate $cert_dir/fullchain.pem;
     ssl_certificate_key $cert_dir/privkey.pem;
@@ -1989,7 +1912,7 @@ server {
         proxy_ssl_trusted_certificate $trust;
         proxy_ssl_verify_depth 3;
         proxy_http_version 1.1;
-        proxy_set_header Host \$http_host;
+        proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-Proto https;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header Upgrade \$http_upgrade;
@@ -2003,8 +1926,8 @@ NGINX
       return 1
     fi
   fi
-  curl -fsS --max-time 10 "${probe_options[@]}" "https://$domain:$public/health" >/dev/null || return 1
-  printf 'Panel HTTPS: https://%s:%s%s\n' "$domain" "$public" "$path"
+  curl -fsS --max-time 10 "${probe_options[@]}" "https://$domain/health" >/dev/null || return 1
+  printf 'Panel HTTPS: https://%s/dashboard/\n' "$domain"
 )
 
 ssl_status() (
@@ -2159,7 +2082,7 @@ issue_ssl() (
     publish_inbound_certificate "$domain"
     return
   fi
-  if [[ ${3:-} != --panel ]] && ! confirm 'Apply the certificate, recreate the panel container, and configure Nginx on the configured HTTPS port?'; then
+  if [[ ${3:-} != --panel ]] && ! confirm 'Apply the certificate, recreate the panel container, and configure Nginx on port 443?'; then
     return 0
   fi
 
@@ -2257,7 +2180,7 @@ sys.exit(0 if env.get("UVICORN_SSL_CERTFILE") == f"{directory}/fullchain.pem"
       if compose exec -T fars-panel /code/healthcheck.sh >/dev/null 2>&1; then
         printf 'HTTPS certificate configured for %s.\n' "$domain"
         if ! configure_public_https "$domain" "$cert_dir" "$ca_type"; then
-          printf 'FARS PANEL: Local HTTPS is healthy. Could not verify public HTTPS through Nginx on the configured HTTPS port.\n' >&2
+          printf 'FARS PANEL: Local HTTPS is healthy. Could not verify public HTTPS through Nginx on port 443.\n' >&2
           return 1
         fi
         return 0
@@ -2512,7 +2435,6 @@ run_command() {
     web-job) panel_web_job "$@" ;;
     web-job-worker) panel_web_job_worker "$@" ;;
     ssl-status) [[ $# -eq 0 ]] || die 'Usage: fars-panel ssl-status'; ssl_status ;;
-    public-port) public_port_change "$@" ;;
     ssl-ip) issue_ip_ssl "$@" ;;
     dependencies) repair_dependencies "$@" ;;
     restore) restore "$@" ;;
