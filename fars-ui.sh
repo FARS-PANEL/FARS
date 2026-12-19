@@ -20,7 +20,7 @@ ui_init(){
     *) tick=+; cross=X; arrow='>'; dot='*'; now=@; todo=o; dash=--; fill='#'; empty=.
        corners=(+ + + + - '|'); frames=('|' '/' '-' '\') ;;
   esac
-  current=''; spin_pid=''; UI_TOTAL=5; UI_PERCENT=0; UI_TARGET=0
+  current=''; spin_pid=''; UI_TOTAL=5
 }
 ui_rep(){ local buf; printf -v buf '%*s' "$2" ''; printf '%s' "${buf// /$1}"; }
 ui_banner(){
@@ -56,17 +56,16 @@ finish_step(){
   [[ -n $current ]] || return 0
   ui_stop
   local icon=$tick color=$GREEN tag=OK gap
-  if [[ ${1:-OK} != OK ]]; then icon=$cross; color=$RED; tag=FAIL; else UI_PERCENT=$UI_TARGET; fi
-  gap=$((UI_W-13-${#current}-${#tag}))
+  if [[ ${1:-OK} != OK ]]; then icon=$cross; color=$RED; tag=FAIL; fi
+  gap=$((UI_W-8-${#current}-${#tag}))
   if ((gap<2)); then gap=2; fi
-  printf '  %s%s%s %3d%% %s %s%s%s %s%s%s\n' "$color" "$icon" "$R" "$UI_PERCENT" "$current" "$D" "$(ui_rep . "$gap")" "$R" "$color$B" "$tag" "$R" >&3
+  printf '  %s%s%s %s %s%s%s %s%s%s\n' "$color" "$icon" "$R" "$current" "$D" "$(ui_rep . "$gap")" "$R" "$color$B" "$tag" "$R" >&3
   current=''
 }
 step(){
   finish_step
-  local n=0 limit=$((UI_W-19))
+  local n=0 limit=$((UI_W-14))
   ((limit>=10)) || limit=10
-  UI_TARGET=${2:-$UI_PERCENT}
   current=$1
   if ((${#current}>limit)); then current="${current:0:limit-3}..."; fi
   printf '\n[%s]\n' "$1" >>"$log"
@@ -74,18 +73,18 @@ step(){
     printf '\033[?25l' >&3
     (trap 'exit 0' TERM INT
      while :; do
-       printf '\r  %s%s%s %3d%% %s %s%ss%s\033[K' "$CYAN" "${frames[n % ${#frames[@]}]}" "$R" "$UI_PERCENT" "$current" "$D" "$((n/10))" "$R" >&3
+       printf '\r  %s%s%s %s %s%ss%s\033[K' "$CYAN" "${frames[n % ${#frames[@]}]}" "$R" "$current" "$D" "$((n/10))" "$R" >&3
        n=$((n+1)); sleep .1
      done) </dev/null &
     spin_pid=$!
   else
-    printf '  %3d%%  %s ...\n' "$UI_PERCENT" "$current" >&3
+    printf '   %s ...\n' "$current" >&3
   fi
 }
 ui_menu(){
   local sel=1 key seq i ans
-  local opts=("Domain SSL  /  Let's Encrypt (ports 80 + 443)" 'IPv4 SSL    /  Self-signed (browser warning)' 'No SSL      /  Local HTTP only')
-  if ((UI_W<54)); then opts=('Domain SSL / 80 + 443' 'IPv4 SSL / self-signed' 'No SSL / local HTTP'); fi
+  local opts=("Domain SSL  /  Let's Encrypt (validation on 80)" 'IPv4 SSL    /  Self-signed (browser warning)' 'No SSL      /  Local HTTP only')
+  if ((UI_W<54)); then opts=('Domain SSL / verify: 80' 'IPv4 SSL / self-signed' 'No SSL / local HTTP'); fi
   printf '  %sHow should the panel be secured?%s\n\n' "$B" "$R"
   while :; do
     for i in 1 2 3; do
@@ -136,24 +135,45 @@ ui_box(){
   for line in "$@"; do printf '  %s%s%s %-*s %s%s%s\n' "$GREEN" "${corners[5]}" "$R" "$width" "$line" "$GREEN" "${corners[5]}" "$R"; done
   printf '  %s%s%s%s%s\n' "$GREEN" "${corners[2]}" "$(ui_rep "${corners[4]}" "$((width+2))")" "${corners[3]}" "$R"
 }
-ui_done(){ local w=$((UI_W>48 ? 26 : 12)); printf '\n  %s%s%s 100%%  All done\n' "$GREEN" "$(ui_rep "$fill" "$w")" "$R"; }
+ui_install_log(){
+  [[ ${show_install_log:-yes} == yes && -s $log ]] || return 0
+  printf '\n  %s%sInstallation log | last 20 lines%s\n' "$B" "$CYAN" "$R"
+  if ! python3 - "$log" <<'PYLOG'
+from pathlib import Path
+import re,sys
+with Path(sys.argv[1]).open('rb') as f:
+    size=f.seek(0,2)
+    f.seek(max(0,size-65536))
+    if size>65536: f.readline()
+    rows=f.read().decode('utf8','replace').splitlines()[-20:]
+secret=re.compile(r'pass(word|wd)?|secret|token|key|auth|credential|cookie|bearer|session|dsn|uuid|signon|://\S*@|[?&]\w+=|[\w+/-]{28,}|[A-Za-z0-9_]+\s*=',re.I)
+for row in rows:
+    row=re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]','',row)
+    row=''.join(c for c in row if c.isprintable()).strip()
+    if row:
+        print('  '+('[redacted]' if secret.search(row) else row[:240]))
+PYLOG
+  then printf '  Log preview unavailable.\n'; fi
+  printf '  Full log: %s\n\n' "$log"
+}
+ui_done(){ local w=$((UI_W>48 ? 26 : 12)); printf '\n  %s%s%s  All done\n' "$GREEN" "$(ui_rep "$fill" "$w")" "$R"; }
 ui_demo(){
   exec 3>&1
   log=/dev/null
   trap ui_stop EXIT
   ui_banner 'FARS PANEL' 1.3.2
   ui_step 1 Prerequisites
-  for item in 'System prerequisites' 'Docker + Compose v2' 'Preparing release files'; do step "$item" "$((UI_PERCENT+10))"; sleep .3; finish_step; done
+  for item in 'System prerequisites' 'Docker + Compose v2' 'Preparing release files'; do step "$item"; sleep .3; finish_step; done
   ui_step 2 'Panel security'
   ui_menu
   ui_step 3 'MySQL account'
   printf '  Password: generated (demo)\n'
   ui_step 4 'Panel settings'
-  step "Saving settings" 50; sleep .3; finish_step
-  step "Starting services" 90; sleep .3; finish_step
+  step "Saving settings"; sleep .3; finish_step
+  step "Starting services"; sleep .3; finish_step
   ui_box 'FARS PANEL / Demo'  'Port 8000' 'Path /dashboard/' 'Command fars-panel'
   ui_step 5 'Node (optional)'
-  step "FARS Node" 100; sleep .3; finish_step
+  step "FARS Node"; sleep .3; finish_step
   ui_done
 }
 ui_init
