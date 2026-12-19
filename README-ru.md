@@ -1,5 +1,3 @@
-> FARS PANEL 1.3.2 · Fresh install from the extracted directory · `sudo bash ./install.sh install --database mysql`
-
 <p align="center">
   <a href="https://github.com/FARS-PANEL/FARS" target="_blank" rel="noopener noreferrer">
     <picture>
@@ -117,70 +115,20 @@ FARS PANEL — это удобный, многофункциональный и 
 
 # 🚀 Руководство по установке
 
-### Быстрая установка
-
-На сервере Linux выполните команду для нужной базы данных. Установщик при необходимости устанавливает Docker, собирает интерфейс и запускает панель и базу данных.
-
-**MySQL**
+### Установка FARS PANEL
 
 ```bash
-sudo bash ./install.sh install --database mysql
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database mysql
 ```
 
-Если вы скачали полный архив, распакуйте его и выполните команду из каталога проекта. Для выбора другой базы замените её имя.
+### Установка узла FARS Node
 
 ```bash
-sudo bash ./install.sh install --database mysql
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ node
 ```
 
-Настройки хранятся в `/opt/fars-panel/.env`, данные — в томах Docker. Эти команды выводят журнал и создают одноразовый ключ владельца.
+### Меню управления
 
 ```bash
-sudo /opt/fars-panel/compose.sh logs -f fars-panel
-sudo /opt/fars-panel/compose.sh exec fars-panel fars-panel-cli generate-temp-key
+fars-panel
 ```
-
-### Меню управления в терминале
-
-После установки команда `sudo fars-panel` открывает меню управления. В нём можно проверить статус, запустить, остановить или перезапустить панель, просмотреть журнал и создать ключ владельца.
-
-Если панель установлена предыдущей версией установщика, выполните эту команду из нового архива, чтобы добавить меню без перезапуска панели.
-
-```bash
-sudo bash ./install.sh repair-menu
-```
-
-При ручной установке Docker Compose команда `repair-menu` определяет проект и файлы Compose по контейнеру панели. Если проектов несколько, выберите нужный командой `sudo env FARS_COMPOSE_PROJECT=NAME fars-panel`. Резервное копирование, восстановление, обновление и автоматическое удаление требуют метаданных установщика.
-
-Полный список команд доступен через `sudo fars-panel help`. Команда `tui` открывает то же меню.
-
-```bash
-sudo fars-panel status
-sudo fars-panel restart --no-logs
-sudo fars-panel logs --no-follow
-sudo fars-panel backup
-sudo fars-panel restore /path/to/backup.zip --check
-sudo fars-panel backup-service enable '0 3 * * *'
-```
-
-Для согласованного снимка резервное копирование ненадолго останавливает службы. ZIP содержит данные и конфиденциальные настройки установки. `restore --check` только проверяет архив. На пустом сервере используйте `--fresh`. Восстанавливайте архив FARS PANEL на той же СУБД и архитектуре процессора.
-
-Для резервных копий по расписанию требуется cron. По умолчанию файлы сохраняются локально. Чтобы отправлять их в Telegram, укажите `BOT_TOKEN` и `CHAT_ID` в файле `/opt/fars-panel/.backup-telegram.env` с правами 600.
-
-Панель доступна на порту 8000 локального интерфейса сервера. Настройте перенаправление SSH и откройте `http://127.0.0.1:8000/dashboard/`. Для публичного доступа настройте обратный прокси HTTPS.
-
-```bash
-ssh -L 8000:127.0.0.1:8000 user@server
-```
-
-### Терминал сервера
-
-Терминал находится под разделом узлов. После установки локального сокета владелец входит в ограниченную учётную запись хоста.
-
-[Host terminal installation](deploy/terminal/README.md)
-
-[Установка phpMyAdmin для MySQL](deploy/phpmyadmin/README.md)
-
-[Коэффициенты трафика и установка совместимого узла](deploy/inbound-usage/README.md)
-
-[Группа в Telegram](https://t.me/FARSPANELVPN)
