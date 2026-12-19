@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ -z ${BASH_SOURCE[0]:-} && ${1:-} == install ]]; then shift; set -- node "$@"; fi
 # Online bootstrap for bash -c. Local installation uses the extracted bundle.
 if [[ -z ${BASH_SOURCE[0]:-} && ( ${1:-} == install || ${1:-} == node ) ]]; then
   (
@@ -20,9 +21,7 @@ if [[ -z ${BASH_SOURCE[0]:-} && ( ${1:-} == install || ${1:-} == node ) ]]; then
     root="$work/fars-panel"
     curl -fsSL --retry 3 --max-time 60 --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/FARS-PANEL/FARS/main/fars-ui.sh -o "$root/fars-ui.sh"
     (cd "$root" && echo 'a811ce068877616ad7ae34320d69faeb7f5fdc9a0623011efd2ec91775965770  fars-ui.sh' | sha256sum -c --status -) || { echo 'Installer verification failed' >&2; exit 1; }
-    curl -fsSL --retry 3 --max-time 60 --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install-node.sh -o "$root/install-node.sh"
-    (cd "$root" && echo 'f97af832dae44650fd4dd384d63841b944acc8697594147dedb350babb72a888  install-node.sh' | sha256sum -c --status -) || { echo 'Installer verification failed' >&2; exit 1; }
-    printf '%s\n' "$BASH_EXECUTION_STRING" > "$root/install.sh" 
+    printf '%s\n' "$BASH_EXECUTION_STRING" > "$root/install-node.sh" 
     chmod +x "$root/fars-panel" "$root/"*.sh
     if [[ $1 == node ]]; then
       if [[ ${2:-} == --help || ${2:-} == -h ]]; then bash "$root/install-node.sh" --help; exit 0; fi
@@ -42,562 +41,163 @@ if [[ -z ${BASH_SOURCE[0]:-} && ( ${1:-} == install || ${1:-} == node ) ]]; then
 fi
 
 
-usage() {
-  printf 'Usage: %s install [--database mysql] [--no-logs]\n' "${0##*/}"
-  printf '       %s repair-menu\n' "${0##*/}"
-  printf '       %s node [IPv4 or DNS name]\n' "${0##*/}"
-  printf 'Optional environment variables: FARS_INSTALL_DIR, FARS_PANEL_PORT, FARS_REF, FARS_COMMAND_DIR\n'
-}
+die() { printf 'FARS PANEL: %s\n' "$*" >&2; exit 1; }
 
-die() {
-  printf 'FARS PANEL: %s\n' "$*" >&2
-  exit 1
-}
-
-
-if [[ ${1:-} == node ]]; then
-  if [[ ${2:-} == --help || ${2:-} == -h ]]; then usage; exit 0; fi
-  shift
-  exec bash "$(dirname -- "${BASH_SOURCE[0]}")/install-node.sh" install "$@"
-fi
-repair_menu=false
-if [[ ${1:-} == repair-menu ]]; then
-  [[ $# -eq 1 ]] || { usage >&2; exit 2; }
-  repair_menu=true
-  shift
-fi
-
-database=mysql
-if [[ ${1:-} == install ]]; then
-  shift
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      -h|--help) usage; exit 0 ;;
-      --database)
-        [[ $# -ge 2 && -n $2 && $2 != -* ]] || { usage >&2; exit 2; }
-        database=$2
-        shift
-        ;;
-      -n|--no-logs) : ;;
-      *) usage >&2; exit 2 ;;
-    esac
-    shift
-  done
-else
-  [[ $# -le 1 ]] || { usage >&2; exit 2; }
-  database=${1:-mysql}
-fi
-case "$database" in
-  -h|--help) usage; exit 0 ;;
-  mysql) ;;
-  *) die 'Only MySQL is supported. Use install --database mysql.' ;;
+case "${1:-}" in
+  -h|--help) printf 'Usage: %s install [node IPv4 address or DNS name]\n' "${0##*/}"; exit 0 ;;
+  install) shift ;;
+  *) die 'Use install-node.sh install [address].' ;;
 esac
-image=mysql:8.4
-
-install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
-panel_port=${FARS_PANEL_PORT:-8000}
-ref=${FARS_REF:-v1.3.2}
-[[ $install_dir == /* && $install_dir != / ]] || die 'FARS_INSTALL_DIR must be an absolute installation directory.'
-[[ $panel_port =~ ^[1-9][0-9]{0,4}$ && $panel_port -le 65535 ]] || die 'Invalid FARS_PANEL_PORT.'
-[[ $ref =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ && $ref != *..* ]] || die 'Invalid FARS_REF.'
-
-command_dir=${FARS_COMMAND_DIR:-/usr/local/bin}
-[[ $command_dir == /* && $command_dir != / ]] || die 'FARS_COMMAND_DIR must be an absolute directory.'
-manager_command=$command_dir/fars-panel
-if [[ -e $manager_command || -L $manager_command ]]; then
-  if [[ -L $manager_command ]] ||
-    { ! grep -Fxq '# Managed by the FARS PANEL installer' "$manager_command" &&
-      { ! $repair_menu || ! grep -Fxq 'FARS PANEL — Management' "$manager_command"; }; }; then
-    die "Cannot replace an existing command at $manager_command."
-  fi
-fi
-
-source_dir=''
-if [[ -f ${BASH_SOURCE[0]:-} ]]; then
-  source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-fi
-
-if ! $repair_menu; then
-  if [[ -f $install_dir/.installer.env ]]; then
-    installed_database=$(sed -n 's/^FARS_DATABASE=//p' "$install_dir/.installer.env")
-    [[ $database == "$installed_database" ]] || die 'This installation already uses a different database. Migrate its data before switching.'
-    panel_port=$(sed -n 's/^PANEL_PORT=//p' "$install_dir/.installer.env")
-  elif [[ -e $install_dir && ! -f $install_dir/docker-compose.yml && ! -f $install_dir/compose.yml ]]; then
-    [[ -d $install_dir && -z $(ls -A -- "$install_dir") ]] || die 'The installation directory is already in use.'
-  fi
-fi
-
-work=$(mktemp -d)
-stage=''
-cleanup() {
-  rm -rf -- "$work"
-  if [[ -n $stage ]]; then rm -rf -- "$stage"; fi
-}
-trap cleanup EXIT
-
-install_manager() {
-  local manager_source=$install_dir/fars-panel
-  if [[ -n $source_dir && -f $source_dir/fars-panel ]]; then
-    manager_source=$source_dir/fars-panel
-  elif [[ ! -f $manager_source ]]; then
-    die 'The local bundle is missing the fars-panel management command.'
-  fi
-  bash -n "$manager_source"
-  if [[ $manager_source -ef $install_dir/fars-panel ]]; then
-    chmod 755 -- "$install_dir/fars-panel"
-  else
-    install -m 755 -- "$manager_source" "$install_dir/fars-panel"
-  fi
-  {
-    printf '#!/usr/bin/env bash\n# Managed by the FARS PANEL installer\n'
-    printf 'export FARS_INSTALL_DIR=${FARS_INSTALL_DIR:-%q}\n' "$install_dir"
-    printf 'exec %q "$@"\n' "$install_dir/fars-panel"
-  } > "$work/fars-panel-launcher"
-  mkdir -p -- "$command_dir"
-  install -m 755 -- "$work/fars-panel-launcher" "$manager_command"
-}
-
-if $repair_menu; then
-  if [[ -f $install_dir/.installer.env && -x $install_dir/compose.sh ]]; then
-    install_manager
-  else
-    manual_manager=$work/fars-panel
-    if [[ -n $source_dir && -f $source_dir/fars-panel ]]; then
-      cp -- "$source_dir/fars-panel" "$manual_manager"
-    else
-      die 'Run repair-menu from the extracted FARS PANEL bundle.'
-    fi
-    bash -n "$manual_manager"
-    bash "$manual_manager" status >/dev/null
-    mkdir -p -- "$command_dir"
-    install -b -m 755 -- "$manual_manager" "$manager_command"
-  fi
-  printf 'FARS PANEL: The management menu is ready. Run: sudo fars-panel\n'
-  exit 0
-fi
-
-
-exec 3>&1 4>&2
-. "$source_dir/fars-ui.sh"
-log=$(mktemp /var/log/fars-install.XXXXXXXX 2>/dev/null || mktemp)
-exec >>"$log" 2>&1
-export DEBIAN_FRONTEND=noninteractive
-finish_install() {
-  local rc=$?
-  if (( rc )); then
-    finish_step FAILED
-    printf '\nInstallation failed. Log: %s\n' "$log" >&4
-  else
+[[ $# -le 1 ]] || die 'Enter a single node address.'
+[[ $(id -u) == 0 ]] || die 'Run with sudo.'
+base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-./install-node.sh}")" && pwd)
+source_dir=$base/deploy/fars-node
+for part in compose.yml Dockerfile go.mod go.sum Makefile; do
+  [[ -s $source_dir/$part ]] || die 'Extract the complete FARS PANEL bundle before installing a node.'
+done
+port=${FARS_NODE_PORT:-62050}
+[[ $port =~ ^[1-9][0-9]{0,4}$ && $port -le 65535 ]] || die 'Invalid node port'
+node_ui=0
+node_stage(){
+  if ((node_ui)); then
     finish_step
+    ui_step "$1" "$2" >&3
+    step "$3" "$(($1*25))"
   fi
-  cleanup
+}
+node_exit(){
+  local rc=$?
+  if [[ -n ${stage:-} ]]; then rm -rf -- "$stage"; fi
+  if ((node_ui && rc)); then
+    finish_step FAILED
+    printf 'Node installation failed. Log: %s\n' "$log" >&4
+  fi
   exit "$rc"
 }
-trap finish_install EXIT
-ui_banner 'FARS PANEL' 1.3.2 >&3
-ui_step 1 Prerequisites >&3
+stage=''
+trap node_exit EXIT
+if [[ -f $base/fars-ui.sh && -t 1 ]]; then
+  . "$base/fars-ui.sh"
+  exec 3>&1 4>&2
+  log=$(mktemp /var/log/fars-node.XXXXXXXX || mktemp)
+  exec >>"$log" 2>&1
+  node_ui=1
+  UI_TOTAL=4
+  ui_banner 'FARS NODE' 1.3.2 >&3
+fi
+node_stage 1 Prerequisites 'System packages and Docker'
+bash "$base/deploy/installer/prerequisites.sh"
+docker compose version >/dev/null || die 'Docker Compose v2 is required.'
+docker info >/dev/null || die 'Docker Engine is unavailable.'
 
-prepare_low_memory_host() (
-  local memory swap available swap_file=/swap-fars-panel
-  read -r memory swap < <(awk '/^MemTotal:/ {mem=$2} /^SwapTotal:/ {swap=$2} END {print mem, swap}' /proc/meminfo)
-  [[ $memory -lt 1572864 && $swap -eq 0 ]] || return 0
-  [[ $(id -u) == 0 ]] || return 1
-  exec 9>/run/lock/fars-panel-swap.lock
-  flock 9 || return 1
-  if ! awk -v file="$swap_file" '$1 == file {found=1} END {exit !found}' /proc/swaps; then
-    if [[ ! -e $swap_file && ! -L $swap_file ]]; then
-      available=$(df -Pk / | awk 'NR==2 {print $4}')
-      [[ $available -ge 3145728 ]] || return 1
-      umask 077
-      local temporary
-      temporary=$(mktemp /swap-fars-panel.XXXXXX) || return 1
-      trap 'rm -f -- "$temporary"' EXIT
-      if ! fallocate -l 2G "$temporary"; then
-        dd if=/dev/zero of="$temporary" bs=1M count=2048 status=none || return 1
-      fi
-      mkswap "$temporary" >/dev/null || return 1
-      ln -T -- "$temporary" "$swap_file" || return 1
-      rm -- "$temporary" || return 1
-    fi
-    [[ -f $swap_file && ! -L $swap_file && $(stat -c '%u:%a' "$swap_file") == 0:600 ]] || return 1
-    swapon "$swap_file" || return 1
+node_stage 2 'Node security' 'Address, TLS and API key'
+data=/var/lib/fars-node
+umask 077
+install -d -m 0700 -- "$data"
+exec 9>"$data/.install.lock"
+flock -n 9 || die 'Another node installation is running.'
+
+detect_node_address() {
+  local local_address public_address
+  local_address=$(ip -4 route get 1.1.1.1 2>/dev/null |
+    awk '{for (i=1; i<NF; i++) if ($i=="src") {print $(i+1); exit}}' || true)
+  if python3 -c 'from ipaddress import IPv4Address; import sys
+try: sys.exit(not IPv4Address(sys.argv[1]).is_global)
+except ValueError: sys.exit(1)' "$local_address"; then
+    printf '%s\n' "$local_address"
+    return
   fi
-  if ! awk -v file="$swap_file" '$1 == file {found=1} END {exit !found}' /etc/fstab; then
-    printf '\n%s none swap sw 0 0\n' "$swap_file" >> /etc/fstab || return 1
-  fi
-  echo "Swap enabled"
-)
-
-step "System prerequisites" 8
-if [[ $EUID == 0 && -f $source_dir/deploy/installer/prerequisites.sh ]]; then
-  bash "$source_dir/deploy/installer/prerequisites.sh"
-fi
-missing_tools=()
-for tool in curl openssl python3 tar; do
-  command -v "$tool" >/dev/null || missing_tools+=("$tool")
-done
-if ! command -v crontab >/dev/null && [[ $(id -u) == 0 ]] && command -v apt-get >/dev/null; then
-  missing_tools+=(cron)
-fi
-if (( ${#missing_tools[@]} )); then
-  [[ $(id -u) == 0 ]] && command -v apt-get >/dev/null ||
-    die "Missing system packages: ${missing_tools[*]}. Automatic setup needs root and apt-get."
-  step "Package index" 10
-  pkg_index=0
-  apt-get update
-  for package in ca-certificates "${missing_tools[@]}"; do
-    step "$package" "$((10 + (++pkg_index)*5/(${#missing_tools[@]}+1)))"
-    apt-get install -y --no-install-recommends "$package"
-  done
-fi
-step "Docker + Compose v2" 18
-if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
-  [[ $(id -u) == 0 ]] || die 'Installing Docker requires root. Rerun with sudo.'
-  docker_os=$(
-    if [[ -r /etc/os-release ]]; then
-      . /etc/os-release
-      printf '%s:%s' "${ID:-}" "${VERSION_CODENAME:-}"
-    fi
-  )
-  if [[ $docker_os == ubuntu:focal ]]; then
-    step "Installing Docker and Compose from the Docker APT repository for Ubuntu 20.04" 20
-    apt-get update
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl
-    if [[ ! -s /etc/apt/sources.list.d/docker.list ]]; then
-      install -m 0755 -d /etc/apt/keyrings
-      curl -fsSL --retry 3 https://download.docker.com/linux/ubuntu/gpg -o "$work/docker.asc"
-      install -m 0644 "$work/docker.asc" /etc/apt/keyrings/docker.asc
-      printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu focal stable\n' \
-        "$(dpkg --print-architecture)" > /etc/apt/sources.list.d/docker.list
-      apt-get update
-    fi
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      docker-ce docker-ce-cli containerd.io docker-compose-plugin docker-buildx-plugin
-    if command -v systemctl >/dev/null && ! docker info >/dev/null 2>&1; then
-      systemctl enable --now docker
-    fi
-  else
-    curl -fsSL --retry 3 https://get.docker.com -o "$work/docker-install.sh"
-    sh "$work/docker-install.sh"
-  fi
-fi
-docker info >/dev/null 2>&1 || die 'Docker Engine is unavailable. Start Docker and check your permissions.'
-docker compose version >/dev/null 2>&1 || die 'Docker Compose v2 is required.'
-finish_step
-if ! prepare_low_memory_host; then
-  printf 'FARS PANEL: Could not configure swap automatically. Low memory may prevent startup.\n' >&2
-fi
-
-if [[ -f $install_dir/.installer.env && -x $install_dir/compose.sh && -n $source_dir &&
-    -f $source_dir/Dockerfile && -f $source_dir/uv.lock && ! $source_dir -ef $install_dir ]]; then
-  step "Updating the managed installation from the extracted bundle" 100
-  FARS_INSTALL_DIR=$install_dir bash "$source_dir/fars-panel" update --from "$source_dir"
-  install_manager
-  exit 0
-fi
-
-if [[ ! -f $install_dir/.installer.env ]]; then
-  projects=$(docker ps -a --filter label=com.docker.compose.service=fars-panel \
-    --format '{{.Label "com.docker.compose.project"}}' | sort -u)
-  if [[ -n $projects ]]; then
-    if [[ $projects == *$'\n'* && -z ${FARS_COMPOSE_PROJECT:-} ]]; then
-      die 'Multiple FARS PANEL projects found. Set FARS_COMPOSE_PROJECT to the installation to update.'
-    fi
-    selected_project=${FARS_COMPOSE_PROJECT:-$projects}
-    if [[ -n $source_dir && -f $source_dir/Dockerfile && -f $source_dir/uv.lock ]]; then
-      step "Updating existing Docker Compose project $selected_project" 100
-      FARS_COMPOSE_PROJECT="$selected_project" bash "$source_dir/fars-panel" update --from "$source_dir"
-      exit 0
-    fi
-    existing_release_url="https://github.com/FARS-PANEL/FARS/releases/download/$ref/FARS-PANEL-${ref#v}.zip"
-    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag.'
-    step "Downloading release to update existing Docker Compose project $selected_project" 100
-    curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 --proto '=https' --proto-redir '=https' \
-      "$existing_release_url" -o "$work/existing-release.zip" || die 'Could not download the prepared release ZIP.'
-    python3 - "$work/existing-release.zip" "$work/release-manager" <<'PY_MANAGER'
-from pathlib import Path
-from sys import argv
-from zipfile import ZipFile
-
-with ZipFile(argv[1]) as archive:
-    if archive.namelist().count("fars-panel/fars-panel") != 1:
-        raise SystemExit("FARS PANEL: The release management script is missing or ambiguous.")
-    info = archive.getinfo("fars-panel/fars-panel")
-    if info.file_size > 1024 * 1024:
-        raise SystemExit("FARS PANEL: The release management script is unexpectedly large.")
-    data = archive.read(info)
-    if not data.startswith(b"#!/usr/bin/env bash\n") or b"# Managed by the FARS PANEL installer" not in data:
-        raise SystemExit("FARS PANEL: Invalid management script in the release.")
-    Path(argv[2]).write_bytes(data)
-PY_MANAGER
-    FARS_COMPOSE_PROJECT="$selected_project" bash "$work/release-manager" update --from "$work/existing-release.zip"
-    exit 0
-  fi
-fi
-
-if [[ ! -f $install_dir/.installer.env && -e $install_dir ]]; then
-  [[ -d $install_dir && -z $(ls -A -- "$install_dir") ]] || die 'The installation directory is already in use.'
-fi
-
-fresh_install=false
-if [[ ! -f $install_dir/.installer.env ]]; then
-  fresh_install=true
-  step "Preparing release files in $install_dir" 25
-  mkdir "$work/source"
-  if [[ -n $source_dir && -f $source_dir/deploy/installer/compose.yml ]]; then
-    tar -C "$source_dir" --exclude=.git --exclude=.env --exclude=.installer.env --exclude=node_modules -cf - . |
-      tar -C "$work/source" -xf -
-  elif [[ -n $source_dir ]]; then
-    die 'Run install.sh from the complete extracted FARS PANEL bundle.'
-  else
-    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag, such as v1.3.2.'
-    release_zip="FARS-PANEL-${ref#v}.zip"
-    step "Downloading the prepared FARS PANEL release $ref" 28
-    curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 --proto '=https' --proto-redir '=https' \
-      "https://github.com/FARS-PANEL/FARS/releases/download/$ref/$release_zip" -o "$work/release.zip" ||
-      die "Could not download $release_zip. Publish the complete ZIP as an asset of release $ref."
-    python3 - "$work/release.zip" "$work/source" <<'PYTHON'
-import shutil
-import stat
+  public_address=$(curl -4fsS --noproxy '*' --connect-timeout 3 --max-time 5 https://api.ipify.org 2>/dev/null || true)
+  python3 - "$public_address" "$local_address" <<'PYTHON'
 import sys
-import zipfile
-from pathlib import Path, PurePosixPath
-
-required = {"Dockerfile", "deploy/installer/compose.yml", ".env.example",
-            "fars-panel", "dashboard/build/index.html", "dashboard/build/statics/Ad.ntml"}
-try:
-    with zipfile.ZipFile(sys.argv[1]) as archive:
-        entries = archive.infolist()
-        if len(entries) > 40000 or sum(item.file_size for item in entries) > 1024**3:
-            raise ValueError("archive exceeds the supported size")
-        names = set()
-        for item in entries:
-            path = PurePosixPath(item.filename)
-            kind = stat.S_IFMT(item.external_attr >> 16)
-            if (not path.parts or path.is_absolute() or "\\" in item.filename or ".." in path.parts
-                    or kind not in (0, stat.S_IFREG, stat.S_IFDIR) or path in names):
-                raise ValueError("unsafe or duplicate archive entry")
-            names.add(path)
-        roots = {path.parent for path in names if path.name == "Dockerfile"
-                 and all(path.parent / name in names for name in required)}
-        if len(roots) != 1:
-            raise ValueError("the ZIP must contain a complete panel with a prebuilt dashboard")
-        root = roots.pop()
-        ignored = {".git", ".env", ".installer.env", "node_modules", "compose.sh", "__pycache__"}
-        for item in entries:
-            path = PurePosixPath(item.filename)
-            if root != path and root not in path.parents:
-                continue
-            relative = path.relative_to(root)
-            if not relative.parts or ignored.intersection(relative.parts):
-                continue
-            target = Path(sys.argv[2]).joinpath(*relative.parts)
-            if item.is_dir():
-                target.mkdir(parents=True, exist_ok=True)
-            else:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                with archive.open(item) as source, target.open("xb") as output:
-                    shutil.copyfileobj(source, output)
-                target.chmod(0o755 if item.external_attr >> 16 & 0o111 else 0o644)
-except (ValueError, OSError, RuntimeError, zipfile.BadZipFile) as error:
-    sys.exit(f"FARS PANEL: Invalid release ZIP: {error}")
+from ipaddress import IPv4Address
+for value in sys.argv[1:]:
+    try:
+        address = IPv4Address(value)
+    except ValueError:
+        continue
+    if not address.is_unspecified and not address.is_multicast:
+        print(address)
+        break
+else:
+    print("127.0.0.1")
 PYTHON
-  fi
-  [[ -f $work/source/Dockerfile && -f $work/source/deploy/installer/compose.yml && -f $work/source/.env.example ]] ||
-    die 'The selected GitHub ref does not contain the FARS PANEL installer.'
-
-  if [[ ! -f $work/source/dashboard/build/index.html ]]; then
-    step "Building the dashboard" 35
-    docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$work/source:/project" -w /project oven/bun:1.3.9       bash -c 'cd dashboard && bun install --frozen-lockfile && cd .. && bash build_dashboard.sh'
-  fi
-  [[ -f $work/source/dashboard/build/index.html ]] || die 'Dashboard build did not produce index.html.'
-
-  finish_step
-  args=()
-  dashboard_path=/dashboard/
-  password=''
-  {
-  if [[ -t 0 ]] || { [[ -t 3 ]] && { exec </dev/tty; } 2>/dev/null; }; then
-    while true; do
-      ui_step 2 'Panel security'
-      ui_menu || exit 1
-      choice=$UI_CHOICE
-      case "$choice" in
-        1)
-          ui_ask 'Panel domain' '' host || exit 1
-          ui_ask 'Contact email' '' email || exit 1
-          if [[ ! $host =~ ^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$ || ! $email =~ ^[^[:space:]@]+@[^[:space:]@]+\.[a-zA-Z]{2,}$ ]]; then
-            echo '  Invalid domain or email. Try again.'
-            continue
-          fi
-          args=(ssl "$host" "$email" --panel)
-          ;;
-        2)
-          ui_ask 'Panel IPv4' '' host || exit 1
-          if ! python3 -c 'import ipaddress,sys;ipaddress.IPv4Address(sys.argv[1])' "$host" 2>/dev/null; then
-            echo '  Invalid IPv4. Try again.'
-            continue
-          fi
-          args=(ssl-ip "$host")
-          ;;
-        3) break ;;
-        *) continue ;;
-      esac
-      break
-
-    done
-    ui_step 3 'MySQL account'
-    while true; do
-      ui_ask Password 'Enter = generate' password secret || exit 1
-      if [[ $password != *"'"* && $password != *'\'* && ${#password} -le 128 ]]; then break; fi
-      echo "  Max 128 characters. Avoid single quotes and backslashes."
-    done
-    ui_step 4 'Panel settings'
-    while true; do
-      ui_ask 'Local panel port' "$panel_port" value || exit 1
-      value=${value:-$panel_port}
-      if [[ $value =~ ^[1-9][0-9]{0,4}$ && $value -le 65535 && $value != 443 && $value != 80 ]] &&
-         python3 -c 'import socket,sys;socket.socket().bind(("127.0.0.1",int(sys.argv[1])))' "$value" 2>/dev/null; then
-        panel_port=$value
-        break
-      fi
-      echo "  Reserved, busy or invalid port."
-    done
-    while true; do
-      ui_ask 'Panel path' /dashboard/ value || exit 1
-      value=${value:-dashboard}
-      value=${value#/}; value=${value%/}
-      if [[ $value =~ ^[a-zA-Z0-9_-]{1,64}$ && ! $value =~ ^(api|statics|sub|health|docs|redoc)$ ]]; then
-        dashboard_path="/$value/"
-        break
-      fi
-      echo "  Use one path segment with letters, digits, - or _."
-    done
-  fi
-  } >&3 2>&4
-  [[ -n $password ]] || password=$(openssl rand -hex 24)
-  encoded=$(printf %s "$password" | python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.stdin.read(),safe=""))')
-  password="'$password'"
-  root_password=$(openssl rand -hex 24)
-  phpmyadmin_key=$(openssl rand -hex 32)
-  phpmyadmin_reader=$(openssl rand -hex 32)
-  phpmyadmin_port=8089
-  if [[ $panel_port == 8089 ]]; then phpmyadmin_port=8090; fi
-  phpmyadmin_url=${FARS_PHPMYADMIN_URL:-}
-  panel_origin=${FARS_PANEL_FRAME_ORIGIN:-}
-  if [[ -n $phpmyadmin_url || -n $panel_origin ]]; then
-    origin_pattern='https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?'
-    [[ $phpmyadmin_url =~ ^$origin_pattern/?$ && $panel_origin =~ ^$origin_pattern$ ]] ||
-      die 'Set both FARS_PHPMYADMIN_URL and FARS_PANEL_FRAME_ORIGIN to HTTPS origins.'
-    [[ ${phpmyadmin_url%/} != "$panel_origin" ]] ||
-      die 'phpMyAdmin and the panel require separate HTTPS origins.'
-  fi
-  database_url="mysql+asyncmy://fars_panel:$encoded@database:3306/fars_panel"
-
-  step "Writing the panel and database settings" 42
-  (
-    umask 077
-    sed -E '/^[[:space:]]*(UVICORN_HOST|UVICORN_PORT|DASHBOARD_PATH|SQLALCHEMY_DATABASE_URL)[[:space:]]*=/d' \
-      "$work/source/.env.example" > "$work/source/.env"
-    printf '\n# Values generated by the installer\nUVICORN_HOST=0.0.0.0\nUVICORN_PORT=8000\nSQLALCHEMY_DATABASE_URL=%s\n' \
-      "$database_url" >> "$work/source/.env"
-    if [[ -n ${PANEL_URL_PREFIX:-} ]]; then
-      [[ $PANEL_URL_PREFIX =~ ^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?/?$ ]] || die 'Invalid PANEL_URL_PREFIX'
-      sed -i '/^[[:space:]]*PANEL_URL_PREFIX[[:space:]]*=/d' "$work/source/.env"
-      printf 'PANEL_URL_PREFIX=%s\n' "${PANEL_URL_PREFIX%/}" >> "$work/source/.env"
-    fi
-    printf 'DASHBOARD_PATH=%s\n' "$dashboard_path" >> "$work/source/.env"
-    printf 'FARS_DATABASE=%s\nPANEL_PORT=%s\nDB_IMAGE=%s\nDB_PASSWORD=%s\nDB_ROOT_PASSWORD=%s\n' \
-      "$database" "$panel_port" "$image" "$password" "$root_password" > "$work/source/.installer.env"
-    if [[ -n ${phpmyadmin_key:-} ]]; then
-      printf 'FARS_PHPMYADMIN_SIGNON_KEY=%s\nFARS_PHPMYADMIN_READER_PASSWORD=%s\nFARS_PHPMYADMIN_PORT=%s\n' \
-        "$phpmyadmin_key" "$phpmyadmin_reader" "$phpmyadmin_port" >> "$work/source/.installer.env"
-      if [[ -n $phpmyadmin_url ]]; then
-        printf 'FARS_PHPMYADMIN_URL=%s\n' "$phpmyadmin_url" >> "$work/source/.env"
-        printf 'FARS_PANEL_FRAME_ORIGIN=%s\n' "$panel_origin" >> "$work/source/.installer.env"
-      fi
-    fi
-  )
-  parent=$(dirname -- "$install_dir")
-  mkdir -p -- "$parent"
-  stage=$(mktemp -d -- "$parent/.fars-panel.XXXXXX")
-  cp -a -- "$work/source/." "$stage/"
-  mv -T -- "$stage" "$install_dir"
-  stage=''
-fi
-
-write_launcher() {
-  printf '#!/usr/bin/env bash\nset -euo pipefail\ncd -- "$(dirname -- "$0")"\n'
-  printf 'exec docker compose --env-file .installer.env -p fars-panel -f deploy/installer/compose.yml'
-  printf ' -f deploy/installer/mysql.yml'
-  printf ' "$@"\n'
 }
-if [[ ! -x $install_dir/compose.sh ]]; then
-  write_launcher > "$install_dir/compose.sh"
-  chmod 755 "$install_dir/compose.sh"
+
+address=${1:-${FARS_NODE_ADDRESS:-}}
+if [[ -z $address && -s $data/server.crt ]]; then
+  address=$(openssl x509 -in "$data/server.crt" -noout -ext subjectAltName |
+    sed -nE 's/^[[:space:]]*(IP Address:|DNS:)([^,[:space:]]+).*/\2/p' | head -n 1)
 fi
-if [[ -f $install_dir/deploy/installer/enable-tools.sh ]]; then
-  step "Panel tools" 46
-  bash "$install_dir/deploy/installer/enable-tools.sh" "$install_dir"
+if [[ -z $address ]]; then
+  address=$(detect_node_address)
 fi
-step "Registering the fars-panel command" 50
-install_manager
-step "Starting services and waiting for health checks" 85
-if ! "$install_dir/compose.sh" up -d --build --wait --wait-timeout 600; then
-  "$install_dir/compose.sh" ps --all >&2 || true
-  "$install_dir/compose.sh" logs --tail 60 fars-panel >&2 || true
-  die 'The panel did not become healthy. Installation files and database volumes were retained.'
-fi
-if grep -Fq 'deploy/phpmyadmin/compose.yml' "$install_dir/compose.sh"; then
-  if ! grep -q '^FARS_PANEL_FRAME_ORIGIN=https://' "$install_dir/.installer.env"; then
-    phpmyadmin_port=$(sed -n 's/^FARS_PHPMYADMIN_PORT=//p' "$install_dir/.installer.env")
-    printf 'FARS PANEL: phpMyAdmin is listening locally on port %s. Browser access requires a separate HTTPS origin.\n' "${phpmyadmin_port:-8089}"
-  fi
-  step "Provisioning read-only database access for delegated roles" 90
-  bash "$install_dir/deploy/phpmyadmin/provision-reader.sh" "$install_dir"
+san=$(python3 - "$address" <<'PYTHON'
+import ipaddress
+import re
+import sys
+
+address = sys.argv[1]
+try:
+    print("IP:" + str(ipaddress.IPv4Address(address)))
+except ValueError:
+    label = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    if len(address) > 253 or not re.fullmatch(rf"(?:{label}\.)+{label}", address) or address.replace(".", "").isdigit():
+        sys.exit("Enter a valid IPv4 address or DNS name.")
+    print("DNS:" + address)
+PYTHON
+) || die 'A node address is required.'
+
+if [[ -e $data/server.crt || -e $data/server.key ]]; then
+  [[ -s $data/server.crt && -s $data/server.key ]] || die 'Existing node certificate pair is incomplete.'
+  verify_flag=-checkhost
+  [[ $san != IP:* ]] || verify_flag=-checkip
+  openssl x509 -in "$data/server.crt" -noout "$verify_flag" "$address" |
+    grep -q 'does match certificate' || die 'Existing node certificate belongs to a different address.'
+else
+  stage=$(mktemp -d "$data/.tls.XXXXXX")
+  openssl req -x509 -newkey rsa:2048 -nodes -days 825 -subj '/CN=FARS PANEL Node' \
+    -addext "subjectAltName=$san" -keyout "$stage/server.key" -out "$stage/server.crt"
+  mv -- "$stage/server.key" "$stage/server.crt" "$data/"
 fi
 
-
-finish_step
-exec >&3 2>&4
-if $fresh_install; then
-  panel_url="http://127.0.0.1:$panel_port$dashboard_path"
-  if (( ${#args[@]} )); then
-      step "Panel SSL" 95
-      if FARS_INSTALL_DIR=$install_dir bash "$install_dir/fars-panel" "${args[@]}" >>"$log" 2>&1; then
-        finish_step
-        panel_url="https://$host$dashboard_path"
-      else
-      finish_step FAILED
-      printf '  Check DNS, ports and SSL settings. Log: %s\n' "$log" >&4
-      if grep -Eq '^UVICORN_SSL_CERTFILE=/' "$install_dir/.env"; then
-        echo '  Local TLS configured. Public HTTPS could not be verified.' >&4
-        exit 1
-      fi
-      exit 1
-      fi
-  fi
-  if [[ -n ${PANEL_URL_PREFIX:-} ]]; then panel_url="${PANEL_URL_PREFIX%/}$dashboard_path"; fi
-  case ${args[0]:-} in
-    ssl) security="Let's Encrypt" ;;
-    ssl-ip) security='Self-signed' ;;
-    *) security='Local HTTP' ;;
-  esac
-  ui_box 'FARS PANEL installed' "Panel   $panel_url" "SSL     $security" 'Command fars-panel'
-  ui_step 5 'Node (optional)'
-  if [[ -t 0 ]] && ui_ask 'Install optional node now?' y/N node && [[ $node == [yY] ]]; then
-    while true; do
-      ui_ask 'Node gRPC port' 62050 node_port || exit 1
-      node_port=${node_port:-62050}
-      if [[ $node_port =~ ^[1-9][0-9]{0,4}$ && $node_port -le 65535 ]] &&
-        python3 -c 'import socket,sys;socket.socket().bind(("0.0.0.0",int(sys.argv[1])))' "$node_port" 2>/dev/null; then break; fi
-      echo '  Invalid or occupied port.'
-    done
-    step "FARS Node" 100
-    FARS_NODE_PORT=${node_port:-62050} bash "$install_dir/install-node.sh" install >>"$log" 2>&1
-    finish_step
-    ui_box 'FARS Node installed' "gRPC port $node_port" 'Certificate /var/lib/fars-node/server.crt' 'API key in /var/lib/fars-node/node.env'
-  fi
+if [[ ! -s $data/node.env ]]; then
+  if ss -H -ltn "sport = :$port" | grep -q .; then die 'Node port in use'; fi
+  printf 'FARS_NODE_KEY=%s\nFARS_NODE_PORT=%s\nFARS_NODE_DATA=%s\n' \
+    "$(python3 -c 'from uuid import uuid4; print(uuid4())')" "$port" "$data" > "$data/node.env"
 fi
-printf '  Management: sudo fars-panel\n  Owner key: sudo fars-panel owner-key\n'
-ui_done
+
+port=$(sed -n 's/^FARS_NODE_PORT=//p' "$data/node.env")
+[[ $port =~ ^[1-9][0-9]{0,4}$ && $port -le 65535 ]] || die 'Invalid saved port'
+if [[ -n ${FARS_NODE_PORT:-} && $port != "$FARS_NODE_PORT" ]]; then
+  die "Existing installation uses port $port. Configuration preserved."
+fi
+export FARS_NODE_PORT="$port"
+node_stage 3 'FARS Node' 'Building and starting node'
+docker compose --env-file "$data/node.env" -p fars-node -f "$source_dir/compose.yml" up -d --build --wait --wait-timeout 90
+node_stage 4 'Health check' 'Checking TLS connection'
+python3 - "$port" "$address" <<'CHECK'
+import socket, ssl, sys, time
+ctx = ssl.create_default_context(cafile='/var/lib/fars-node/server.crt')
+ctx.set_alpn_protocols(['h2'])
+for attempt in range(45):
+    try:
+        with socket.create_connection(('127.0.0.1', int(sys.argv[1])), 3) as sock:
+            with ctx.wrap_socket(sock, server_hostname=sys.argv[2]) as tls:
+                if tls.selected_alpn_protocol() == 'h2':
+                    break
+    except OSError:
+        pass
+    time.sleep(2)
+else:
+    sys.exit('Node TLS readiness check failed')
+CHECK
+if ((node_ui)); then
+  finish_step
+  exec >&3 2>&4
+  ui_box 'FARS Node installed' "Address $address" "Port $port" 'Protocol gRPC'
+  ui_done
+fi
+printf '\nFARS PANEL Node started. Register %s in Nodes with connection type gRPC.\n' "$address"
+grep '^FARS_NODE_PORT=' "$data/node.env"
+printf 'Certificate: %s/server.crt\nAPI key: sudo sed -n "s/^FARS_NODE_KEY=//p" %s/node.env\n' "$data" "$data"
