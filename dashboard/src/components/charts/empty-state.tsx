@@ -53,7 +53,7 @@ export function EmptyState({ type, title, description, icon, className = 'max-h-
   return (
     <div className={`flex h-full w-full flex-col items-center justify-center ${className}`}>
       <div className="flex max-w-md flex-col items-center gap-4 text-center">
-        <div className="bg-muted/30 flex h-20 w-20 items-center justify-center rounded-full">{content.icon}</div>
+        <div className="fs-empty bg-muted/30 flex h-20 w-20 items-center justify-center rounded-full">{content.icon}</div>
         <div className="space-y-2">
           <h3 className="text-foreground text-lg font-semibold">{content.title}</h3>
           <p className="text-muted-foreground text-sm leading-relaxed">{content.description}</p>

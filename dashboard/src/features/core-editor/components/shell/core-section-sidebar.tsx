@@ -12,7 +12,7 @@ export function CoreSectionTabs({ className }: { className?: string }) {
   const items = kind === 'wg' ? WG_CORE_SECTION_NAV : XRAY_CORE_SECTION_NAV
 
   return (
-    <div className={cn('flex w-full border-b px-4', className)} role="tablist" aria-label={t('coreEditor.section.label', { defaultValue: 'Section' })}>
+    <div className={cn('fs-cores flex w-full border-b px-4', className)} role="tablist" aria-label={t('coreEditor.section.label', { defaultValue: 'Section' })}>
       <div className="scrollbar-none flex min-w-0 flex-1 overflow-x-auto">
         {items.map(item => {
           const Icon = item.icon

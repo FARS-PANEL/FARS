@@ -1,4 +1,17 @@
 {
+  "polish.protocol": "协议",
+  "polish.transport": "传输",
+  "polish.security": "安全",
+  "polish.devices": "设备",
+  "polish.systems": "操作系统",
+  "polish.addresses": "独立 IP",
+  "polish.nodes": "节点",
+  "polish.filters": "已启用筛选",
+  "polish.groups": "分组",
+  "polish.admins": "管理员",
+  "polish.disconnected": "日志流连接已断开，显示的记录可能已过时。",
+
+  "serverTerminal.recovery": "备份与恢复",
   "profilePreferences": {
     "colors": "配色主题",
     "mode": "外观模式",

@@ -258,9 +258,9 @@ export function ListGenerator<T>({
               key={!enableSorting ? rowId : undefined}
               className={cn(
                 listTemplateClassName,
-                'bg-background gap-3 overflow-hidden rounded-md border px-3 py-3',
+                'fp-row bg-background gap-3 overflow-hidden rounded-md border px-3 py-3',
                 onRowClick && 'hover:bg-muted/40 cursor-pointer transition-colors',
-                isSelected && 'border-primary/40 bg-muted/40',
+                isSelected && 'fp-selected border-primary/40 bg-muted/40',
                 renderRowClassName(item, index),
               )}
               style={{ ...listTemplateStyleVars, ...props?.style }}
@@ -356,7 +356,7 @@ export function ListGenerator<T>({
           return <SortableListRow key={rowId} rowId={rowId} sortingDisabled={sortingDisabled} instantSortReorder={instantSortReorder} renderRow={props => renderRowContent(props)} />
         })}
 
-      {shouldShowEmptyState && (emptyState ?? <div className="bg-background text-muted-foreground rounded-md border px-3 py-6 text-center text-sm">No results.</div>)}
+      {shouldShowEmptyState && <div className="fs-no-results">{emptyState ?? <div className="bg-background text-muted-foreground rounded-md border px-3 py-6 text-center text-sm">No results.</div>}</div>}
     </div>
   )
 }

@@ -27,7 +27,7 @@ export function SubscriptionApplicationsSection({ form, applicationFields, senso
   const { t } = useTranslation()
 
   return (
-    <div className="space-y-3">
+    <div className="fs-section space-y-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <div className="min-w-0 flex-1 space-y-1">
           <h3 className="flex flex-wrap items-center gap-2 text-base font-semibold sm:text-lg">

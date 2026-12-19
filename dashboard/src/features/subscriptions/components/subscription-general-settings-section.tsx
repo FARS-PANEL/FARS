@@ -16,7 +16,7 @@ export function SubscriptionGeneralSettingsSection({ form }: SubscriptionGeneral
   const customVariables = withCustomVariableDefaults(form.watch('custom_variables'))
 
   return (
-    <div className="space-y-3">
+    <div className="fs-section space-y-3">
       <div className="space-y-2">
         <h3 className="text-base font-semibold sm:text-lg">{t('settings.subscriptions.general.title')}</h3>
         <p className="text-muted-foreground text-xs sm:text-sm">{t('settings.subscriptions.general.description')}</p>

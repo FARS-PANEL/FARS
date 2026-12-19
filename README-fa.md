@@ -1,3 +1,5 @@
+> FARS PANEL 1.3.1 · نصب تازه از پوشهٔ استخراج‌شده · `sudo bash ./install.sh install --database mysql`
+
 <p align="center">
   <a href="https://github.com/FARS-PANEL/FARS" target="_blank" rel="noopener noreferrer">
     <picture>
@@ -122,7 +124,7 @@ FARS PANEL یک ابزار مدیریت پروکسی کاربرپسند، غنی
 **MySQL**
 
 ```bash
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database mysql
+sudo bash ./install.sh install --database mysql
 ```
 
 اگر بستهٔ کامل را دانلود کرده‌ای، آن را استخراج کن و از پوشهٔ پروژه دستور زیر را اجرا کن. برای انتخاب پایگاه دادهٔ دیگر، نام آن را جایگزین کن.

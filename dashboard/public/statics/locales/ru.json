@@ -1,4 +1,17 @@
 {
+  "polish.protocol": "Протокол",
+  "polish.transport": "Транспорт",
+  "polish.security": "Защита",
+  "polish.devices": "Устройства",
+  "polish.systems": "Системы",
+  "polish.addresses": "Уникальные IP",
+  "polish.nodes": "Узлы",
+  "polish.filters": "Активные фильтры",
+  "polish.groups": "Группы",
+  "polish.admins": "Администраторы",
+  "polish.disconnected": "Соединение с журналом потеряно. Записи могут быть устаревшими.",
+
+  "serverTerminal.recovery": "Резервные копии",
   "profilePreferences": {
     "colors": "Цветовая тема",
     "mode": "Режим оформления",

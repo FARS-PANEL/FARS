@@ -1,3 +1,4 @@
+import { VisualTotals } from '@/components/layout/visuals'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, Trash2 } from 'lucide-react'
@@ -230,6 +231,7 @@ export default function ApiKeysPage() {
         <div
           className="flex flex-col gap-4 transform-gpu"
         >
+      <VisualTotals kind="keys" total={apiKeys?.length ?? 0} count={apiKeys?.filter(x => x.status === 'active' && !x.is_expired).length ?? 0} />
           <ApiKeyFilters
             search={search}
             onSearchChange={setSearch}

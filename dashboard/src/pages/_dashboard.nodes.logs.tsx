@@ -1,3 +1,5 @@
+import { Offline } from '@/components/layout/insight'
+import { LogOverview } from '@/components/layout/detail'
 import { Download as DownloadIcon, Loader2, Pause, Play } from 'lucide-react'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -57,6 +59,7 @@ export const priorities = [
 export default function NodeLogs() {
   const { t } = useTranslation()
   const dir = useDirDetection()
+  const [streamDown,setStreamDown]=useState(false)
   const [selectedNode, setSelectedNode] = useState<number>(0)
   const [rawLogs, setRawLogs] = useState<LogLine[]>([])
   const [lines, setLines] = useState<number>(1000)
@@ -146,6 +149,7 @@ export default function NodeLogs() {
   }
 
   useEffect(() => {
+    setStreamDown(false)
     if (selectedNode === 0) {
       setIsLoading(false)
       return
@@ -212,6 +216,7 @@ export default function NodeLogs() {
         eventSource.close()
         return
       }
+      setStreamDown(false)
       resetNoDataTimeout()
     }
 
@@ -234,6 +239,7 @@ export default function NodeLogs() {
 
     eventSource.onerror = error => {
       if (!isCurrentConnection) return
+      setStreamDown(true)
       console.error('SSE error:', error)
       setIsLoading(false)
       if (noDataTimeout) clearTimeout(noDataTimeout)
@@ -355,6 +361,8 @@ export default function NodeLogs() {
         )}
       </div>
 
+      {streamDown&&<Offline text={t("polish.disconnected")}/>}
+      <LogOverview logs={filteredLogs} paused={isPaused}/>
       <Card className="bg-background min-w-0">
         <CardContent className="p-1 sm:p-2">
           <div

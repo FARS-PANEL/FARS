@@ -336,7 +336,7 @@ export default function CleanupSettings() {
       )}
 
       {/* Delete Expired Users Section */}
-      <Card>
+      <Card className="fs-clean">
         <CardHeader className="p-4 sm:p-6">
           <CardTitle className="flex items-center gap-2 text-base font-semibold sm:text-lg">
             <Database className="h-5 w-5" />
@@ -577,7 +577,7 @@ export default function CleanupSettings() {
       </Card>
 
       {/* Clear Usage Data Section */}
-      <Card>
+      <Card className="fs-clean">
         <CardHeader className="p-4 sm:p-6">
           <CardTitle className="flex items-center gap-2 text-base font-semibold sm:text-lg">
             <Server className="h-5 w-5" />
@@ -668,7 +668,7 @@ export default function CleanupSettings() {
       </Card>
 
       {/* Reset Usage Section */}
-      <Card>
+      <Card className="fs-clean">
         <CardHeader className="p-4 sm:p-6">
           <CardTitle className="flex items-center gap-2 text-base font-semibold sm:text-lg">
             <RotateCcw className="h-5 w-5" />

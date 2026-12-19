@@ -1,0 +1,224 @@
+.fx-metrics,
+.fx-guide > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.fx-metrics > div,
+.fx-guide article,
+.fx-guide,
+.fx-accordion,
+.dashboard-scroll .fars-management-action {
+  border: 1px solid var(--fp-line);
+  border-radius: 16px;
+  background: var(--fp-glass);
+  box-shadow: var(--fp-shadow);
+  min-width: 0;
+}
+.fx-metrics > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: radial-gradient(ellipse at 10% 110%, color-mix(in srgb, var(--fx) 17%, transparent), transparent 72%), var(--fp-glass);
+  border-color: color-mix(in srgb, var(--fx) 28%, var(--fp-line));
+}
+.fx-symbol,
+.fx-metrics > div > span,
+.fx-guide article > svg,
+.fx-modal-title h2 > svg:first-child,
+.fp-title > svg:first-child {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  border-radius: 11px;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  color: var(--fp-tone);
+  background: var(--fp-wash);
+  border: 1px solid var(--fp-edge);
+}
+.fx-metrics > div > span {
+  color: color-mix(in srgb, var(--fx) 77%, var(--fp-front));
+  background: color-mix(in srgb, var(--fx) 14%, transparent);
+  border-color: color-mix(in srgb, var(--fx) 32%, transparent);
+}
+.fx-metrics small,
+.fx-guide p {
+  font-size: 12px;
+  color: var(--fp-soft);
+  overflow-wrap: anywhere;
+}
+.fx-metrics strong {
+  display: block;
+  font-size: 21px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.fx-log header,
+.fx-guide summary,
+.fx-guide button,
+.fx-draft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.fx-log header svg,
+.fx-guide summary svg {
+  color: var(--fp-tone);
+}
+.fx-stack {
+  display: flex;
+  gap: 3px;
+  height: 7px;
+  background: var(--fp-track);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.fx-guide {
+  padding: 12px 14px;
+}
+.fx-guide summary {
+  cursor: pointer;
+  list-style: none;
+}
+.fx-guide summary:after {
+  content: '+';
+  margin-inline-start: auto;
+  color: var(--fp-tone);
+  font-size: 18px;
+}
+.fx-guide[open] summary:after {
+  content: '−';
+}
+.fx-guide > div {
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+}
+.fx-guide article {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 10px;
+  padding: 14px;
+}
+.fx-guide code,
+html.dark .custom-logs-scrollbar,
+.fars-ssl-log {
+  background: #070e20;
+  color: #b5dbff;
+  border: 1px solid #244376;
+  border-radius: 12px;
+}
+.fx-guide code {
+  display: block;
+  width: 100%;
+  overflow-wrap: anywhere;
+  padding: 10px;
+  font-size: 12px;
+  user-select: all;
+  margin-top: auto;
+}
+.fx-guide button,
+.fx-draft {
+  cursor: pointer;
+  color: var(--fp-tone);
+  background: var(--fp-wash);
+  padding: 7px 12px;
+  border-radius: 10px;
+}
+.fx-draft {
+  cursor: default;
+  width: fit-content;
+  font-size: 12px;
+  margin: 8px 0;
+}
+.fx-draft[data-dirty='true'] {
+  background: #e996131e;
+  color: light-dark(#945000, #ffcd77);
+}
+.fx-accordion {
+  margin-block: 8px;
+  padding-inline: 14px;
+}
+.fx-accordion[data-state='open'],
+.dashboard-scroll .fars-management-action:hover {
+  border-color: var(--fp-tone);
+}
+.fx-accordion h3 button:hover {
+  text-decoration: none;
+  color: var(--fp-tone);
+}
+.fx-modal-title:not(.sr-only):not(:has(.sr-only)) {
+  padding-block: 5px 14px;
+  border-bottom: 1px solid var(--fp-line);
+  background: linear-gradient(90deg, var(--fp-tone), transparent 65%) bottom left/100% 1px no-repeat;
+}
+.fx-modal-title h2 > svg:first-child,
+.fp-title > svg:first-child,
+.fx-guide article > svg {
+  padding: 7px;
+}
+[role='alertdialog'] .fx-modal-title h2 > svg:first-child {
+  color: #f65a78;
+  background: #f65a781c;
+  border-color: #f65a7855;
+}
+:is([role='dialog'], .dashboard-scroll) .fp-field:has(> [role='switch'][aria-checked='true']) {
+  border-color: var(--fp-edge);
+  box-shadow: inset 0 -2px var(--fp-edge);
+}
+:is([role='dialog'], .dashboard-scroll) .fp-field:focus-within > label {
+  color: var(--fp-tone);
+}
+:is([role='dialog'], .dashboard-scroll) .fp-field:has([aria-invalid='true']) > label {
+  color: var(--destructive);
+}
+:is([role='dialog'], .dashboard-scroll) fieldset:not([hidden]) {
+  border-color: var(--fp-edge);
+  border-radius: 14px;
+}
+:is([role='dialog'], .dashboard-scroll) [role='checkbox'][aria-checked='true'] {
+  background: var(--fp-action);
+  border-color: transparent;
+  color: white;
+}
+.dashboard-scroll[data-page='settings'] form h3:has(.fx-symbol):before {
+  display: none;
+}
+.dashboard-scroll:not([data-page='settings']) .fx-symbol {
+  margin-inline-end: 8px;
+}
+.dashboard-scroll :is([data-fp-button], .fp-card, .fx-accordion):focus-visible {
+  outline: 2px solid var(--fp-tone);
+  outline-offset: 3px;
+}
+@media (max-width: 580px) {
+  .fx-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .fx-metrics > div {
+    padding: 9px;
+    gap: 8px;
+  }
+  .fx-metrics > div:last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
+  .fx-metrics strong {
+    font-size: 18px;
+  }
+  .fx-metrics small {
+    font-size: 11px;
+  }
+  .fx-guide {
+    padding: 10px;
+  }
+  .fx-accordion {
+    padding-inline: 10px;
+  }
+}
+html:not(.dark) .custom-logs-scrollbar {background:var(--fp-base);color:var(--fp-front);border:1px solid var(--fp-line);border-radius:12px}

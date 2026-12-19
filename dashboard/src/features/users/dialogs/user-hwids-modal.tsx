@@ -1,3 +1,4 @@
+import { Insights } from '@/components/layout/insight'
 import { CopyButton } from '@/components/common/copy-button'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
@@ -89,7 +90,7 @@ export function UserHwidsModal({ isOpen, onOpenChange, userId, username }: UserH
     const lastUsedAt = formatHwidDate(item.last_used_at)
 
     return (
-      <div key={item.id} className="bg-card rounded-md border p-3">
+      <div key={item.id} className="device134 bg-card rounded-md border p-3">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-2">
             <DeviceIcon className="text-muted-foreground mt-0.5 h-4 w-4 shrink-0" />
@@ -185,6 +186,7 @@ export function UserHwidsModal({ isOpen, onOpenChange, userId, username }: UserH
                 </div>
               )}
 
+              {!isLoading&&!error&&hwids.length>0&&<Insights items={{devices:hwids.length,systems:new Set(hwids.map(h=>h.device_os?.trim().toLowerCase()).filter(Boolean)).size}}/>}
               {!isLoading && !error && hwids.map(renderHwidCard)}
             </div>
           </ScrollArea>

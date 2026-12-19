@@ -1,3 +1,4 @@
+import { Summary } from '@/components/layout/summary'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -916,6 +917,7 @@ const HostModal: React.FC<HostModalProps> = ({ isDialogOpen, onOpenChange, onSub
         <Form {...form}>
           <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
             <div className="-mr-4 max-h-[80dvh] space-y-4 overflow-y-auto px-2 pr-4 sm:max-h-[75dvh]">
+              <Summary values={{inbound:selectedInboundTag,security:selectedSecurity,fingerprint:selectedFingerprint}}/>
               <FormField
                 control={form.control}
                 name="inbound_tag"

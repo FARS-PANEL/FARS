@@ -57,3 +57,17 @@ dashboard/*
 
 # The node build uses its own Docker context.
 deploy/
+
+
+**/state.sqlite*
+**/*.pem
+**/*.key
+**/backups/
+
+.installer.env
+*.env
+backups/
+*.pem
+*.key
+*.sql
+*.sql.gz

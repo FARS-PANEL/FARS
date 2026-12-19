@@ -4,7 +4,7 @@ set -euo pipefail
 # Managed by the FARS PANEL installer
 
 install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
-script_version=1.2.5
+script_version=1.3.1
 script_file=${BASH_SOURCE[0]}
 command_dir=${FARS_COMMAND_DIR:-/usr/local/bin}
 
@@ -36,7 +36,7 @@ Usage: fars-panel [command]
                         Manage scheduled backups (optional Telegram delivery)
   restore FILE.sql|FILE.zip [--check|--dry-run|--fresh|--data-only|--yes]
                         Validate, restore on a fresh install, or restore in place
-  migrate-pasarguard FILE [--source=auto|mysql|mariadb|postgres|sqlite] [--check|--dry-run|--data-only]
+  migrate-pasarguard FILE [--source=auto|mysql|mariadb|postgres|timescaledb|sqlite] [--check|--dry-run|--data-only]
   edit                  Edit the Compose configuration
   edit-env              Edit the panel environment
   ssl [DOMAIN EMAIL]    Issue a certificate and optionally apply it to the panel
@@ -505,8 +505,12 @@ PYTHON
   update_panel --from "$stage/release.zip"
 )
 
+panel_image_reference() {
+  compose config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["fars-panel"].get("image",""))'
+}
+
 update_panel() (
-  local stage source_dir image=fars-panel:1.0.0 managed=true check=false relocated_project=false resolved_project='' containers
+  local stage source_dir image=fars-panel:1.3.1 managed=true check=false relocated_project=false resolved_project='' containers
   local -a ids=()
   if [[ ${1:-} == --check ]]; then check=true; shift; fi
   if [[ $# -eq 2 && $1 == --from ]]; then
@@ -535,12 +539,24 @@ update_panel() (
   if [[ ! -f $install_dir/.installer.env || ! -x $install_dir/compose.sh || -n ${FARS_COMPOSE_PROJECT:-} ]]; then
     managed=false
     if ! $relocated_project; then discover_compose; fi
-    image=$(compose config --images fars-panel)
+    image=$(panel_image_reference)
     [[ -n $image && $image != *$'\n'* ]] || die 'Could not identify the panel image for this Compose project.'
   fi
   if $managed; then
     [[ $(read_install_setting FARS_DATABASE) == mysql ]] ||
       die 'This release supports MySQL only. Migrate the database before updating.'
+  fi
+  # Validate the installed image before changing any files or containers.
+  local current_image='' runtime_yaml="$install_dir/deploy/installer/compose.yml"
+  if $managed; then
+    current_image=$(panel_image_reference)
+    [[ $current_image =~ ^fars-panel:[0-9]+[.][0-9]+[.][0-9]+$ ]] ||
+      die 'Custom panel image detected. Check the installed Compose file before updating.'
+    if [[ $current_image != "$image" ]]; then
+      [[ -f $runtime_yaml && ! -L $runtime_yaml ]] &&
+        grep -Fxq "    image: $current_image" "$runtime_yaml" ||
+        die 'Managed image override detected. No changes applied.'
+    fi
   fi
   compose config --format json | python3 -c '
 import json, sys
@@ -581,6 +597,25 @@ if not url or not url.startswith(("mysql://", "mysql+")):
       compose up -d --no-deps --no-build --force-recreate --wait --wait-timeout 240 fars-panel
     fi
     exit 0
+  fi
+  # Keep the existing TLS mounts, port bindings and operator settings.
+  if [[ $current_image != "$image" ]]; then
+    python3 - "$runtime_yaml" "$current_image" "$image" <<'SWITCH'
+from pathlib import Path
+import tempfile, os, sys
+p=Path(sys.argv[1])
+data=p.read_bytes()
+old=('    image: '+sys.argv[2]+'\n').encode()
+if data.count(old)!=1: raise SystemExit("Unexpected image declaration")
+with tempfile.NamedTemporaryFile(dir=p.parent,delete=False) as f:
+    f.write(data.replace(old,('    image: '+sys.argv[3]+'\n').encode()))
+    os.fchmod(f.fileno(),p.stat().st_mode & 0o777)
+os.replace(f.name,p)
+SWITCH
+    if [[ $(panel_image_reference) != "$image" ]]; then
+      sed -i "s|^    image: $image$|    image: $current_image|" "$runtime_yaml"
+      die 'Compose did not select the new image.'
+    fi
   fi
   # Preserve credentials and the Compose files edited by the operator.
   rm -f -- "$stage/source/.env" "$stage/source/.installer.env" "$stage/source/compose.sh"
@@ -707,7 +742,7 @@ volume_tool() {
   shift
   docker run --rm -i --network none \
     --mount "type=volume,source=fars-panel_${volume},target=/volume" \
-    --entrypoint /bin/sh fars-panel:1.0.0 "$@"
+    --entrypoint /bin/sh fars-panel:1.3.1 "$@"
 }
 
 recovery_source() {
@@ -742,8 +777,10 @@ def detect(file, hint):
         head = f.read(1024*1024)
     require(head.strip(), 'Empty database file')
     if head.startswith(b'SQLite format 3\0'): return 'sqlite'
-    if head.startswith(b'PGDMP'): return 'pgdump'
+    ts = hint=='timescaledb' or re.search(rb'(?im)^(?:CREATE EXTENSION (?:IF NOT EXISTS )?"?timescaledb\b|-- .*EXTENSION.*timescaledb\b)',head)
+    if head.startswith(b'PGDMP'): return 'tsdump' if ts or b'timescaledb' in head else 'pgdump'
     require(b'\0' not in head and re.search(rb'(?im)^\s*(create|insert|copy|set|begin|drop|lock|alter|pragma|replace)\b',head), 'Not a recognized SQL dump')
+    if ts: return 'timescaledb'
     if hint != 'auto': return hint
     if re.search(rb'PostgreSQL|pg_catalog|COPY .* FROM stdin|SET statement_timeout|public\.',head,re.I): return 'postgres'
     if re.search(rb'MariaDB dump|MariaDB Server',head,re.I): return 'mariadb'
@@ -767,12 +804,49 @@ def unpack(file, root, hint):
                     configs[p.name] = entry
                 if p.suffix.lower() in ('.pem','.key','.crt','.cer'):
                     tls[str(p)] = entry
-            require(len(candidates)==1,'Expected one SQL, SQLite or PostgreSQL dump in the ZIP')
+            manifests=[x for x in z.infolist() if safe(x.filename).parts[-2:]==('pg_dump','manifest.tsv')]
+            require(len(manifests)<=1,'Multiple PostgreSQL backup manifests')
+            if manifests:
+                from urllib.parse import urlsplit, unquote
+                manifest=manifests[0]
+                require(manifest.file_size<=1048576,'Oversized PostgreSQL manifest')
+                rows=[]
+                for line in z.read(manifest).decode('utf-8-sig').splitlines():
+                    if not line.strip() or line.startswith('#'): continue
+                    fields=line.split('\t')
+                    require(len(fields) in (4,5) and fields[2] in ('0','1') and re.fullmatch(r'db-[0-9]+[.]sql',fields[3]),'Invalid pg_dump/manifest.tsv')
+                    rows.append(fields)
+                require(rows and len({r[3] for r in rows})==len(rows),'Empty or duplicate dump list')
+                requested=os.environ.get('FARS_PG_DATABASE')
+                if not requested and len(rows)>1 and '.env' in configs:
+                    env=configs['.env']
+                    require(env.file_size<=1048576,'Configuration too large')
+                    vals=dict(re.findall(r'(?m)^([A-Z_]+)=(.*)$',z.read(env).decode()))
+                    url=vals.get('SQLALCHEMY_DATABASE_URL',vals.get('DATABASE_URL','')).strip().strip(chr(34)+chr(39))
+                    requested=unquote(urlsplit(url).path.lstrip('/')) or vals.get('DB_NAME','').strip().strip(chr(34)+chr(39))
+                if requested: rows=[r for r in rows if r[0]==requested]
+                require(len(rows)==1,'Select the panel database from pg_dump/manifest.tsv with FARS_PG_DATABASE')
+                row=rows[0]
+                target=safe(manifest.filename).parent/row[3]
+                candidates=[x for x in candidates if safe(x.filename)==target]
+                require(candidates,'Missing dump listed in pg_dump/manifest.tsv')
+                if row[2]=='1':
+                    hint='timescaledb'
+                    if len(row)==5 and row[4]:
+                        require(re.fullmatch(r'[0-9]+[.][0-9]+[.][0-9]+',row[4]),'Unsupported TimescaleDB version')
+                        (root/'ts-version').write_text(row[4])
+            else:
+                candidates=[x for x in candidates if safe(x.filename).name.lower()!='globals.sql']
+            require(len(candidates)==1,'Found %d database dumps. Need one logical dump or pg_dump/manifest.tsv.' % len(candidates))
             configs['database.sql']=candidates[0]
             for name, entry in configs.items():
                 if name.startswith('.'): require(entry.file_size<=1048576,'Configuration too large')
                 require(entry.file_size<shutil.disk_usage(root).free, 'Insufficient staging space')
                 with z.open(entry) as src, (root/name).open('xb') as out: shutil.copyfileobj(src,out)
+            if manifests:
+                with db.open('rb') as dump:
+                    dump.seek(max(0,db.stat().st_size-65536))
+                    require(b'-- PostgreSQL database dump complete' in dump.read(),'Incomplete PostgreSQL dump in manifest')
             # Some PasarGuard exports store the mounted data as a directory, not a tar.
             data_tar=root/'panel-data.tar'
             if not data_tar.exists():
@@ -901,9 +975,19 @@ def ident(name):
 @contextmanager
 def scratch(engine, file):
     import time, secrets
-    pg=engine in ('postgres','pgdump')
+    pg=engine in ('postgres','pgdump','timescaledb','tsdump')
     maria=engine=='mariadb'
     image='postgres:17-alpine' if pg else 'mariadb:11' if maria else 'mysql:8.4'
+    ts=engine in ('timescaledb','tsdump')
+    if ts:
+        version_file=file.parent/'ts-version'
+        version=version_file.read_text() if file.name=='database.sql' and version_file.is_file() else 'latest'
+        require(re.fullmatch(r'latest|[0-9]+[.][0-9]+[.][0-9]+',version),'Invalid extension version')
+        with file.open('rb') as stream:
+            match=re.search(rb'-- Dumped from database version (1[3-8])\.',stream.read(65536))
+        major=match[1].decode() if match else '17'
+        image='timescale/timescaledb:'+version+'-pg'+major
+        print('Temporary source: '+image,file=sys.stderr)
     env=['-e','POSTGRES_HOST_AUTH_METHOD=trust','-e','POSTGRES_DB=transfer'] if pg else ['-e','MYSQL_ALLOW_EMPTY_PASSWORD=yes','-e','MYSQL_DATABASE=transfer']
     name='fars-import-'+secrets.token_hex(8)
     run=['docker','exec','-i',name]
@@ -915,21 +999,26 @@ def scratch(engine, file):
             if sp.run(cli+['-h','127.0.0.1'],input=b'SELECT 1;\n',stdout=sp.DEVNULL,stderr=sp.DEVNULL).returncode==0: break
             time.sleep(1)
         else: raise SystemExit('Temporary database startup timed out')
+        if ts:
+            sp.run(cli,input=b'CREATE EXTENSION IF NOT EXISTS timescaledb; SELECT timescaledb_pre_restore();',check=True,stdout=sp.DEVNULL)
         with file.open('rb') as src:
-            loader=run+['pg_restore','-U','postgres','-d','transfer','--no-owner','--no-privileges','-e'] if engine=='pgdump' else cli
-            if pg and engine!='pgdump':
+            loader=run+['pg_restore','-U','postgres','-d','transfer','--no-owner','--no-privileges','-e'] if engine in ('pgdump','tsdump') else cli
+            if pg and engine not in ('pgdump','tsdump'):
                 # Ignore ownership and grants that refer to roles on the old host.
                 import tempfile
                 with tempfile.TemporaryFile() as cleaned:
                     copy=False
                     for line in src:
                         if not copy and re.match(rb'^(ALTER .* OWNER TO |GRANT |REVOKE |ALTER DEFAULT PRIVILEGES )',line): continue
+                        if ts and not copy and re.match(rb'^(?:DROP|CREATE) EXTENSION (?:IF (?:NOT )?EXISTS )?"?timescaledb"?[ ;]',line,re.I): continue
                         cleaned.write(line)
                         if line.startswith(b'COPY '): copy=True
                         elif line.strip()==b'\\.': copy=False
                     cleaned.seek(0)
                     sp.run(loader,stdin=cleaned,stdout=sp.DEVNULL,check=True)
             else: sp.run(loader,stdin=src,stdout=sp.DEVNULL,check=True)
+        if ts:
+            sp.run(cli,input=b'SELECT timescaledb_post_restore();',check=True,stdout=sp.DEVNULL)
         def lines(sql):
             with sp.Popen(cli+['-c' if pg else '-e',sql],stdout=sp.PIPE) as proc:
                 for line in proc.stdout: yield line.rstrip(b'\r\n').decode()
@@ -960,7 +1049,7 @@ def export(file,engine):
             emit([table,[d[0] for d in cur.description]])
             for row in cur: emit([list(row)])
     else:
-        pg=engine in ('postgres','pgdump')
+        pg=engine in ('postgres','pgdump','timescaledb','tsdump')
         with scratch(engine,file) as lines:
             schema="table_schema='public'" if pg else 'table_schema=DATABASE()'
             for table in list(lines("SELECT table_name FROM information_schema.tables WHERE "+schema+" AND table_type='BASE TABLE'")):
@@ -999,13 +1088,65 @@ def convert(value,typ,pg):
         return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt
     return value
 
+def mysql_diagnostic(exc, table, stage):
+    code = exc.args[0] if exc.args and isinstance(exc.args[0],int) else 0
+    message = str(exc.args[1]) if len(exc.args)>1 else ''
+    reason = {1048:'NULL in required column',1062:'duplicate key',1364:'missing required field',
+              1451:'row still referenced',1452:'missing parent',3819:'check constraint failed',
+              1406:'value too long',1265:'truncated value',1366:'invalid column value',
+              2003:'cannot connect',1045:'access denied',1213:'deadlock',1205:'lock timeout'}
+    label = ''
+    if code == 1062:
+        key = re.search(r"for key '([a-zA-Z0-9_$.]+)'$",message)
+        if key: label = ' key='+key[1]
+    elif code in (1048,1364,1406,1265,1366):
+        col = re.search(r"(?i)(?:column|field) '([a-zA-Z0-9_]+)'",message)
+        if col: label = ' column='+col[1]
+    return f"MySQL {code}: {reason.get(code,type(exc).__name__)} stage={stage} table={table}{label}"
+
+async def insert_admins(cur,sql,fields,batch,apply):
+    # Compare using the actual destination column collation. Never merge accounts.
+    require('id' in fields and 'username' in fields,'Expected admin id and username')
+    pos=fields.index('id')
+    name=fields.index('username')
+    allowed=os.environ.get('FARS_ADMIN_RENAMES','')
+    approvals=set(allowed.split(',')) if allowed else set()
+    proposed=[]
+    seen=set()
+    for values in sorted(batch,key=lambda row:int(row[pos])):
+        uid=int(values[pos])
+        require(uid not in seen,'Duplicate admin ID in backup')
+        seen.add(uid)
+        await cur.execute('SELECT id FROM admins WHERE username=%s',(values[name],))
+        other=await cur.fetchone()
+        if other:
+            alias='migrated_admin_'+str(uid)
+            require(len(alias)<=34,'Generated username too long')
+            require(not any(str(r[name]).casefold()==alias for r in batch),'Reserved migration name already used')
+            await cur.execute('SELECT id FROM admins WHERE username=%s',(alias,))
+            require(not await cur.fetchone(),'Generated username already used')
+            token=str(int(other[0]))+'-'+str(uid)
+            proposed.append(token)
+            print('Admin name conflict: keep ID',int(other[0]),'rename ID',uid,'to',alias,flush=True)
+            values=list(values)
+            values[name]=alias
+        await cur.execute(sql,tuple(values))
+    if proposed:
+        print('Proposed admin rename pairs:',','.join(proposed),flush=True)
+    require(not (apply or os.environ.get('FARS_MIGRATION_PREFLIGHT')=='1') or set(proposed)==approvals,'Admin rename plan needs explicit approval. Run --dry-run and verify IDs.')
+
 async def transfer(engine,mode,apply):
     from config import database_settings
     from sqlalchemy.engine import make_url
     import asyncmy
     url=make_url(database_settings.url)
     require(url.get_backend_name()=='mysql' and not any(k.startswith('ssl') for k in url.query),'Expected a MySQL target without custom TLS options')
-    conn=await asyncmy.connect(host=url.host,port=url.port or 3306,user=url.username,password=url.password or '',db=url.database,charset='utf8mb4',autocommit=False)
+    table,stage='-','connect'
+    try:
+        conn=await asyncmy.connect(host=url.host,port=url.port or 3306,user=url.username,password=url.password or '',db=url.database,charset='utf8mb4',autocommit=False)
+    except asyncmy.errors.MySQLError as exc:
+        raise SystemExit(mysql_diagnostic(exc,table,stage)) from None
+    stage='schema'
     try:
         async with conn.cursor() as cur:
             await cur.execute("SET SESSION time_zone='+00:00', sql_mode='STRICT_ALL_TABLES,NO_AUTO_VALUE_ON_ZERO', foreign_key_checks=0")
@@ -1019,7 +1160,7 @@ async def transfer(engine,mode,apply):
             source=set()
             counts={}
             stream=read_rows()
-            pg=engine in ('postgres','pgdump')
+            pg=engine in ('postgres','pgdump','timescaledb','tsdump')
             header=next(stream)
             while header:
                 table,cols=header
@@ -1030,11 +1171,14 @@ async def transfer(engine,mode,apply):
                     raise SystemExit('Missing admin role mapping')
                 if table=='admins': legacy_roles='role_id' not in cols
                 if target:
+                    stage='clear'
                     await cur.execute('DELETE FROM `'+table+'`')
+                    stage='insert'
                     counts[table]=0
                 elif table!='alembic_version':
                     require(mode=='migrate','Unknown table '+ident(table)+'; check schema or use migrate-pasarguard')
                     print('Skipped non-FARS table:',ident(table))
+                check_names=table=='admins' and mode=='migrate'
                 batch=[]
                 fields=None
                 while True:
@@ -1055,11 +1199,14 @@ async def transfer(engine,mode,apply):
                         sql='INSERT INTO `'+table+'` (`'+'`,`'.join(fields)+'`) VALUES ('+','.join(['%s']*len(fields))+')'
                     batch.append(tuple(convert(row[c],target[c][0],pg) for c in fields))
                     counts[table]+=1
-                    if len(batch)>=200:
+                    if not check_names and len(batch)>=200:
                         await cur.executemany(sql,batch)
                         batch.clear()
-                if batch: await cur.executemany(sql,batch)
+                if batch and check_names:
+                    await insert_admins(cur,sql,fields,batch,apply)
+                elif batch: await cur.executemany(sql,batch)
             require({'users','admins'}<=counts.keys() and counts['admins']>0,'Missing users/admins or empty admin list')
+            stage='validate'
             if legacy_roles and 'admin_roles' not in source:
                 await cur.execute("SELECT id FROM admins WHERE role_id=2 ORDER BY id")
                 sudo=await cur.fetchall()
@@ -1080,6 +1227,9 @@ async def transfer(engine,mode,apply):
             print('Validated:',counts['admins'],'admins,',counts['users'],'users,',len(counts),'tables')
             if apply: await conn.commit()
             else: await conn.rollback()
+    except asyncmy.errors.MySQLError as exc:
+        await conn.rollback()
+        raise SystemExit(mysql_diagnostic(exc,table,stage)+'; transaction rolled back') from None
     except BaseException:
         await conn.rollback()
         raise
@@ -1106,6 +1256,27 @@ recovery() {
   python3 -c "$(recovery_source)" "$@"
 }
 
+pasarguard_running() {
+  local running
+  running=$(docker ps --format '{{.Names}} {{.Label "com.docker.compose.project"}} {{.Label "com.docker.compose.service"}}') ||
+    die 'Cannot check local PasarGuard containers.'
+  grep -Eq '^(pasarguard([-_]pasarguard)?([-_][0-9]+)? |[^ ]+ pasarguard pasarguard$)' <<< "$running"
+}
+
+stop_pasarguard_for_migration() {
+  if ! pasarguard_running; then
+    printf '%s\n' 'No running local PasarGuard panel detected. Skipping shutdown.'
+    return 0
+  fi
+  command -v pasarguard >/dev/null || die 'PasarGuard is running but the pasarguard command is unavailable. Migration stopped.'
+  printf '%s\n' 'Stopping local PasarGuard with pasarguard down...'
+  pasarguard down || die 'PasarGuard shutdown failed. FARS data was not replaced.'
+  if pasarguard_running; then
+    die 'PasarGuard is still running. FARS data was not replaced.'
+  fi
+  printf '%s\n' 'PasarGuard stopped. If migration fails, verify service and port status before restarting PasarGuard.'
+}
+
 portable_restore() (
   local input=$1 mode=$2 hint=$3 stage engine panel_sql snapshot root
   umask 077
@@ -1125,6 +1296,9 @@ portable_restore() (
     exit 0
   fi
   if ! $dry && ! $yes; then
+    if [[ $mode == migrate ]]; then
+      printf '%s\n' 'Final migration will run pasarguard down if the local PasarGuard panel is running. Use a current backup.'
+    fi
     confirm 'Use a trusted backup only. Replace matching tables and restore available panel files?' || exit 1
   fi
   recovery export "$panel_sql" "$engine" >"$stage/rows" || die 'Source conversion failed. Destination unchanged.'
@@ -1149,9 +1323,18 @@ portable_restore() (
     printf 'Trial transaction rolled back. No panel files installed.\n'
     exit 0
   fi
+  if [[ $mode == migrate ]]; then
+    printf '%s\n' 'Checking migration and approved admin renames before shutdown...'
+    compose run --rm --no-deps -T -e FARS_MIGRATION_PREFLIGHT=1 -e "FARS_ADMIN_RENAMES=${FARS_ADMIN_RENAMES:-}" --entrypoint python fars-panel -c "$code" transfer "$engine" "$mode" test < "$stage/rows" ||
+      die 'Migration preflight failed. PasarGuard was not stopped.'
+  fi
+  mkdir -p "$root/backups"
   snapshot="$root/backups/fars-panel-before-$(date -u +%Y%m%dT%H%M%S%N).zip"
   backup_manual "$snapshot" >/dev/null
   printf 'Pre-restore backup: %s\n' "$snapshot"
+  if [[ $mode == migrate ]]; then
+    stop_pasarguard_for_migration
+  fi
   compose stop fars-panel
   restart_pending=true
   cleanup_restore() {
@@ -1165,7 +1348,7 @@ portable_restore() (
     exit "$rc"
   }
   trap cleanup_restore EXIT
-  compose run --rm --no-deps -T --entrypoint python fars-panel -c "$code" transfer "$engine" "$mode" apply < "$stage/rows"
+  compose run --rm --no-deps -T -e "FARS_ADMIN_RENAMES=${FARS_ADMIN_RENAMES:-}" --entrypoint python fars-panel -c "$code" transfer "$engine" "$mode" apply < "$stage/rows"
   if [[ -f $stage/files.tar ]]; then
     compose run --rm --no-deps -T --entrypoint python fars-panel -c "$code" files < "$stage/files.tar"
   fi
@@ -1389,7 +1572,7 @@ restore() (
       --yes|-y) yes=true ;;
       --dry-run) dry=true ;;
       --data-only) data_only=true ;;
-      --source=auto|--source=mysql|--source=mariadb|--source=postgres|--source=sqlite) hint=${flag#*=} ;;
+      --source=auto|--source=mysql|--source=mariadb|--source=postgres|--source=timescaledb|--source=sqlite) hint=${flag#*=} ;;
       *) die "Unknown restore option: $flag" ;;
     esac
   done
@@ -2093,17 +2276,17 @@ select_menu() {
     page_size=$((rows - 4))
     first=$((index / page_size * page_size))
     last=$((first + page_size))
-    printf '\033[H\033[2J%s\n\n' "$heading"
+    printf '\033[H\033[2J\033[1;96m%s\033[0m\n\n' "$heading"
     for ((i = first; i < last && i < ${#labels[@]}; i++)); do
       label=${labels[i]}
       if (( ${#label} > cols - 4 )); then label="${label:0:cols-5}…"; fi
       if ((i == index)); then
-        printf '\033[7m > %s \033[0m\n' "$label"
+        printf '\033[1;97;44m > %s \033[0m\n' "$label"
       else
         printf '   %s\n' "$label"
       fi
     done
-    printf '\n↑/↓ Move   Enter Select   q Back\n'
+    printf '\n\033[96m↑/↓\033[0m Move   \033[96mEnter\033[0m Select   \033[96mq\033[0m Back\n'
     IFS= read -rsn1 key || return 1
     case "$key" in
       '') menu_choice=$((index + 1)); printf '\033[H\033[2J'; return 0 ;;
@@ -2195,7 +2378,7 @@ show_menu() {
         printf 'Local ZIP path or extracted release directory: '
         if IFS= read -r choice && [[ -n $choice ]]; then bash "$script_file" update --check --from "$choice" || true; fi
         ;;
-      25) printf 'PasarGuard backup path (SQL, SQLite or ZIP): '
+      25) printf 'PasarGuard backup path (SQL, SQLite, PostgreSQL/TimescaleDB ZIP): '
           IFS= read -r choice && [[ -n $choice ]] && bash "$script_file" migrate-pasarguard "$choice" || true ;;
       *) printf 'Choose a number from 0 to 26.\n' ;;
     esac

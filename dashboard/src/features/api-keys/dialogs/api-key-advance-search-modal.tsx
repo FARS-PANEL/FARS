@@ -29,7 +29,7 @@ export default function ApiKeyAdvanceSearchModal({ isDialogOpen, onOpenChange, f
 
   return (
     <Dialog open={isDialogOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="h-auto w-full max-w-lg" onOpenAutoFocus={e => e.preventDefault()}>
+      <DialogContent className="fp-filter h-auto w-full max-w-lg" onOpenAutoFocus={e => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Search className="h-5 w-5" />

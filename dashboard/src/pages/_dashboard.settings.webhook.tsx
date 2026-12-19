@@ -1,3 +1,5 @@
+import { Summary } from '@/components/layout/summary'
+import { Webhook as FxWebhook } from 'lucide-react'
 import { useForm, useFieldArray } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -203,12 +205,13 @@ export default function WebhookSettings() {
   return (
     <div className="flex min-h-[calc(100vh-200px)] w-full flex-col">
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-1 flex-col p-4 sm:py-6 lg:py-8">
+        <form onSubmit={form.handleSubmit(onSubmit)} className="fp-integration flex flex-1 flex-col p-4 sm:py-6 lg:py-8">
+ <Summary values={{status:!!enableWebhook,mode:'Webhook'}}/>
           <div className="flex-1 space-y-6 sm:space-y-8 lg:space-y-10">
             {/* General Settings */}
             <div className="space-y-3">
               <div className="space-y-2">
-                <h3 className="text-base font-semibold sm:text-lg">{t('settings.webhook.general.title')}</h3>
+                <h3 className="text-base font-semibold sm:text-lg"><span className="fx-symbol" aria-hidden><FxWebhook size={17}/></span>{t('settings.webhook.general.title')}</h3>
                 <p className="text-muted-foreground text-xs sm:text-sm">{t('settings.webhook.general.description')}</p>
               </div>
 
@@ -297,7 +300,7 @@ export default function WebhookSettings() {
               <div className="space-y-3">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="space-y-2">
-                    <h3 className="text-base font-semibold sm:text-lg">{t('settings.webhook.webhooks.title')}</h3>
+                    <h3 className="text-base font-semibold sm:text-lg"><span className="fx-symbol" aria-hidden><FxWebhook size={17}/></span>{t('settings.webhook.webhooks.title')}</h3>
                     <p className="text-muted-foreground text-xs sm:text-sm">{t('settings.webhook.webhooks.description')}</p>
                   </div>
                   <Button type="button" variant="outline" size="sm" onClick={addWebhook} className="flex w-full items-center justify-center gap-2 sm:w-auto">

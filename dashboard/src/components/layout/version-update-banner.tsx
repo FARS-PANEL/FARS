@@ -116,7 +116,7 @@ export function VersionUpdateBanner() {
   return (
     <div
       className={cn(
-        'fixed bottom-3 z-[50] max-w-[calc(100vw-1rem)] sm:bottom-4 sm:max-w-sm',
+        'fp-upgrade fixed bottom-3 z-[50] max-w-[calc(100vw-1rem)] sm:bottom-4 sm:max-w-sm',
         isRTL ? 'right-2 left-2 sm:right-auto sm:left-4 sm:w-96' : 'right-2 left-2 sm:right-4 sm:left-auto sm:w-96',
         'overflow-hidden rounded-lg shadow-xl backdrop-blur-md',
         gradientBg,

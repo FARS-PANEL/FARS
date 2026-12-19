@@ -47,7 +47,7 @@ export function SubscriptionCustomVariablesSection({ form }: SubscriptionCustomV
   }
 
   return (
-    <div className="space-y-3">
+    <div className="fs-section space-y-3">
       <div className="flex items-start justify-between gap-2 lg:min-h-[5rem]">
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex items-center gap-1.5">

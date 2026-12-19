@@ -3,36 +3,17 @@ import PageTransition from '@/components/layout/page-transition'
 import { useAdmin } from '@/hooks/use-admin'
 import { getDocsUrl } from '@/utils/docs-url'
 import { hasPermission } from '@/utils/rbac'
-import { LucideIcon, Share2, Plus } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Plus } from 'lucide-react'
+import { useCallback } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { useCommandCreate } from '@/hooks/use-command-create'
-
-interface Tab {
-  id: string
-  label: string
-  icon: LucideIcon
-  url: string
-}
-
-const tabs: Tab[] = [
-  { id: 'nodes.title', label: 'nodes.title', icon: Share2, url: '/nodes' },
-]
 
 const Settings = () => {
   const location = useLocation()
   const navigate = useNavigate()
-  const { t } = useTranslation()
   const { admin } = useAdmin()
-  const canReadNodes = hasPermission(admin, 'nodes', 'read')
   const canCreateNodes = hasPermission(admin, 'nodes', 'create')
   const canCreateCores = hasPermission(admin, 'cores', 'create')
-  const visibleTabs = tabs.filter(tab => {
-    if (tab.url === '/nodes') return canReadNodes
-    return false
-  })
-  const [activeTab, setActiveTab] = useState<string>(tabs[0].id)
   const isCoreEditorPage = /^\/nodes\/cores\/[^/]+$/.test(location.pathname)
 
   const handleCreateNode = useCallback(() => {
@@ -47,25 +28,6 @@ const Settings = () => {
 
   useCommandCreate('node', handleCreateNode)
   useCommandCreate('core', handleCreateCore)
-
-  useEffect(() => {
-    if (location.pathname.startsWith('/nodes/cores')) {
-      setActiveTab('core')
-      return
-    }
-    const currentTab = tabs.find(tab => location.pathname === tab.url)
-    if (currentTab) {
-      setActiveTab(currentTab.id)
-    }
-  }, [location.pathname])
-
-  useEffect(() => {
-    if (location.pathname === '/nodes/logs' || location.pathname.startsWith('/nodes/cores') || location.pathname === '/nodes/wireguard' || visibleTabs.length === 0) return
-    const currentTab = visibleTabs.find(tab => location.pathname === tab.url)
-    if (!currentTab) {
-      navigate(visibleTabs[0].url, { replace: true })
-    }
-  }, [location.pathname, navigate, visibleTabs])
 
   const getPageHeaderProps = () => {
     if (location.pathname.startsWith('/nodes/cores')) {
@@ -113,24 +75,6 @@ const Settings = () => {
         </PageTransition>
       )}
       <div className="flex min-h-0 w-full flex-1 flex-col">
-        {!isCoreEditorPage && (
-          <div className="scrollbar-hide flex overflow-x-auto border-b px-4 lg:flex-wrap">
-            {visibleTabs.map(tab => (
-              <button
-                key={tab.id}
-                onClick={() => navigate(tab.url)}
-                className={`relative flex-shrink-0 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
-                  activeTab === tab.id ? 'border-primary text-foreground border-b-2' : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <div className="flex items-center gap-1.5">
-                  <tab.icon className="h-4 w-4" />
-                  <span>{t(tab.label)}</span>
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
         <PageTransition isContentTransition={true} className="flex min-h-0 flex-1 flex-col">
           <Outlet />
         </PageTransition>

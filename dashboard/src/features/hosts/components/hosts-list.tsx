@@ -1,3 +1,4 @@
+import { VisualTotals } from '@/components/layout/visuals'
 import { Card, CardContent } from '@/components/ui/card'
 import { type HostAdvanceSearchFormValues, hostAdvanceSearchFormSchema } from '@/features/hosts/forms/host-advance-search-form'
 import { HostFormSchema, hostFormDefaultValues, mapHostFragmentSettingsForForm, mapMasqueXmuxForForm, type HostFormValues } from '@/features/hosts/forms/host-form'
@@ -938,6 +939,7 @@ export default function HostsList({
   return (
     <div>
       <div className="mb-4">
+        <div className="mb-4"><VisualTotals kind="hosts" total={filteredHosts?.length ?? 0} count={filteredHosts?.filter(x => !x.is_disabled).length ?? 0} /></div>
         <HostFilters
           filters={filters}
           onFilterChange={handleFilterChange}

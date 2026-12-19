@@ -1,3 +1,5 @@
+import { Summary } from '@/components/layout/summary'
+import { Send as FxSend } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -218,12 +220,13 @@ export default function TelegramSettings() {
   return (
     <div className="flex min-h-[calc(100vh-200px)] w-full flex-col">
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-1 flex-col p-4 sm:py-6 lg:py-8">
+        <form onSubmit={form.handleSubmit(onSubmit)} className="fp-integration flex flex-1 flex-col p-4 sm:py-6 lg:py-8">
+ <Summary values={{status:!!enableTelegram,mode:method}}/>
           <div className="flex-1 space-y-6 sm:space-y-8 lg:space-y-10">
             {/* General Settings */}
             <div className="space-y-3">
               <div className="space-y-2">
-                <h3 className="text-base font-semibold sm:text-lg">{t('settings.telegram.general.title')}</h3>
+                <h3 className="text-base font-semibold sm:text-lg"><span className="fx-symbol" aria-hidden><FxSend size={17}/></span>{t('settings.telegram.general.title')}</h3>
                 <p className="text-muted-foreground text-xs sm:text-sm">{t('settings.telegram.general.description')}</p>
               </div>
 
@@ -412,7 +415,7 @@ export default function TelegramSettings() {
 
                 <div className="space-y-3">
                   <div className="space-y-2">
-                    <h3 className="text-base font-semibold sm:text-lg">{t('settings.telegram.advanced.title')}</h3>
+                    <h3 className="text-base font-semibold sm:text-lg"><span className="fx-symbol" aria-hidden><FxSend size={17}/></span>{t('settings.telegram.advanced.title')}</h3>
                     <p className="text-muted-foreground text-xs sm:text-sm">{t('settings.telegram.advanced.description')}</p>
                   </div>
 

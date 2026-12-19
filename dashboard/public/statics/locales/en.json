@@ -1,4 +1,17 @@
 {
+  "polish.protocol": "Protocol",
+  "polish.transport": "Transport",
+  "polish.security": "Security",
+  "polish.devices": "Devices",
+  "polish.systems": "Operating systems",
+  "polish.addresses": "Unique IPs",
+  "polish.nodes": "Nodes",
+  "polish.filters": "Active filters",
+  "polish.groups": "Groups",
+  "polish.admins": "Admins",
+  "polish.disconnected": "Connection to the log stream was lost. Displayed entries may be outdated.",
+
+  "serverTerminal.recovery": "Backup & recovery",
   "usersRedesign": {
     "all": "All",
     "noUsage": "No usage",

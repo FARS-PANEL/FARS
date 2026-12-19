@@ -1,3 +1,4 @@
+import { DraftStatus } from '@/components/layout/detail'
 import { CoreSectionTabs } from '@/features/core-editor/components/shell/core-section-sidebar'
 import { StickySaveBar } from '@/features/core-editor/components/shell/sticky-save-bar'
 import { cn } from '@/lib/utils'
@@ -23,7 +24,7 @@ interface CoreEditorLayoutProps {
 export function CoreEditorLayout({ header, sectionHeader, main, dirty, canSave, saveLabel, onSave, onDiscard, onCancel, saving, showRestart, restartNodes, onRestartChange, className }: CoreEditorLayoutProps) {
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col gap-0', className)}>
-      <div className="px-4 pt-3 pb-2 md:pt-6 md:pb-0">{header}</div>
+      <div className="px-4 pt-3 pb-2 md:pt-6 md:pb-0">{header}<DraftStatus dirty={dirty} saving={saving}/></div>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {sectionHeader}
         <CoreSectionTabs />

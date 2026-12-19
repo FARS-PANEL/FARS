@@ -13,7 +13,7 @@ export function SubscriptionManualFormatsSection({ form }: SubscriptionManualFor
   const { t } = useTranslation()
 
   return (
-    <div className="space-y-3">
+    <div className="fs-section space-y-3">
       <div className="space-y-1">
         <h3 className="flex items-center gap-2 text-base font-semibold sm:text-lg">{t('settings.subscriptions.formats.title')}</h3>
         <p className="text-muted-foreground text-xs sm:text-sm">{t('settings.subscriptions.formats.description')}</p>

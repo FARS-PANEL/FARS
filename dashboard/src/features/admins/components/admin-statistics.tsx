@@ -25,7 +25,7 @@ export default function AdminStatistics({ counts }: { counts: Record<'total' | '
             style={{ animationDelay: i * 25 + 'ms' }}
           />
         ))}
-        <text x="32" y="33" textAnchor="middle" fill="currentColor" fontWeight="700" fontSize="13">
+        <text x="32" y="33" textAnchor="middle" fill="currentColor" fontWeight="700" fontSize={Math.round(pct) >= 100 ? 10 : 12} textLength={Math.round(pct) >= 100 ? 29 : undefined} lengthAdjust="spacingAndGlyphs">
           {Math.round(pct)}%
         </text>
         <text x="32" y="41" textAnchor="middle" fill="var(--sub)" fontSize="6.5">

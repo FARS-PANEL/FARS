@@ -109,7 +109,7 @@ export function PermissionEditor({ permissions, onPermissionsChange, className, 
         const showResourcePrefix = group.actions.some((a, _, all) => all.some(b => b !== a && b.action === a.action && b.resource !== a.resource))
 
         return (
-          <div key={group.labelKey} className="bg-background rounded-md border">
+          <div key={group.labelKey} className="permissions134 bg-background rounded-md border">
             <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="text-sm font-medium">{groupLabel}</span>
@@ -126,6 +126,7 @@ export function PermissionEditor({ permissions, onPermissionsChange, className, 
                 </Button>
               </div>
             </div>
+            <progress className="grant134" aria-label={groupLabel} value={enabledInGroup} max={Math.max(1,group.actions.length)}/>
             <div className="grid gap-2 p-2 sm:grid-cols-2">
               {group.actions.map(item => {
                 const current = permissions?.[item.resource]?.[item.action]
@@ -136,7 +137,7 @@ export function PermissionEditor({ permissions, onPermissionsChange, className, 
                 const { resourceLabel, actionLabel } = formatActionLabel(item)
 
                 return (
-                  <div key={`${item.resource}.${item.action}`} className="bg-muted/40 flex min-h-10 items-center justify-between gap-3 rounded-md px-3 py-2">
+                  <div key={`${item.resource}.${item.action}`} data-granted={item.scoped?scopeValue>0:boolValue} className="grant-row134 bg-muted/40 flex min-h-10 items-center justify-between gap-3 rounded-md px-3 py-2">
                     <div className="flex min-w-0 flex-col gap-0.5">
                       <span className={cn("text-xs font-medium", group.labelKey === "serverTools" ? "break-words" : "truncate")}>{showResourcePrefix ? `${resourceLabel} - ${actionLabel}` : actionLabel}</span>
                       {item.scoped && <span className="text-muted-foreground text-[10px]">{t('adminRoles.scopedBadge', { defaultValue: 'Scoped' })}</span>}

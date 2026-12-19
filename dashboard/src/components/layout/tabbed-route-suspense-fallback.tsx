@@ -9,20 +9,16 @@ import {
   ArrowUpDown,
   Bell,
   Calendar,
-  Cpu,
   Database,
   FileCode2,
   FileUser,
   Group,
   ListTodo,
   Lock,
-  Logs,
   LucideIcon,
-  Network,
   Palette,
   Send,
   Settings as SettingsIcon,
-  Share2,
   UserPlus,
   Webhook,
 } from 'lucide-react'
@@ -30,13 +26,6 @@ import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 
 type TabDef = { id: string; labelKey: string; icon: LucideIcon; url: string }
-
-const NODES_TABS: TabDef[] = [
-  { id: 'nodes.title', labelKey: 'nodes.title', icon: Share2, url: '/nodes' },
-  { id: 'core', labelKey: 'core', icon: Cpu, url: '/nodes/cores' },
-  { id: 'nodes.wireguard.title', labelKey: 'nodes.wireguard.title', icon: Network, url: '/nodes/wireguard' },
-  { id: 'nodes.logs.title', labelKey: 'nodes.logs.title', icon: Logs, url: '/nodes/logs' },
-]
 
 const SETTINGS_SUDO_TABS: TabDef[] = [
   { id: 'general', labelKey: 'settings.general.title', icon: SettingsIcon, url: '/settings/general' },
@@ -64,13 +53,6 @@ const TEMPLATES_TABS: TabDef[] = [
   { id: 'templates.userTemplates', labelKey: 'templates.userTemplates', icon: FileUser, url: '/templates/user' },
   { id: 'templates.clientTemplates', labelKey: 'templates.clientTemplates', icon: FileCode2, url: '/templates/client' },
 ]
-
-function nodesActiveTabId(pathname: string): string {
-  if (pathname.startsWith('/nodes/cores')) return 'core'
-  if (pathname.startsWith('/nodes/wireguard')) return 'nodes.wireguard.title'
-  if (pathname.startsWith('/nodes/logs')) return 'nodes.logs.title'
-  return 'nodes.title'
-}
 
 function nodesHeader(pathname: string): { title: string; description: string } {
   if (pathname.startsWith('/nodes/cores')) {
@@ -152,14 +134,12 @@ function ContentSpinner() {
   )
 }
 
-function NodesTabbedFallback({ pathname }: { pathname: string }) {
+function NodesFallback({ pathname }: { pathname: string }) {
   const header = nodesHeader(pathname)
-  const activeId = nodesActiveTabId(pathname)
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col items-start gap-0">
       <PageHeader title={header.title} description={header.description} tutorialUrl={getDocsUrl(pathname)} />
       <div className="flex min-h-0 w-full flex-1 flex-col">
-        <TabStripPlaceholder tabs={NODES_TABS} activeId={activeId} />
         <ContentSpinner />
       </div>
     </div>
@@ -223,7 +203,7 @@ export function TabbedRouteSuspenseFallback() {
   const canUseBulkAll = hasScopeAll(admin, 'users', 'update')
 
   if (pathname.startsWith('/nodes')) {
-    return <NodesTabbedFallback pathname={pathname} />
+    return <NodesFallback pathname={pathname} />
   }
   if (pathname.startsWith('/settings')) {
     return <SettingsTabbedFallback pathname={pathname} isSudo={canUseSettings} />

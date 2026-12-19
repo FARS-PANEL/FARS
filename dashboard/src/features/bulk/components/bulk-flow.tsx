@@ -1,3 +1,4 @@
+import { Summary } from '@/components/layout/summary'
 'use client'
 
 import { useState, useEffect } from 'react'
@@ -55,6 +56,7 @@ export default function BulkFlow({ operationType }: BulkFlowProps) {
   const formatExpiryFilterDate = (d: Date) => formatDateByLocale(d, isPersianLocale, false)
   const isRTL = dir === 'rtl'
 
+  const [lastResult,setLastResult]=useState('')
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1)
 
   const [selectedMethod, setSelectedMethod] = useState<ShadowsocksMethods | undefined>(undefined)
@@ -291,6 +293,7 @@ export default function BulkFlow({ operationType }: BulkFlowProps) {
           } else {
             description = 'Operation completed successfully'
           }
+          setLastResult(description)
           toast.success(t('operationSuccess', { defaultValue: 'Operation successful!' }), { description })
 
           setCurrentStep(1)
@@ -427,6 +430,9 @@ export default function BulkFlow({ operationType }: BulkFlowProps) {
 
   return (
     <div className="w-full space-y-3 sm:space-y-4">
+      {lastResult&&<details className="fx-guide" open><summary>{t('operationSuccess')}</summary><pre className="max-h-40 overflow-auto whitespace-pre-wrap" dir="auto">{lastResult}</pre></details>}
+      <progress className="fs-progress" max={3} value={currentStep} aria-label={steps[currentStep-1].title}/>
+      {currentStep>1&&<Summary values={{users:selectedUsers.length,admins:selectedAdmins.length,groups:operationType==="groups"?selectedHasGroups.length:selectedGroups.length}}/>}
       <div className="flex items-center justify-center px-2 sm:px-4">
         <div className="flex w-full max-w-3xl items-center">
           {steps.map((step, index) => {

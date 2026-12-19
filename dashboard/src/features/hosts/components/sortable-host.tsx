@@ -1,3 +1,4 @@
+import { Globe as ItemIcon } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { UniqueIdentifier } from '@dnd-kit/core'
@@ -52,6 +53,7 @@ export default function SortableHost({ host, onEdit, onDuplicate, onDataChanged,
         }}
       >
         <div className="flex items-start gap-3">
+          <span className="fp-tile" aria-hidden><ItemIcon size={19}/></span>
           <button
             type="button"
             style={{ cursor: disabled || !canUpdate ? 'not-allowed' : cursor }}

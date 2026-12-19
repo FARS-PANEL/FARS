@@ -1,3 +1,4 @@
+import { CoresOverview } from '@/components/layout/detail'
 import { useCallback, useMemo, useState } from 'react'
 import Cores from '@/features/nodes/components/cores/cores-list'
 import { useGetAllCores, useDeleteCoreConfig, useCreateCoreConfig } from '@/service/api'
@@ -158,6 +159,7 @@ export default function CoresIndexPage() {
           {canCreateCores && <Link className="rounded-md bg-primary px-4 py-2 text-primary-foreground" to="new">{t('settings.cores.addCore')}</Link>}
         </div>
       )}
+      {coresData && <CoresOverview types={(coresData.cores ?? []).map(core=>core.type)}/>}
       {type === 'wg' && <Link className="mb-3 w-fit rounded-md border px-3 py-2" to="/nodes/wireguard">
         {t('nodes.wireguard.title', { defaultValue: 'WireGuard address pools' })}
       </Link>}

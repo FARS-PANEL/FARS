@@ -1,3 +1,4 @@
+import { Summary } from '@/components/layout/summary'
 import { DatePicker, type DatePickerAlign, type DatePickerSide } from '@/components/common/date-picker'
 import { DecimalInput } from '@/components/common/decimal-input'
 import GroupsSelector from '@/components/common/groups-selector'
@@ -1440,6 +1441,7 @@ function UserModal({ isDialogOpen, onOpenChange, form, editingUser, editingUserI
             <div className="-mr-4 max-h-[80dvh] overflow-y-auto px-2 pr-4 sm:max-h-[75dvh]">
               <div className="flex w-full flex-col items-center justify-between gap-6 lg:flex-row lg:items-start lg:pb-8">
                 <div className="w-full flex-[2] space-y-6">
+ <Summary values={{account:form.watch('username'),status:String(status??'')}}/>
                   <div className="flex w-full items-center justify-center gap-4">
                     {/* Hide these fields if a template is selected */}
                     {!selectedTemplateId && (

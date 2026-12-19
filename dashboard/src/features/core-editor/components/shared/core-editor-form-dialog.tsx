@@ -102,7 +102,7 @@ export function CoreEditorFormDialog({
 
   return (
     <Dialog open={isDialogOpen} onOpenChange={handleDialogOpenChange}>
-      <DialogContent dir={dir} onOpenAutoFocus={e => e.preventDefault()} className={cn('h-auto w-full gap-4', sizeClass[size], className)}>
+      <DialogContent dir={dir} onOpenAutoFocus={e => e.preventDefault()} className={cn('fs-core h-auto w-full gap-4', sizeClass[size], className)}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {leadingIcon}

@@ -40,7 +40,7 @@ function Section({
   children: ReactNode
 }) {
   return (
-    <section className="space-y-3">
+    <section className="fp-personalize space-y-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex items-center gap-2">
@@ -231,7 +231,7 @@ export default function ThemeSettings() {
                 onClick={() => handleStyleChange(style)}
                 className={cn(
                   'border-border/70 min-w-0 rounded-lg border p-2.5 text-start transition-colors sm:p-3',
-                  customization.style === style ? 'border-primary bg-primary/5' : 'bg-background hover:border-primary/50 hover:bg-accent/30',
+                  customization.style === style ? 'fp-choice border-primary bg-primary/5' : 'bg-background hover:border-primary/50 hover:bg-accent/30',
                 )}
               >
                 <div className="flex items-center justify-between gap-1.5">
@@ -274,7 +274,7 @@ export default function ThemeSettings() {
                 onClick={() => setRadius(option.value)}
                 className={cn(
                   'border-border/70 flex min-w-0 flex-col items-center gap-1.5 rounded-lg border px-1 py-2 transition-colors sm:gap-2 sm:px-2 sm:py-3',
-                  radius === option.value ? 'border-primary bg-primary/5' : 'bg-background hover:border-primary/50 hover:bg-accent/30',
+                  radius === option.value ? 'fp-choice border-primary bg-primary/5' : 'bg-background hover:border-primary/50 hover:bg-accent/30',
                 )}
               >
                 <div className="bg-muted flex size-8 items-center justify-center border sm:size-10" style={{ borderRadius: option.value }}>

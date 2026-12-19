@@ -1,3 +1,7 @@
+import { Offline } from '@/components/layout/insight'
+import { Recovery } from '@/components/layout/recovery'
+import { Link as RecoveryLink } from 'react-router'
+import { RecoveryGuide } from '@/components/layout/detail'
 import { useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { FitAddon } from '@xterm/addon-fit'
@@ -17,12 +21,12 @@ import { canAccessServerTool, firstAllowedRoute, isOwner } from '@/utils/rbac'
 type TerminalState = 'idle' | 'connecting' | 'connected' | 'closed' | 'error' | 'proxyError' | 'hostError' | 'sessionError'
 
 export default function ServerTerminalPage() {
-  const { t } = useTranslation()
+  const { t,i18n:recoveryLocale } = useTranslation()
   const { admin } = useAdmin()
   const allowed = canAccessServerTool(admin, 'terminal')
   const [params] = useSearchParams()
   const tool = params.get('tool')
-  const management = tool === 'certificates' || tool === 'releases'
+  const management = tool === 'recovery' || tool === 'certificates' || tool === 'releases'
   const [output, setOutput] = useState('')
 
   const element = useRef<HTMLDivElement>(null)
@@ -40,6 +44,7 @@ export default function ServerTerminalPage() {
     (location.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname))
   const enabled = allowed && secureOrigin && data?.enabled === true
 
+  const dispatched=useRef<typeof operation>(undefined)
   const rootOperation = isOwner(admin) && data?.root === true && operation?.tool === tool ? operation : undefined
   useEffect(() => {
     const target = element.current
@@ -56,7 +61,7 @@ export default function ServerTerminalPage() {
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     const socket = new WebSocket(url)
     socket.binaryType = 'arraybuffer'
-    const terminal = new Xterm({ disableStdin: management, cursorBlink: !management, fontSize: 14, scrollback: 1000, theme: { background: '#101318', foreground: '#e8eef5' } })
+    const terminal = new Xterm({ disableStdin: management, cursorBlink: !management, fontSize: 14, scrollback: 1000, theme: { background: '#070e20', foreground: '#e2eeff', cursor: '#51e1cf', selectionBackground: '#28549e', green: '#55dfad', blue: '#74afff', red: '#ff8095', cyan: '#60d9ef' } })
     const fit = new FitAddon()
     terminal.loadAddon(fit)
     terminal.open(target)
@@ -91,7 +96,8 @@ export default function ServerTerminalPage() {
       fit.fit()
       sendSize()
       if (!management) terminal.focus()
-      if (rootOperation && !commandSent) {
+      if (rootOperation && !commandSent && dispatched.current!==rootOperation) {
+        dispatched.current=rootOperation
         commandSent = true
         sendInput(rootOperation.command + (management ? '; exit' : '') + '\r')
       }
@@ -148,14 +154,15 @@ export default function ServerTerminalPage() {
 
   return (
     <div className={management ? 'fars-management-page' : 'space-y-4 p-4 sm:p-6'}>
+      {management&&['error','hostError','proxyError','sessionError'].includes(state)&&<Offline text={t('serverTerminal.'+state)}/>}
       {management ? (
         <>
-          <ServerManagement key={tool} tool={tool} jobOutput={output || (rootOperation ? t(`serverTerminal.${state}`) : '')}
+          {tool==='recovery'?<Recovery allowed={enabled && data?.root===true} busy={!!rootOperation} output={output} run={command=>{setOutput('');setOperation({command,tool});setRequested(true)}}/>:<ServerManagement key={tool} tool={tool} jobOutput={output || (rootOperation ? t(`serverTerminal.${state}`) : '')}
             canRun={enabled && data?.root === true} onRun={command => {
             setOutput('')
             setOperation({ command, tool })
             setRequested(true)
-          }} />
+          }} />}
           {rootOperation && requested && (
             <div ref={element} inert aria-hidden="true" style={{ position: 'fixed', insetInlineStart: '-10000px', width: 900, height: 420 }} />
           )}
@@ -171,12 +178,13 @@ export default function ServerTerminalPage() {
           <CardDescription>{t(data?.root ? 'serverTerminal.rootDescription' : 'serverTerminal.description')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
+          {isOwner(admin) && <><RecoveryLink className="repair-link" to="/terminal?tool=recovery">{recoveryLocale.language.startsWith('fa')?'مدیریت بکاپ، بازیابی و مهاجرت':'Backup, restore & migration'}</RecoveryLink><RecoveryGuide/></>}
           {isPending ? (
             <p role="status">{t('serverTerminal.loading')}</p>
           ) : isError ? (
-            <p role="alert">{t('serverTerminal.loadError')}</p>
+            <Offline text={t('serverTerminal.loadError')}/>
           ) : !secureOrigin ? (
-            <p role="alert">{t('serverTerminal.requiresHttps')}</p>
+            <Offline text={t('serverTerminal.requiresHttps')}/>
           ) : !enabled ? (
             <p>{t('serverTerminal.unconfigured')}</p>
           ) : (
@@ -192,9 +200,9 @@ export default function ServerTerminalPage() {
                 >
                   {t(requested ? 'serverTerminal.disconnect' : 'serverTerminal.connect')}
                 </Button>
-                {state !== 'idle' && <p role="status">{t(`serverTerminal.${state}`)}</p>}
+                {state !== 'idle' && (['error','hostError','proxyError','sessionError'].includes(state)?<Offline text={t('serverTerminal.'+state)}/>:<p role="status">{t(`serverTerminal.${state}`)}</p>)}
               </div>
-              {requested && <div ref={element} dir="ltr" aria-label={t('serverTerminal.title')} className="h-[65dvh] w-full rounded-md bg-[#101318] p-2" />}
+              {requested && <div ref={element} dir="ltr" aria-label={t('serverTerminal.title')} className="fp-console h-[65dvh] w-full rounded-md bg-[#070e20] p-2" />}
             </>
           )}
         </CardContent>

@@ -1,3 +1,4 @@
+import { Cpu as ItemIcon } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { CoreResponse } from '@/service/api'
 import CoreActionsMenu from './core-actions-menu'
@@ -26,7 +27,7 @@ export default function Core({ core, onEdit, onDuplicate, onDelete, canUpdate = 
         if (canUpdate) onEdit(core)
       }}
     >
-      <div className="flex items-start gap-3">
+      <div className="flex items-start gap-3"><span className="fp-tile" aria-hidden><ItemIcon size={19}/></span>
         {reorderControl}
         {selectionControl ? <div className="pt-1">{selectionControl}</div> : null}
         <div className="flex min-w-0 flex-1 items-start gap-3">

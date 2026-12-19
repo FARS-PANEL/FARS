@@ -1,3 +1,4 @@
+import { Summary } from '@/components/layout/summary'
 import type { AdminFormValuesInput } from '@/features/admins/forms/admin-form'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { Button } from '@/components/ui/button'
@@ -397,6 +398,7 @@ export default function AdminModal({ isDialogOpen, onOpenChange, editingAdminId,
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" autoComplete="off">
             <div className="-mr-4 max-h-[75dvh] space-y-4 overflow-y-auto px-2 pr-4 sm:max-h-[70dvh]">
               {/* Essentials: always visible */}
+ <Summary values={{account:form.watch('username'),role:inheritedRoleName}}/>
               <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}

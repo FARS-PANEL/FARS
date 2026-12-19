@@ -1,3 +1,4 @@
+import { Insights } from '@/components/layout/insight'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -84,16 +85,16 @@ const NodeIPCard = React.memo(({ nodeId, nodeName, ips }: NodeIPCardProps) => {
         <div className="space-y-2">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {ipEntries.map(({ ip, timeString }) => (
-              <div key={ip} className="bg-accent/40 hover:bg-accent/60 rounded p-2 transition-colors">
+              <div key={ip} className="ip134 bg-accent/40 hover:bg-accent/60 rounded p-2 transition-colors">
                 <div className="flex flex-col gap-1">
-                  <span
+                  <button type="button"
                     className="hover:text-primary cursor-pointer font-mono text-sm font-medium break-all transition-colors"
                     dir="ltr"
                     onClick={() => handleCopyIP(ip)}
                     title={t('userAllIPs.clickToCopy', { defaultValue: 'Click to copy IP address' })}
                   >
                     {ip}
-                  </span>
+                  </button>
                   <div dir={dir} className="flex items-center gap-1">
                     <span className="text-muted-foreground text-xs">{t('userAllIPs.lastSeen', { defaultValue: 'Last seen' })}:</span>
                     <span className="text-muted-foreground font-mono text-xs" dir="ltr">
@@ -301,6 +302,7 @@ export default function UserAllIPsModal({ isOpen, onOpenChange, userId, username
 
     return (
       <div className="space-y-3">
+        <Insights items={{nodes:transformedData.length,addresses:new Set(transformedData.flatMap(n=>Object.keys(n.ips))).size}}/>
         {transformedData.map(({ nodeId, nodeName, ips }) => (
           <NodeIPCard key={nodeId} nodeId={nodeId} nodeName={nodeName} ips={ips} />
         ))}

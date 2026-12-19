@@ -1,3 +1,4 @@
+import { Insights } from '@/components/layout/insight'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -38,6 +39,8 @@ export default function AdvanceSearchModal({ isDialogOpen, onOpenChange, form, o
 
   const { data: groupsData } = useGetGroupsSimple({ all: true })
 
+  const filters=form.watch()
+  const filterCount=[filters.status&&filters.status!=='0',noDataLimitOnly||filters.data_limit_min!=null||filters.data_limit_max!=null,noExpireOnly||filters.expire_after||filters.expire_before,onlineOnly||filters.online_after||filters.online_before,noGroupOnly||filters.group?.length,filters.admin?.length].filter(Boolean).length
   const groupIdToName = new Map((groupsData?.groups || []).map((group: any) => [group.id, group.name]))
 
   return (
@@ -54,7 +57,8 @@ export default function AdvanceSearchModal({ isDialogOpen, onOpenChange, form, o
           <form onSubmit={form.handleSubmit(onSubmit)} className="flex h-full flex-col justify-between space-y-4">
             <div className="-mr-4 max-h-[80dvh] overflow-y-auto px-2 pr-4 sm:max-h-[75dvh]">
               <div className="flex w-full flex-1 flex-col gap-4 pb-4">
-                <section className="w-full space-y-4">
+                <Insights items={{filters:filterCount,groups:noGroupOnly?0:filters.group?.length??0,admins:filters.admin?.length??0}}/>
+                <section className="filter134 w-full space-y-4">
                   <div className="space-y-1">
                     <h3 className="text-sm font-semibold">{t('advanceSearch.searchMode', { defaultValue: 'Search mode' })}</h3>
                     <p className="text-muted-foreground text-xs">{t('advanceSearch.searchModeDescription', { defaultValue: 'Choose how the main search field should be interpreted.' })}</p>
@@ -164,7 +168,7 @@ export default function AdvanceSearchModal({ isDialogOpen, onOpenChange, form, o
                   </div>
                 </section>
 
-                <section className="w-full space-y-4">
+                <section className="filter134 w-full space-y-4">
                   <div className="space-y-1">
                     <h3 className="text-sm font-semibold">{t('advanceSearch.filtersSection', { defaultValue: 'Refine results' })}</h3>
                     <p className="text-muted-foreground text-xs">{t('advanceSearch.filtersSectionDescription', { defaultValue: 'Use one or more filters to narrow the list.' })}</p>

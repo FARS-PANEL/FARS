@@ -1,3 +1,4 @@
+import { Summary } from '@/components/layout/summary'
 import { useEffect, useRef } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Database } from 'lucide-react'
@@ -66,6 +67,7 @@ export default function PhpMyAdminPage() {
           <CardDescription>{t('phpMyAdmin.description')}</CardDescription>
         </CardHeader>
         <CardContent>
+ <Summary values={{db:'phpMyAdmin',access:isPending?null:!!endpoint}}/>
           {isPending ? (
             <p role="status">{t('phpMyAdmin.loading')}</p>
           ) : isError ? (
@@ -86,7 +88,7 @@ export default function PhpMyAdminPage() {
                   <iframe
                     title={t('phpMyAdmin.title')}
                     name="fars-panel-database"
-                    className="h-[72dvh] w-full rounded-md border bg-white"
+                    className="fs-db h-[72dvh] w-full rounded-md border bg-white"
                     sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-modals"
                     referrerPolicy="no-referrer"
                   />

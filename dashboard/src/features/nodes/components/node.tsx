@@ -138,7 +138,7 @@ export default function Node({
                       <p>{statusConfig.label}</p>
                     </TooltipContent>
                   </Tooltip>
-                  <h3 className="truncate text-sm leading-tight font-semibold tracking-tight sm:text-base">{node.name}</h3>
+                  <span aria-hidden className="fp-server"><Server size={16}/></span><h3 className="truncate text-sm leading-tight font-semibold tracking-tight sm:text-base">{node.name}</h3>
                   {node.status === 'error' && node.message ? (
                     <Tooltip>
                       <TooltipTrigger asChild>

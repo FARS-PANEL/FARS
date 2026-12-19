@@ -1,6 +1,6 @@
 import type { AdminDetails } from '@/service/api'
 import { canManageMyHosts, canAccessServerTool, canReadResourcePage, hasPermission, hasScopeAll, isOwner } from '@/utils/rbac'
-import { ArrowUpDown, Bell, Calendar, Cpu, Database, FileCode2, FileUser, Fingerprint, Group, Key, Layers, LayoutDashboardIcon, LayoutTemplate, ListTodo, Lock, Logs, Network, Palette, PieChart, Send, Settings, Settings2, Share2Icon, Terminal, UserCog, UserKey, UserPlus, UsersIcon, Webhook } from 'lucide-react'
+import { ArchiveRestore, ArrowUpDown, Bell, Calendar, Cpu, Database, FileCode2, FileUser, Fingerprint, Group, Key, Layers, LayoutDashboardIcon, LayoutTemplate, ListTodo, Lock, Logs, Network, Palette, PieChart, Send, Settings, Settings2, Share2Icon, Terminal, UserCog, UserKey, UserPlus, UsersIcon, Webhook } from 'lucide-react'
 
 export function getPlatformNavigation(admin: AdminDetails | null) {
   const canReadSystem = hasPermission(admin, 'system', 'read')
@@ -15,18 +15,6 @@ export function getPlatformNavigation(admin: AdminDetails | null) {
   const canReadNodeLogs = hasPermission(admin, 'nodes', 'logs')
   const canBulkCreateFromTemplate = hasPermission(admin, 'users', 'create') && canReadTemplates
   const canBulkUpdateUsers = hasScopeAll(admin, 'users', 'update')
-  const nodeNavItems = [
-    ...(canReadNodes
-      ? [
-          {
-            title: 'nodes.title',
-            url: '/nodes',
-            icon: Share2Icon,
-          },
-        ]
-      : []),
-
-  ]
   const templateNavItems = [
     ...(canReadTemplates
       ? [
@@ -54,6 +42,7 @@ export function getPlatformNavigation(admin: AdminDetails | null) {
   const serverNavItems = [
     ...(isOwner(admin) && canAccessServerTool(admin, 'terminal')
       ? [
+          { title: 'serverTerminal.recovery', url: '/terminal?tool=recovery', icon: ArchiveRestore },
           { title: 'serverTerminal.certificates', url: '/terminal?tool=certificates', icon: Lock },
           { title: 'serverTerminal.releases', url: '/terminal?tool=releases', icon: ArrowUpDown },
         ]
@@ -133,16 +122,7 @@ export function getPlatformNavigation(admin: AdminDetails | null) {
           icon: Key,
         }]
       : []),
-    ...(nodeNavItems.length > 0
-      ? [
-          {
-            title: 'nodes.title',
-            url: nodeNavItems[0].url,
-            icon: Share2Icon,
-            items: nodeNavItems,
-          },
-        ]
-      : []),
+    ...(canReadNodes ? [{ title: 'nodes.title', url: '/nodes', icon: Share2Icon }] : []),
     ...(canReadCores ? [{
       title: 'mobileNav.coreSettings',
       url: '/core-settings/xray',

@@ -1,3 +1,5 @@
+import { Summary } from '@/components/layout/summary'
+import { Fingerprint as FxFingerprint } from 'lucide-react'
 import { DecimalInput } from '@/components/common/decimal-input'
 import { SubscriptionFormActions } from '@/features/subscriptions/components/subscription-form-actions'
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
@@ -120,9 +122,10 @@ export default function HwidSettings() {
     <div className="w-full">
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 p-4 sm:py-6 lg:py-8">
+ <Summary values={{status:!!hwidEnabled,mode:'HWID'}}/>
           <section className="space-y-4">
             <div className="space-y-1.5">
-              <h3 className="text-base font-semibold sm:text-lg">{t('settings.hwid.policy.title', { defaultValue: 'Device registration policy' })}</h3>
+              <h3 className="text-base font-semibold sm:text-lg"><span className="fx-symbol" aria-hidden><FxFingerprint size={17}/></span>{t('settings.hwid.policy.title', { defaultValue: 'Device registration policy' })}</h3>
               <p className="text-muted-foreground max-w-3xl text-xs leading-relaxed sm:text-sm">
                 {t('settings.hwid.policy.description', { defaultValue: 'Control subscription access by registered hardware IDs.' })}
               </p>
@@ -191,7 +194,7 @@ export default function HwidSettings() {
 
           <section className="space-y-4">
             <div className="space-y-1.5">
-              <h3 className="text-base font-semibold sm:text-lg">{t('settings.hwid.limits.title', { defaultValue: 'Device limits' })}</h3>
+              <h3 className="text-base font-semibold sm:text-lg"><span className="fx-symbol" aria-hidden><FxFingerprint size={17}/></span>{t('settings.hwid.limits.title', { defaultValue: 'Device limits' })}</h3>
               <p className="text-muted-foreground max-w-3xl text-xs leading-relaxed sm:text-sm">
                 {t('settings.hwid.limits.description', { defaultValue: 'Set the default device count and optional bounds for per-user HWID limits.' })}
               </p>

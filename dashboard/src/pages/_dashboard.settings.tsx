@@ -228,12 +228,13 @@ export default function Settings() {
         <div className="relative w-full">
           <div className="flex">
             <div className="w-full">
-              <div className="scrollbar-hide flex overflow-x-auto border-b px-4 lg:flex-wrap">
+              <div className="fp-nav scrollbar-hide flex overflow-x-auto border-b px-4 lg:flex-wrap">
                 {tabs.map(tab => {
                   const isActive = activeTab === tab.id
                   return (
                     <button
                       key={tab.id}
+                      aria-current={activeTab === tab.id ? "page" : undefined}
                       onClick={() => navigate(tab.url)}
                       className={cn(
                         'relative flex-shrink-0 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors',

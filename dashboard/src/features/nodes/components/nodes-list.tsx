@@ -1,3 +1,4 @@
+import { VisualTotals } from '@/components/layout/visuals'
 import { NODE_DOCUMENTATION } from '@/constants/Project'
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -737,6 +738,7 @@ export default function NodesList() {
   return (
     <div className="flex w-full flex-col items-start gap-2 px-4">
       <div className="w-full flex-1 space-y-4 py-4">
+      <VisualTotals kind="nodes" total={nodesData?.length ?? 0} count={nodesData?.filter(x => x.status === 'connected').length ?? 0} />
         <NodeFilters
           filters={filters}
           onFilterChange={handleFilterChange}

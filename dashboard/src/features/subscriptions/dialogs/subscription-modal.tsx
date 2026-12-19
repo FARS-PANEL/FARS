@@ -209,7 +209,7 @@ const SubscriptionModal: FC<SubscriptionModalProps> = memo(({ open, subscribeUrl
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-center">
             <div className="flex flex-col items-center gap-3">
               <div dir="ltr" className="flex max-w-[280px] items-center justify-center overflow-hidden">
-                <QRCodeCanvas value={subscribeQrLink} size={260} className="rounded-sm bg-white p-1.5" />
+                <QRCodeCanvas value={subscribeQrLink} size={260} className="fp-qr rounded-sm bg-white p-1.5" />
               </div>
             </div>
 
@@ -357,7 +357,7 @@ const SubscriptionModal: FC<SubscriptionModalProps> = memo(({ open, subscribeUrl
               </ToggleGroup>
             )}
             <div dir="ltr" className="flex items-center justify-center overflow-hidden">
-              <QRCodeCanvas value={selectedConfigQrValue} size={220} className="max-w-full rounded-sm bg-white p-2" />
+              <QRCodeCanvas value={selectedConfigQrValue} size={220} className="fp-qr max-w-full rounded-sm bg-white p-2" />
             </div>
             <div dir={dir} className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
               <Button

@@ -73,11 +73,12 @@ const BulkPage = () => {
         <PageHeader {...getPageHeaderProps()} tutorialUrl={getDocsUrl(location.pathname)} />
       </PageTransition>
       <div className="w-full">
-        <div className="scrollbar-hide flex overflow-x-auto border-b px-4 lg:flex-wrap">
+        <div className="fp-nav scrollbar-hide flex overflow-x-auto border-b px-4 lg:flex-wrap">
           {tabs.map(tab => (
             <button
               key={tab.id}
-              onClick={() => navigate(tab.url)}
+              aria-current={activeTab === tab.id ? "page" : undefined}
+                      onClick={() => navigate(tab.url)}
               className={`relative flex-shrink-0 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${activeTab === tab.id ? 'border-primary text-foreground border-b-2' : 'text-muted-foreground hover:text-foreground'}`}
             >
               <div className="flex items-center gap-1.5">

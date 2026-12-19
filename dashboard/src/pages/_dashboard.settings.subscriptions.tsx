@@ -1,3 +1,4 @@
+import { Summary } from '@/components/layout/summary'
 import { buildDefaultApplications } from '@/features/subscriptions/components/default-applications-catalog'
 import { SubscriptionApplicationSheet } from '@/features/subscriptions/components/subscription-application-sheet'
 import { SubscriptionApplicationsSection } from '@/features/subscriptions/components/subscription-applications-section'
@@ -370,6 +371,7 @@ export default function SubscriptionSettings() {
     <div className="w-full">
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="space-y-6 p-4 sm:space-y-8 sm:py-6 lg:space-y-10 lg:py-8">
+ <Summary values={{apps:form.watch('applications')?.length,rules:form.watch('rules')?.length,vars:Object.keys(form.watch('custom_variables')??{}).length}}/>
           <SubscriptionGeneralSettingsSection form={form} />
 
           <Separator className="my-3" />

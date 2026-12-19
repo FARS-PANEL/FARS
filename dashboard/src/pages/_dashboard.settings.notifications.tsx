@@ -1,3 +1,5 @@
+import { Summary } from '@/components/layout/summary'
+import { Bell as FxBell, Send as FxSend } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
@@ -624,10 +626,11 @@ export default function NotificationSettings() {
     <div className="w-full">
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 p-4 sm:space-y-8 sm:py-6 lg:space-y-10 lg:py-8">
+ <Summary values={{channels:channelTargets.length}}/>
           {/* Permissions Section */}
           <div className="space-y-3">
             <div className="space-y-1">
-              <h3 className="text-base font-semibold sm:text-lg">{t('settings.notifications.filterTitle')}</h3>
+              <h3 className="text-base font-semibold sm:text-lg"><span className="fx-symbol" aria-hidden><FxBell size={17}/></span>{t('settings.notifications.filterTitle')}</h3>
               <p className="text-muted-foreground text-xs sm:text-sm">{t('settings.notifications.filterDescription')}</p>
             </div>
 
@@ -855,7 +858,7 @@ export default function NotificationSettings() {
           <div className="space-y-3">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-0.5">
-                <h3 className="text-base font-semibold sm:text-lg">{t('settings.notifications.telegram.title')}</h3>
+                <h3 className="text-base font-semibold sm:text-lg"><span className="fx-symbol" aria-hidden><FxSend size={17}/></span>{t('settings.notifications.telegram.title')}</h3>
                 <p className="text-muted-foreground text-xs sm:text-sm">{t('settings.notifications.telegram.description')}</p>
               </div>
               <FormField
@@ -1147,7 +1150,7 @@ export default function NotificationSettings() {
           <div className="space-y-3">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-0.5">
-                <h3 className="text-base font-semibold sm:text-lg">{t('settings.notifications.discord.title')}</h3>
+                <h3 className="text-base font-semibold sm:text-lg"><span className="fx-symbol" aria-hidden><FxBell size={17}/></span>{t('settings.notifications.discord.title')}</h3>
                 <p className="text-muted-foreground text-xs sm:text-sm">{t('settings.notifications.discord.description')}</p>
               </div>
               <FormField
@@ -1190,7 +1193,7 @@ export default function NotificationSettings() {
               <Separator className="my-3" />
               <div className="space-y-4">
                 <div className="space-y-0.5">
-                  <h3 className="text-base font-semibold sm:text-lg">{t('settings.notifications.advanced.title')}</h3>
+                  <h3 className="text-base font-semibold sm:text-lg"><span className="fx-symbol" aria-hidden><FxBell size={17}/></span>{t('settings.notifications.advanced.title')}</h3>
                   <p className="text-muted-foreground text-xs sm:text-sm">{t('settings.notifications.advanced.description')}</p>
                 </div>
 

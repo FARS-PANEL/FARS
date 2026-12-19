@@ -32,7 +32,7 @@ const QRCodeModal: FC<QRCodeModalProps> = memo(({ subscribeUrl, username, onClos
           <div className="flex w-full flex-col items-center justify-center gap-y-4 px-2 py-4">
             <div className="flex w-full items-center justify-center">
               <div className="flex max-w-[calc(100vw-80px)] items-center justify-center overflow-hidden sm:max-w-[300px]">
-                <QRCodeCanvas value={subscribeQrLink} size={300} className="h-auto w-full max-w-full rounded-md bg-white p-2" />
+                <QRCodeCanvas value={subscribeQrLink} size={300} className="fp-qr h-auto w-full max-w-full rounded-md bg-white p-2" />
               </div>
             </div>
             <span className="text-center">{t('qrcodeDialog.sublink', { username, defaultValue: "{{username}}'s Subscribe Link" })}</span>

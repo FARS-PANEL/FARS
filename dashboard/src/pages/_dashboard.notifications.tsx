@@ -69,6 +69,7 @@ function NotificationPreferences({ admin }: { admin: AdminDetails }) {
             </CardHeader>
             <CardContent>
               <p className="text-xl font-semibold tabular-nums" aria-live="polite">{enabledCount} / {allKeys.length}</p>
+              <div aria-hidden className="fp-segments">{allKeys.map(key=><i key={key} data-active={enabled(key)}/>)}</div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button type="button" variant="outline" size="sm" disabled={save.isPending || enabledCount === allKeys.length} onClick={() => setAll(true)}>{t('personalNotifications.enableAll')}</Button>
                 <Button type="button" variant="outline" size="sm" disabled={save.isPending || enabledCount === 0} onClick={() => setAll(false)}>{t('personalNotifications.disableAll')}</Button>
@@ -92,7 +93,7 @@ function NotificationPreferences({ admin }: { admin: AdminDetails }) {
 
         <div className="grid gap-3 lg:grid-cols-3">
           {groups.map(({ title, Icon, keys }) => (
-            <Card key={title}>
+            <Card key={title} className="fp-channel">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2"><Icon className="size-4" aria-hidden="true" />{t(`personalNotifications.${title}`)}</CardTitle>
               </CardHeader>

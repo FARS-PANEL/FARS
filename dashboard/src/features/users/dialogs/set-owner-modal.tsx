@@ -1,3 +1,4 @@
+import { Summary } from '@/components/layout/summary'
 import { useState, useEffect } from 'react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -113,6 +114,7 @@ export default function SetOwnerModal({ open, onClose, userId, username, userIds
           </DialogTitle>
         </DialogHeader>
         <div className="mt-2 flex flex-col gap-4">
+ <Summary values={{from:currentOwner,to:selectedAdmin}}/>
           <div>
             {isBulkMode ? (
               <div className="text-muted-foreground mb-3 text-sm">

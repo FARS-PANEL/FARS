@@ -1,3 +1,4 @@
+import { VisualTotals } from '@/components/layout/visuals'
 import { useBulkDeleteGroups, useGetAllGroups, useModifyGroup } from '@/service/api'
 import { GroupResponse } from '@/service/api'
 import Group from './group'
@@ -296,6 +297,7 @@ export default function GroupsList({ isDialogOpen, onOpenChange }: GroupsListPro
 
   return (
     <div className={cn('w-full flex-1 space-y-4', dir === 'rtl' && 'rtl')}>
+      <VisualTotals kind="groups" total={filteredGroups?.length ?? 0} count={filteredGroups?.filter(x => !x.is_disabled).length ?? 0} />
       {/* Search Input */}
       <div dir={dir} className="flex items-center gap-2 md:gap-4">
         <div className="relative min-w-0 flex-1 md:w-[calc(100%/3-10px)] md:flex-none">

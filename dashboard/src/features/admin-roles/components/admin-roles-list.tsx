@@ -1,3 +1,4 @@
+import { VisualTotals } from '@/components/layout/visuals'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useForm } from 'react-hook-form'
@@ -189,6 +190,7 @@ export default function AdminRolesList({ isDialogOpen, onOpenChange }: AdminRole
 
   return (
     <div className={cn('w-full flex-1 space-y-4', dir === 'rtl' && 'rtl')}>
+      <VisualTotals kind="roles" total={filteredRoles?.length ?? 0} count={filteredRoles?.filter(x => x.is_owner).length ?? 0} />
       <div dir={dir} className="flex items-center gap-2 md:gap-4">
         <div className="relative min-w-0 flex-1 md:w-[calc(100%/3-10px)] md:flex-none">
           <Search className={cn('absolute', dir === 'rtl' ? 'right-2' : 'left-2', 'text-muted-foreground top-1/2 h-4 w-4 -translate-y-1/2')} />

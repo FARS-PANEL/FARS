@@ -1,3 +1,4 @@
+import { Gauge as FxGauge, HeartPulse as FxHeartPulse, Network as FxNetwork } from 'lucide-react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { SubscriptionFormActions } from '@/features/subscriptions/components/subscription-form-actions'
 import { Button } from '@/components/ui/button'
@@ -305,7 +306,7 @@ export default function General() {
           {/* Usage recording */}
           <div className="mb-4 space-y-3 sm:mb-6">
             <div className="space-y-1">
-              <h3 className="text-base font-semibold sm:text-lg">{t('settings.general.usage.title')}</h3>
+              <h3 className="text-base font-semibold sm:text-lg"><span className="fx-symbol" aria-hidden><FxGauge size={17}/></span>{t('settings.general.usage.title')}</h3>
               <p className="text-muted-foreground text-xs sm:text-sm">{t('settings.general.usage.description')}</p>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
@@ -319,7 +320,7 @@ export default function General() {
           {/* Node health checks */}
           <div className="mb-4 space-y-3 sm:mb-6">
             <div className="space-y-1">
-              <h3 className="text-base font-semibold sm:text-lg">{t('settings.general.nodeHealth.title')}</h3>
+              <h3 className="text-base font-semibold sm:text-lg"><span className="fx-symbol" aria-hidden><FxHeartPulse size={17}/></span>{t('settings.general.nodeHealth.title')}</h3>
               <p className="text-muted-foreground text-xs sm:text-sm">{t('settings.general.nodeHealth.description')}</p>
             </div>
             <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
@@ -336,7 +337,7 @@ export default function General() {
           {/* Reconnect All Nodes Section */}
           <div className="flex flex-col gap-3 py-3 sm:gap-4 md:flex-row md:items-start md:justify-between">
             <div className="space-y-1">
-              <h3 className="text-base font-semibold sm:text-lg">{t('nodes.title', { defaultValue: 'Reconnect All Nodes' })}</h3>
+              <h3 className="text-base font-semibold sm:text-lg"><span className="fx-symbol" aria-hidden><FxNetwork size={17}/></span>{t('nodes.title', { defaultValue: 'Reconnect All Nodes' })}</h3>
               <p className="text-muted-foreground text-xs sm:text-sm">{t('nodes.reconnectinfo', { defaultValue: 'Refresh all nodes connections' })}</p>
             </div>
             <Button

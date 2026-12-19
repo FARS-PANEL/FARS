@@ -1,3 +1,5 @@
+> FARS PANEL 1.3.1 · Fresh install from the extracted directory · `sudo bash ./install.sh install --database mysql`
+
 <p align="center">
   <a href="https://github.com/FARS-PANEL/FARS" target="_blank" rel="noopener noreferrer">
     <picture>
@@ -122,7 +124,7 @@ FARS PANEL 是一个用户友好、功能丰富且可靠的代理管理工具。
 **MySQL**
 
 ```bash
-sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install.sh)" @ install --database mysql
+sudo bash ./install.sh install --database mysql
 ```
 
 如果下载了完整压缩包，请解压后在项目目录中运行以下命令。替换数据库名称即可选择其他后端。

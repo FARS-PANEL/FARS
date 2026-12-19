@@ -1,3 +1,4 @@
+import { VisualTotals } from '@/components/layout/visuals'
 import UserTemplate from '@/features/templates/components/user-template'
 import { useBulkDeleteUserTemplates, useBulkDisableUserTemplates, useBulkEnableUserTemplates, useGetUserTemplates, useModifyUserTemplate, UserTemplateResponse } from '@/service/api'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -329,6 +330,7 @@ export default function UserTemplates() {
   return (
     <div className="flex w-full flex-col items-start gap-2">
       <div className="w-full flex-1 space-y-4 px-4">
+        <div className="pt-4"><VisualTotals kind="templates" total={filteredTemplates?.length ?? 0} count={filteredTemplates?.filter(x => !x.is_disabled).length ?? 0} /></div>
         <div dir={dir} className="flex items-center gap-2 pt-4 md:gap-4">
           <div className="relative min-w-0 flex-1 md:w-[calc(100%/3-10px)] md:flex-none">
             <Search className={cn('absolute', dir === 'rtl' ? 'right-2' : 'left-2', 'text-muted-foreground top-1/2 h-4 w-4 -translate-y-1/2')} />

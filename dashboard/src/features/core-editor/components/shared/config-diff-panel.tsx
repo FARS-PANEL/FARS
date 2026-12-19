@@ -131,7 +131,7 @@ export function ConfigDiffPanel({ before, after, className }: ConfigDiffPanelPro
           >
             <Minimize2 className="h-4 w-4" />
           </Button>
-          <div className="relative min-h-0 w-full flex-1">{renderDiffEditor()}</div>
+          <div className="fp-diff relative min-h-0 w-full flex-1">{renderDiffEditor()}</div>
         </div>
       </div>
     ) : null
@@ -155,7 +155,7 @@ export function ConfigDiffPanel({ before, after, className }: ConfigDiffPanelPro
           >
             <Maximize2 className="h-4 w-4" />
           </Button>
-          <div className="relative min-h-0 flex-1">{renderDiffEditor()}</div>
+          <div className="fp-diff relative min-h-0 flex-1">{renderDiffEditor()}</div>
         </div>
       )}
       {fullscreenLayer ? createPortal(fullscreenLayer, document.body) : null}

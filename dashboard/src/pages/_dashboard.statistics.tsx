@@ -1,3 +1,4 @@
+import { Network as FxNetwork } from 'lucide-react'
 import PageHeader from '@/components/layout/page-header'
 import MainContent from '@/features/statistics/components/statistics-charts'
 import { Separator } from '@/components/ui/separator'
@@ -91,7 +92,7 @@ const Statistics = () => {
               <CardContent className="p-4 sm:p-6">
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center sm:gap-4">
                   <div className="min-w-0 flex-1">
-                    <h3 className="truncate text-base font-semibold sm:text-lg">{t('nodes.title')}</h3>
+                    <h3 className="truncate text-base font-semibold sm:text-lg"><span className="fx-symbol" aria-hidden><FxNetwork size={17}/></span>{t('nodes.title')}</h3>
                     <p className="text-muted-foreground text-xs leading-relaxed sm:text-sm">{t('statistics.selectNodeToView')}</p>
                   </div>
                   <div className="w-full sm:w-auto sm:min-w-[180px] lg:min-w-[200px]">

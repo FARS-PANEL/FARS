@@ -1,0 +1,33 @@
+/* Shared panel surfaces. Keep content and controls clear of the header artwork. */
+.dashboard-scroll[data-page] .fp-head{
+ background-image:radial-gradient(ellipse at 12% 0%,var(--fp-wash),transparent 64%),linear-gradient(115deg,var(--fp-base),var(--fp-top));
+ border-block-end:1px solid var(--fp-edge);
+ isolation:isolate
+}
+.fp-head::before,.fp-head::after{content:"";position:absolute;pointer-events:none;z-index:-1}
+.fp-head::before{inset:0;background:radial-gradient(var(--fp-tone) 1px, transparent 1.2px) 0 0/14px 14px;opacity:.19;mask-image:linear-gradient(110deg,transparent 30%,black 78%,transparent)}
+.fp-head::after{inset-block-end:0;inset-inline-start:0;height:2px;width:min(42%,320px);background:linear-gradient(90deg,transparent,var(--fp-tone),transparent)}
+.fp-head .fp-mark{border:1px solid var(--fp-edge);background:linear-gradient(145deg,var(--fp-wash),var(--fp-inset));box-shadow:inset 0 1px #ffffff30,0 4px 16px var(--fp-wash)}
+.dashboard-scroll .fp-table :is(th,td){padding-block:12px}
+.fp-table tr[data-state=selected]{background:var(--fp-wash)}
+.fp-table tr[data-state=selected] td:first-child{border-inline-start:3px solid var(--fp-tone)}
+:is(.dashboard-scroll,[role=dialog]) .fp-field:focus-within>label:not(.text-destructive){color:var(--fp-tone)}
+:is(.dashboard-scroll,[role=dialog]) .fp-field:has([role=switch][aria-checked=true]):not(:has(.fp-field)){border-color:var(--fp-edge);box-shadow:inset 0 1px var(--fp-wash)}
+:is(.dashboard-scroll,[role=dialog]) :is([role=switch],[role=checkbox],[data-fp-button]):focus-visible{outline:2px solid var(--fp-tone);outline-offset:3px}
+:is(.dashboard-scroll,[role=dialog]) [data-slot=skeleton]{background:linear-gradient(105deg,var(--fp-inset),var(--fp-track))}
+:is(.dashboard-scroll,[role=dialog]) .recharts-cartesian-grid line{stroke:var(--fp-line);stroke-dasharray:3 5}
+:is(.dashboard-scroll,[role=dialog]) .recharts-line-curve{filter:drop-shadow(0 3px 4px var(--fp-wash))}
+.recharts-wrapper .recharts-cartesian-axis-tick text{fill:var(--fp-soft);font-variant-numeric:tabular-nums}
+[role=dialog] .fx-modal-title{padding-block-end:12px;border-block-end:1px solid var(--fp-line)}
+[role=dialog] .fx-modal-title h2{overflow-wrap:anywhere;line-height:1.45}
+[role=dialog] .footer134{padding-block-start:12px;border-block-start:1px solid var(--fp-line)}
+[role=dialog] .footer134:empty{display:none}
+@media(max-width:600px){
+ [role=dialog] .footer134 [data-fp-button]{min-height:42px}
+ :is(.dashboard-scroll,[role=dialog]) .fp-field :is(input:not([type=checkbox],[type=radio]),textarea){font-size:16px}
+ .dashboard-scroll .fp-table :is(th,td){padding-block:10px}
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ .dashboard-scroll :is(.fs-summary,.insights)>div{transition:border-color .2s,transform .2s}
+ .dashboard-scroll :is(.fs-summary,.insights)>div:hover{transform:translateY(-2px);border-color:var(--fp-tone)}
+}

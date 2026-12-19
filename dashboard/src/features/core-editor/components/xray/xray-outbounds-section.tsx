@@ -1,3 +1,4 @@
+import { Insights } from '@/components/layout/insight'
 import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { Button } from '@/components/ui/button'
@@ -1026,6 +1027,7 @@ export function XrayOutboundsSection({ headerAddPulse, headerAddEpoch }: XrayOut
             }}
             className="w-full space-y-4"
           >
+            {outboundDialogTab==='form'&&<Insights items={{protocol:ob.protocol,...(typeof obStreamSettings?.network==='string'?{transport:obStreamSettings.network}:{}),...(typeof obStreamSettings?.security==='string'?{security:obStreamSettings.security}:{})}}/>}
             {/* URI import bar */}
             <div className="space-y-1.5">
               <p className="text-muted-foreground text-xs font-medium">{t('coreEditor.outbound.linkLabel', { defaultValue: 'Import from share link' })}</p>

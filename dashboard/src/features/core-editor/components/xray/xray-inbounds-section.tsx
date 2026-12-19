@@ -1,3 +1,4 @@
+import { Insights } from '@/components/layout/insight'
 import { Label } from '@/components/ui/label'
 import type { InboundWithUsageCoefficient } from '@/features/core-editor/kit/xray-adapter'
 import { StringArrayPopoverInput } from '@/components/common/string-array-popover-input'
@@ -2749,6 +2750,7 @@ export function XrayInboundsSection({ headerAddPulse, headerAddEpoch, addOnly }:
           ) : undefined
         }
       >
+        {inbound&&<Insights items={{protocol:inbound.protocol,...('transport' in inbound&&inbound.transport?{transport:inbound.transport.type}:{}),...('security' in inbound&&inbound.security?{security:inbound.security.type}:{})}}/>}
         {inbound?.protocol === 'unmanaged' && (
           <p className="text-muted-foreground text-sm">{t('coreEditor.inbound.unmanagedHint', { defaultValue: 'This inbound is managed as raw JSON in Advanced.' })}</p>
         )}

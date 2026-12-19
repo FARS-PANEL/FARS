@@ -1,3 +1,4 @@
+import { FileUser as ItemIcon } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { Infinity } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -37,6 +38,7 @@ const UserTemplate = ({
       }}
     >
       <div className="flex items-start gap-3">
+          <span className="fp-tile" aria-hidden><ItemIcon size={19}/></span>
         {selectionControl ? <div className="pt-1">{selectionControl}</div> : null}
         <div className="flex min-w-0 flex-1 items-start justify-between gap-2 sm:gap-3">
           <div className="min-w-0 flex-1">

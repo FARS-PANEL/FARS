@@ -26,7 +26,7 @@ const badgeVariants = cva('inline-flex items-center rounded-md border px-2.5 py-
 export interface BadgeProps extends React.HTMLAttributes<HTMLDivElement>, VariantProps<typeof badgeVariants> {}
 
 function Badge({ className, variant, ...props }: BadgeProps) {
-  return <div className={cn(badgeVariants({ variant }), className)} {...props} />
+  return <div className={cn("fp-badge", badgeVariants({ variant }), className)} {...props} />
 }
 
 export { Badge, badgeVariants }

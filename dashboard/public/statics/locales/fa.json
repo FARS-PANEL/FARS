@@ -1,4 +1,17 @@
 {
+  "polish.protocol": "پروتکل",
+  "polish.transport": "انتقال",
+  "polish.security": "امنیت",
+  "polish.devices": "دستگاه‌ها",
+  "polish.systems": "سیستم‌عامل‌ها",
+  "polish.addresses": "آی‌پی‌های یکتا",
+  "polish.nodes": "گره‌ها",
+  "polish.filters": "فیلترهای فعال",
+  "polish.groups": "گروه‌ها",
+  "polish.admins": "مدیران",
+  "polish.disconnected": "ارتباط با جریان گزارش‌ها قطع شد. ممکن است اطلاعات نمایش‌داده‌شده قدیمی باشند.",
+
+  "serverTerminal.recovery": "بکاپ و بازیابی",
   "usersRedesign": {
     "all": "همه",
     "noUsage": "بدون مصرف",

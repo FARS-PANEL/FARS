@@ -41,6 +41,24 @@ class RecoveryTests(unittest.TestCase):
         path.write_bytes(b"")
         self.verify(path, ok=False)
 
+    def test_timescale(self):
+        files={"pg_dump/globals.sql":b"CREATE ROLE old;",
+               "pg_dump/manifest.tsv":"panel\towner\t1\tdb-001.sql\t2.27.2\n",
+               "pg_dump/db-001.sql":b"-- PostgreSQL database dump\nSET statement_timeout = 0;\n-- PostgreSQL database dump complete\n"}
+        def verify(ok=True):
+            return self.verify(self.archive(files),"migrate-pasarguard",ok)
+        self.assertIn("timescaledb",verify())
+        files["pg_dump/manifest.tsv"]+="other\towner\t0\tdb-002.sql\t\n"
+        files["pg_dump/db-002.sql"]=b"SET statement_timeout = 1;"
+        verify(False)
+        files[".env"]="SQLALCHEMY_DATABASE_URL=postgresql://localhost/panel\n"
+        self.assertIn("timescaledb",verify())
+        del files["pg_dump/db-001.sql"]
+        verify(False)
+        del files["pg_dump/manifest.tsv"]
+        files["pg_dump/db-002.sql"]=b"CREATE EXTENSION IF NOT EXISTS timescaledb;"
+        self.assertIn("timescaledb",verify())
+
     def test_manual(self):
         self.verify(self.archive({"database.sql": SQL, "format": "fars-panel-manual-mysql-v1\n"}))
         self.verify(self.archive({"backup/data.sql": SQL, "backup/.env": "SUBSCRIPTION_PATH=sub"}), "migrate-pasarguard")

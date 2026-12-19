@@ -172,3 +172,9 @@ deadlock-analysis.md
 # AI
 .AGENT
 graphify-out
+
+
+**/state.sqlite*
+**/*.pem
+**/*.key
+**/backups/

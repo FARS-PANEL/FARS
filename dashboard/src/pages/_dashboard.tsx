@@ -1,3 +1,8 @@
+import { useEffect, useState } from 'react'
+import { WifiOff } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { useLocation as useVisualLocation } from 'react-router'
+import { sectionName } from '@/components/layout/visuals'
 import { AdvertisingBanner } from '@/components/layout/advertising-banner'
 import { MobileBottomNav } from '@/components/layout/mobile-bottom-nav'
 import { Footer } from '@/components/layout/footer'
@@ -25,7 +30,23 @@ export const clientLoader = async (): Promise<any> => {
   }
 }
 
+function ConnectionNotice() {
+  const { i18n } = useTranslation()
+  const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine)
+  useEffect(() => {
+    const sync = () => setOffline(!navigator.onLine)
+    window.addEventListener('online', sync)
+    window.addEventListener('offline', sync)
+    return () => {
+      window.removeEventListener('online', sync)
+      window.removeEventListener('offline', sync)
+    }
+  }, [])
+  return offline ? <div className="fp-network" role="status"><WifiOff size={17} />{i18n.language.startsWith('fa') ? 'اتصال شبکه قطع است' : 'Network offline'}</div> : null
+}
+
 export default function DashboardLayout() {
+  const visualPath = useVisualLocation().pathname
   return (
     <SidebarProvider>
       <RouteGuard>
@@ -33,11 +54,12 @@ export default function DashboardLayout() {
         <CommandPalette />
         <div className="flex w-full flex-col lg:flex-row">
           <AppSidebar />
-          <SidebarInset className="dashboard-scroll scroll-smooth pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+          <SidebarInset data-page={sectionName(visualPath)} className="dashboard-scroll scroll-smooth pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
             <div className="hidden justify-center border-b bg-sidebar/80 px-4 py-2 lg:flex">
               <AdvertisingBanner />
             </div>
             <VersionUpdateBanner />
+            <ConnectionNotice />
             <div className="flex min-h-0 w-full flex-1 flex-col justify-between gap-y-4">
               <PageTransition duration={250} className="flex min-h-0 flex-1 flex-col">
                 <Outlet />

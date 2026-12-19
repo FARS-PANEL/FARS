@@ -48,7 +48,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({ className, va
     children
   )
   return (
-    <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...rest}>
+    <Comp data-fp-button={variant ?? 'default'} className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...rest}>
       {content}
     </Comp>
   )

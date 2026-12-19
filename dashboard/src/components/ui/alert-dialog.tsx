@@ -42,12 +42,12 @@ AlertDialogContent.displayName = AlertDialogPrimitive.Content.displayName
 
 const AlertDialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => {
   const dir = useDirDetection()
-  return <div dir={dir} className={cn('flex flex-col gap-1.5 pt-1', dir === 'rtl' ? 'text-right' : 'text-left', className)} {...props} />
+  return <div dir={dir} className={cn('fx-modal-title flex flex-col gap-1.5 pt-1', dir === 'rtl' ? 'text-right' : 'text-left', className)} {...props} />
 }
 AlertDialogHeader.displayName = 'AlertDialogHeader'
 
 const AlertDialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => {
-  return <div className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)} {...props} />
+  return <div className={cn('footer134 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)} {...props} />
 }
 AlertDialogFooter.displayName = 'AlertDialogFooter'
 

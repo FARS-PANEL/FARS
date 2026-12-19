@@ -1,3 +1,4 @@
+import { SlidersHorizontal as FxSlidersHorizontal } from 'lucide-react'
 'use client'
 
 import { useState, useEffect } from 'react'
@@ -197,7 +198,7 @@ export default function BulkCreateUsersPage() {
               <FileQuestion className="text-muted-foreground h-10 w-10" />
             </div>
             <div className="space-y-2">
-              <h3 className="text-lg font-semibold">{t('bulk.create.noTemplates')}</h3>
+              <h3 className="text-lg font-semibold"><span className="fx-symbol" aria-hidden><FxSlidersHorizontal size={17}/></span>{t('bulk.create.noTemplates')}</h3>
               <p className="text-muted-foreground text-sm">{t('bulk.create.noTemplatesDesc')}</p>
             </div>
             <Button onClick={() => navigate('/templates/user')} size="lg">

@@ -1,6 +1,6 @@
-import { Footer } from '@/components/layout/footer'
-import { Language } from '@/components/common/language'
-import { ThemeToggle } from '@/components/common/theme-toggle'
+import './login.css'
+import { useTheme } from '@/app/providers/theme-provider'
+import { Sun, Moon, User, Lock, Eye, EyeOff } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -113,7 +113,16 @@ const getOwnerSetupErrorMessage = (error: any) => formatApiDetail(error?.data?.d
 
 export const Login: FC = () => {
   const navigate = useNavigate()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const { resolvedTheme, setTheme } = useTheme()
+  const [shown, setShown] = useState(false)
+  const fa = i18n.language.startsWith('fa')
+  const language = async (lang: string) => {
+    await i18n.changeLanguage(lang)
+    document.documentElement.lang = lang
+    document.documentElement.dir = i18n.dir()
+  }
+
   const dir = useDirDetection()
   const location = useLocation()
   const {
@@ -403,179 +412,234 @@ export const Login: FC = () => {
   }, [])
 
   return (
-    <div className="flex min-h-screen w-full flex-col justify-between px-6 pb-10 pt-6">
-      <div className="w-full">
-        <div className="flex w-full items-center justify-between">
-          <Language />
-          <ThemeToggle />
+    <div className="fl" data-tone={resolvedTheme}>
+      <div className="fl-bg" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <div />
+      </div>
+      <div className="fl-top" dir="ltr">
+        <div role="group" aria-label="Language">
+          {(['fa', 'en'] as const).map(lang => (
+            <button key={lang} type="button" aria-pressed={i18n.language.startsWith(lang)} onClick={() => language(lang)}>
+              {lang.toUpperCase()}
+            </button>
+          ))}
         </div>
-        <div className="flex w-full items-center justify-center">
-              <div className="mt-6 w-full max-w-85">
-            <div className="flex flex-col items-center gap-2">
-              <img src="/statics/favicon/fars.svg" alt="" className="h-20 w-20 object-contain" />
-              <span className="text-sm font-semibold">{t('fars-panel')}</span>
-              <span className="text-2xl font-semibold">{view === 'login' ? t('login.loginYourAccount') : t('setup.ownerAccess', { defaultValue: 'Owner access' })}</span>
-              <span className="text-center text-muted-foreground">
-                {view === 'login'
-                  ? t('login.welcomeBack')
-                  : t('setup.ownerAccessDescription', {
-                      defaultValue: 'Use a temporary setup key to create, promote, reset, or remove the owner account.',
-                    })}
-              </span>
-            </div>
+        <div role="group" aria-label={fa ? 'رنگ صفحه' : 'Theme'}>
+          {(['light', 'dark'] as const).map(mode => (
+            <button key={mode} type="button" aria-label={t('theme.' + mode, mode)} aria-pressed={resolvedTheme === mode} onClick={() => setTheme(mode)}>
+              {mode === 'light' ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="fl-mark">
+        <img src="/statics/favicon/fars.svg" alt="" />
+      </div>
+      <b className="fl-brand">FARS PANEL</b>
+      <main className="fl-card">
+        <div>
+          <h1>{view === 'login' ? t('login.loginYourAccount') : t('setup.ownerAccess', { defaultValue: 'Owner access' })}</h1>
+          <span className="fl-sub">
+            {view === 'login'
+              ? t('login.welcomeBack')
+              : t('setup.ownerAccessDescription', {
+                  defaultValue: 'Use a temporary setup key to create, promote, reset, or remove the owner account.',
+                })}
+          </span>
+        </div>
 
-            <div className="mx-auto w-full max-w-75 pt-4">
-              {view === 'login' ? (
-                <form onSubmit={handleSubmit(handleLogin)} autoComplete="on">
-                  <div className="mt-4 flex flex-col gap-y-2">
-                    <Input className="py-5" placeholder={t('username')} autoComplete="username" {...register('username')} error={t(errors?.username?.message as string)} />
-                    <PasswordInput className="py-5" placeholder={t('password')} allowBrowserSave {...register('password')} error={t(errors?.password?.message as string)} />
-                    {((error && error.data) || (miniAppError && miniAppError.data)) && (
-                      <Alert className="mt-2" variant="destructive">
-                        <CircleAlertIcon size="18px" />
-                        <AlertDescription>{t(getOwnerSetupErrorMessage(error || miniAppError), { defaultValue: getOwnerSetupErrorMessage(error || miniAppError) })}</AlertDescription>
-                      </Alert>
-                    )}
-                    <div className="mt-2 flex flex-col gap-2">
-                      <LoaderButton isLoading={loading || miniAppLoading || telegramLoading} type="submit" className="flex w-full items-center gap-2">
-                        <LogInIcon size="18px" />
-                        <span>{t('login')}</span>
-                      </LoaderButton>
-                      <Button type="button" variant="outline" className="flex w-full items-center gap-2" onClick={handlePasskeyLogin} disabled={passkeyLoading}>
-                        <KeyRound className="h-4 w-4" />
-                        <span>{t('login.usePasskey', { defaultValue: 'Use a passkey' })}</span>
-                      </Button>
-                      <Button type="button" variant="ghost" className="text-muted-foreground hover:text-foreground mt-1 flex w-full items-center gap-2 text-xs" onClick={switchToSetup}>
-                        <ShieldCheck className="h-3.5 w-3.5" />
-                        <span>{t('setup.ownerAccess', { defaultValue: 'Owner access' })}</span>
-                      </Button>
-                    </div>
-                  </div>
-                </form>
-              ) : (
-                <form className="mt-4 flex flex-col gap-2" onSubmit={handleOwnerSubmit(onOwnerSubmit)} autoComplete="off">
-                  <input type="hidden" {...registerOwner('mode')} />
-                  <Tabs value={ownerSetupMode} onValueChange={handleOwnerSetupModeChange} className="w-full">
-                    <TabsList className="grid h-auto w-full grid-cols-2 gap-1 p-1">
-                      <TabsTrigger value="create" className="h-8 gap-1 px-2 text-xs">
-                        <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">{t('setup.createOwnerShort', { defaultValue: 'Create' })}</span>
-                      </TabsTrigger>
-                      <TabsTrigger value="upgrade" className="h-8 gap-1 px-2 text-xs">
-                        <UserRoundKey className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">{t('setup.upgradeOwnerShort', { defaultValue: 'Make owner' })}</span>
-                      </TabsTrigger>
-                      <TabsTrigger value="reset" className="h-8 gap-1 px-2 text-xs">
-                        <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">{t('setup.resetOwnerShort', { defaultValue: 'Reset' })}</span>
-                      </TabsTrigger>
-                      <TabsTrigger value="delete" className="h-8 gap-1 px-2 text-xs">
-                        <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">{t('setup.deleteOwnerShort', { defaultValue: 'Delete' })}</span>
-                      </TabsTrigger>
-                    </TabsList>
-                  </Tabs>
+        <div className="w-full">
+          {view === 'login' ? (
+            <form onSubmit={handleSubmit(handleLogin)} autoComplete="on">
+              <div className="fl-fields">
+                <div className="fl-field">
+                  <User />
+                  <Input
+                    aria-label={t('username')}
+                    placeholder={t('username')}
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    {...register('username')}
+                    error={t(errors?.username?.message as string)}
+                  />
+                </div>
+                <div className="fl-field">
+                  <Lock />
+                  <Input
+                    type={shown ? 'text' : 'password'}
+                    aria-label={t('password')}
+                    placeholder={t('password')}
+                    autoComplete="current-password"
+                    {...register('password')}
+                    error={t(errors?.password?.message as string)}
+                  />
+                  <button type="button" aria-pressed={shown} aria-label={shown ? (fa ? 'پنهان کردن رمز' : 'Hide password') : fa ? 'نمایش رمز' : 'Show password'} onClick={() => setShown(!shown)}>
+                    {shown ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+                {((error && error.data) || (miniAppError && miniAppError.data)) && (
+                  <Alert className="mt-2" variant="destructive">
+                    <CircleAlertIcon size="18px" />
+                    <AlertDescription>{t(getOwnerSetupErrorMessage(error || miniAppError), { defaultValue: getOwnerSetupErrorMessage(error || miniAppError) })}</AlertDescription>
+                  </Alert>
+                )}
+                <div className="fl-actions">
+                  <LoaderButton
+                    aria-busy={loading || miniAppLoading || telegramLoading}
+                    isLoading={loading || miniAppLoading || telegramLoading}
+                    type="submit"
+                    className="flex w-full items-center gap-2"
+                  >
+                    <LogInIcon size="18px" />
+                    <span>{t('login')}</span>
+                  </LoaderButton>
+                  <div className="fl-or">{fa ? 'یا' : 'or'}</div>
+                  <Button type="button" variant="outline" className="flex w-full items-center gap-2" onClick={handlePasskeyLogin} disabled={passkeyLoading}>
+                    <KeyRound className="h-4 w-4" />
+                    <span>{t('login.usePasskey', { defaultValue: 'Use a passkey' })}</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="text-muted-foreground hover:text-foreground mt-1 flex w-full items-center gap-2 text-xs"
+                    onClick={() => {
+                      setShown(false)
+                      switchToSetup()
+                    }}
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span>{t('setup.ownerAccess', { defaultValue: 'Owner access' })}</span>
+                  </Button>
+                </div>
+              </div>
+            </form>
+          ) : (
+            <form className="mt-4 flex flex-col gap-2" onSubmit={handleOwnerSubmit(onOwnerSubmit)} autoComplete="off">
+              <input type="hidden" {...registerOwner('mode')} />
+              <Tabs value={ownerSetupMode} onValueChange={handleOwnerSetupModeChange} className="w-full">
+                <TabsList className="grid h-auto w-full grid-cols-2 gap-1 p-1">
+                  <TabsTrigger value="create" className="h-8 gap-1 px-2 text-xs">
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{t('setup.createOwnerShort', { defaultValue: 'Create' })}</span>
+                  </TabsTrigger>
+                  <TabsTrigger value="upgrade" className="h-8 gap-1 px-2 text-xs">
+                    <UserRoundKey className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{t('setup.upgradeOwnerShort', { defaultValue: 'Make owner' })}</span>
+                  </TabsTrigger>
+                  <TabsTrigger value="reset" className="h-8 gap-1 px-2 text-xs">
+                    <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{t('setup.resetOwnerShort', { defaultValue: 'Reset' })}</span>
+                  </TabsTrigger>
+                  <TabsTrigger value="delete" className="h-8 gap-1 px-2 text-xs">
+                    <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{t('setup.deleteOwnerShort', { defaultValue: 'Delete' })}</span>
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
 
+              <Input
+                className="py-5"
+                placeholder={t('setup.tempKey', { defaultValue: 'Temp key' })}
+                autoComplete="one-time-code"
+                {...registerOwner('key')}
+                error={t(ownerErrors?.key?.message as string)}
+              />
+
+              {(ownerSetupMode === 'create' || ownerSetupMode === 'upgrade') && (
+                <Input
+                  className="py-5"
+                  placeholder={t('username', { defaultValue: 'Username' })}
+                  autoComplete="username"
+                  {...registerOwner('username')}
+                  error={t(ownerErrors?.username?.message as string)}
+                />
+              )}
+
+              {ownerSetupMode === 'create' && (
+                <>
+                  <PasswordInput
+                    className="py-5"
+                    placeholder={t('password', { defaultValue: 'Password' })}
+                    autoComplete="new-password"
+                    {...registerOwner('password')}
+                    error={t(ownerErrors?.password?.message as string)}
+                  />
+                  <PasswordInput
+                    className="py-5"
+                    placeholder={t('admins.passwordConfirm', { defaultValue: 'Confirm password' })}
+                    autoComplete="new-password"
+                    {...registerOwner('passwordConfirm')}
+                    error={t(ownerErrors?.passwordConfirm?.message as string)}
+                  />
+                </>
+              )}
+
+              {ownerSetupMode === 'reset' && (
+                <>
+                  <PasswordInput
+                    className="py-5"
+                    placeholder={t('password', { defaultValue: 'Password' })}
+                    autoComplete="new-password"
+                    {...registerOwner('password')}
+                    error={t(ownerErrors?.password?.message as string)}
+                  />
+                  <PasswordInput
+                    className="py-5"
+                    placeholder={t('admins.passwordConfirm', { defaultValue: 'Confirm password' })}
+                    autoComplete="new-password"
+                    {...registerOwner('passwordConfirm')}
+                    error={t(ownerErrors?.passwordConfirm?.message as string)}
+                  />
+                </>
+              )}
+
+              {ownerSetupMode === 'delete' && (
+                <>
                   <Input
                     className="py-5"
-                    placeholder={t('setup.tempKey', { defaultValue: 'Temp key' })}
-                    autoComplete="one-time-code"
-                    {...registerOwner('key')}
-                    error={t(ownerErrors?.key?.message as string)}
+                    placeholder={t('setup.deleteConfirm', { defaultValue: 'Type DELETE to confirm' })}
+                    {...registerOwner('deleteConfirm')}
+                    error={t(ownerErrors?.deleteConfirm?.message as string)}
                   />
-
-                  {(ownerSetupMode === 'create' || ownerSetupMode === 'upgrade') && (
-                    <Input
-                      className="py-5"
-                      placeholder={t('username', { defaultValue: 'Username' })}
-                      autoComplete="username"
-                      {...registerOwner('username')}
-                      error={t(ownerErrors?.username?.message as string)}
-                    />
-                  )}
-
-                  {ownerSetupMode === 'create' && (
-                    <>
-                      <PasswordInput
-                        className="py-5"
-                        placeholder={t('password', { defaultValue: 'Password' })}
-                        autoComplete="new-password"
-                        {...registerOwner('password')}
-                        error={t(ownerErrors?.password?.message as string)}
-                      />
-                      <PasswordInput
-                        className="py-5"
-                        placeholder={t('admins.passwordConfirm', { defaultValue: 'Confirm password' })}
-                        autoComplete="new-password"
-                        {...registerOwner('passwordConfirm')}
-                        error={t(ownerErrors?.passwordConfirm?.message as string)}
-                      />
-                    </>
-                  )}
-
-                  {ownerSetupMode === 'reset' && (
-                    <>
-                      <PasswordInput
-                        className="py-5"
-                        placeholder={t('password', { defaultValue: 'Password' })}
-                        autoComplete="new-password"
-                        {...registerOwner('password')}
-                        error={t(ownerErrors?.password?.message as string)}
-                      />
-                      <PasswordInput
-                        className="py-5"
-                        placeholder={t('admins.passwordConfirm', { defaultValue: 'Confirm password' })}
-                        autoComplete="new-password"
-                        {...registerOwner('passwordConfirm')}
-                        error={t(ownerErrors?.passwordConfirm?.message as string)}
-                      />
-                    </>
-                  )}
-
-                  {ownerSetupMode === 'delete' && (
-                    <>
-                      <Input
-                        className="py-5"
-                        placeholder={t('setup.deleteConfirm', { defaultValue: 'Type DELETE to confirm' })}
-                        {...registerOwner('deleteConfirm')}
-                        error={t(ownerErrors?.deleteConfirm?.message as string)}
-                      />
-                      <Alert variant="destructive" className="mt-2 py-5">
-                        <CircleAlertIcon size="18px" />
-                        <AlertDescription className="leading-6">
-                          {t('setup.deleteWarning', {
-                            defaultValue: 'This action cannot be undone. The owner account will be permanently removed.',
-                          })}
-                        </AlertDescription>
-                      </Alert>
-                    </>
-                  )}
-
-                  <div className="mt-2 flex flex-col gap-2">
-                    <Button
-                      type="submit"
-                      variant={ownerSetupMode === 'delete' ? 'destructive' : 'default'}
-                      isLoading={ownerSetupPending}
-                      loadingText={ownerSetupTitle}
-                      disabled={ownerSetupSubmitDisabled}
-                      className="w-full"
-                    >
-                      {ownerSetupTitle}
-                    </Button>
-                    <Button type="button" variant="ghost" className="flex w-full items-center gap-2" onClick={switchToLogin}>
-                      <ArrowLeft className={dir === 'rtl' ? 'h-4 w-4 scale-x-[-1]' : 'h-4 w-4'} />
-                      <span>{t('login.backToLogin', { defaultValue: 'Back to login' })}</span>
-                    </Button>
-                  </div>
-                </form>
+                  <Alert variant="destructive" className="mt-2 py-5">
+                    <CircleAlertIcon size="18px" />
+                    <AlertDescription className="leading-6">
+                      {t('setup.deleteWarning', {
+                        defaultValue: 'This action cannot be undone. The owner account will be permanently removed.',
+                      })}
+                    </AlertDescription>
+                  </Alert>
+                </>
               )}
-            </div>
-          </div>
+
+              <div className="mt-2 flex flex-col gap-2">
+                <Button
+                  type="submit"
+                  variant={ownerSetupMode === 'delete' ? 'destructive' : 'default'}
+                  isLoading={ownerSetupPending}
+                  loadingText={ownerSetupTitle}
+                  disabled={ownerSetupSubmitDisabled}
+                  className="w-full"
+                >
+                  {ownerSetupTitle}
+                </Button>
+                <Button type="button" variant="ghost" className="flex w-full items-center gap-2" onClick={switchToLogin}>
+                  <ArrowLeft className={dir === 'rtl' ? 'h-4 w-4 scale-x-[-1]' : 'h-4 w-4'} />
+                  <span>{t('login.backToLogin', { defaultValue: 'Back to login' })}</span>
+                </Button>
+              </div>
+            </form>
+          )}
         </div>
-      </div>
-      <div className="mt-8">
-        <Footer />
-      </div>
+      </main>
+      <footer>
+        {fa ? 'ساخته شده با' : 'Made with'} <span>♥</span> {fa ? 'توسط تیم' : 'by'} <b>FARS PANEL</b>
+        {!fa && ' Team'}
+      </footer>
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import '../layout/polish.css'
 import * as React from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
@@ -59,11 +60,11 @@ DialogContent.displayName = DialogPrimitive.Content.displayName
 
 const DialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => {
   const dir = useDirDetection()
-  return <div dir={dir} className={cn('flex flex-col gap-1.5 pt-1', dir === 'rtl' ? 'pl-10 text-right' : 'pr-10 text-left', className)} {...props} />
+  return <div dir={dir} className={cn('fx-modal-title flex flex-col gap-1.5 pt-1', dir === 'rtl' ? 'pl-10 text-right' : 'pr-10 text-left', className)} {...props} />
 }
 DialogHeader.displayName = 'DialogHeader'
 
-const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => <div className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)} {...props} />
+const DialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => <div className={cn('footer134 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)} {...props} />
 DialogFooter.displayName = 'DialogFooter'
 
 const DialogTitle = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Title>, React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>>(({ className, ...props }, ref) => (

@@ -196,7 +196,7 @@ export function NavUser({
                 <UserCircle className="text-sidebar-foreground h-4 w-4" />
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-64 p-3" side="right" align="start">
+            <PopoverContent className="fp-account w-64 p-3" side="right" align="start">
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
                   <UserCircle className="text-primary h-4 w-4" />
@@ -309,7 +309,7 @@ export function NavUser({
           </DropdownMenuTrigger>
           <DropdownMenuContent
             className={cn(
-              'w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg',
+              'fp-account w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg',
               iconOnly && 'border-foreground/25 bg-popover/90 supports-[backdrop-filter]:bg-popover/65 shadow-xl supports-[backdrop-filter]:backdrop-blur-lg',
             )}
             side="bottom"

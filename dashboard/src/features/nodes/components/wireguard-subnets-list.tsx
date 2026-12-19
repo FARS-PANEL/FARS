@@ -1,3 +1,4 @@
+import { Summary } from '@/components/layout/summary'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -223,6 +224,7 @@ export default function WireGuardSubnetsList() {
 
   return (
     <div dir={dir} className={cn('flex w-full flex-col gap-4 px-4 py-4', dir === 'rtl' && 'rtl')}>
+      {!isLoading&&<Summary values={{capacity:rows.reduce((s,r)=>s+r.capacity,0),used:rows.reduce((s,r)=>s+r.used,0),free:rows.reduce((s,r)=>s+r.free,0)}}/>}
       {isLoading ? (
         <div className="grid gap-3 md:grid-cols-2">
           {Array.from({ length: 4 }).map((_, i) => (
