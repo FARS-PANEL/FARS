@@ -15,16 +15,21 @@ if [[ -z ${BASH_SOURCE[0]:-} && ( ${1:-} == install || ${1:-} == node ) ]]; then
     echo 'FARS PANEL 1.3.2 | Downloading verified release...'
     curl -fsSL --retry 3 --connect-timeout 15 --max-time 600 --proto '=https' --proto-redir '=https' \
       https://github.com/FARS-PANEL/FARS/releases/download/v1.3.2/FARS-PANEL-1.3.2.zip -o "$work/release.zip"
-    (cd "$work" && echo '58410dabd16e09b4178d98631cbef2891a366f2870d0257c350425bdacc9098a  release.zip' | sha256sum -c -)
+    (cd "$work" && echo '58410dabd16e09b4178d98631cbef2891a366f2870d0257c350425bdacc9098a  release.zip' | sha256sum -c --status -)
     python3 -m zipfile -e "$work/release.zip" "$work"
     root="$work/fars-panel"
+    curl -fsSL --retry 3 --max-time 60 --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/FARS-PANEL/FARS/main/fars-ui.sh -o "$root/fars-ui.sh"
+    (cd "$root" && echo 'a811ce068877616ad7ae34320d69faeb7f5fdc9a0623011efd2ec91775965770  fars-ui.sh' | sha256sum -c --status -) || { echo 'Installer verification failed' >&2; exit 1; }
+    curl -fsSL --retry 3 --max-time 60 --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install-node.sh -o "$root/install-node.sh"
+    (cd "$root" && echo 'f97af832dae44650fd4dd384d63841b944acc8697594147dedb350babb72a888  install-node.sh' | sha256sum -c --status -) || { echo 'Installer verification failed' >&2; exit 1; }
+    printf '%s\n' "$BASH_EXECUTION_STRING" > "$root/install.sh" 
     chmod +x "$root/fars-panel" "$root/"*.sh
     if [[ $1 == node ]]; then
       if [[ ${2:-} == --help || ${2:-} == -h ]]; then bash "$root/install-node.sh" --help; exit 0; fi
       install -d -m 0700 /opt/fars-node-bundles
       base=$(mktemp -d /opt/fars-node-bundles/v1.3.2.XXXXXXXX)
       mkdir -p "$base/deploy/installer"
-      cp "$root/install-node.sh" "$base/"
+      cp "$root/fars-ui.sh" "$root/install-node.sh" "$base/"
       cp "$root/deploy/installer/prerequisites.sh" "$base/deploy/installer/"
       cp -a "$root/deploy/fars-node" "$base/deploy/"
       shift
@@ -173,28 +178,10 @@ fi
 
 
 exec 3>&1 4>&2
+. "$source_dir/fars-ui.sh"
 log=$(mktemp /var/log/fars-install.XXXXXXXX 2>/dev/null || mktemp)
 exec >>"$log" 2>&1
 export DEBIAN_FRONTEND=noninteractive
-current=''
-finish_step() {
-  if [[ -n $current ]]; then
-    if [[ -t 3 ]]; then
-      local color=92
-      [[ ${1:-OK} == OK ]] || color=91
-      printf '\r  %-24s  \033[%sm%s\033[0m\033[K\n' "$current" "$color" "${1:-OK}" >&3
-    else
-      printf ' %s\n' "${1:-OK}" >&3
-    fi
-    current=''
-  fi
-}
-step() {
-  finish_step
-  current=${1:0:32}
-  printf '  %-24s  Installing...' "$current" >&3
-  printf '\n[%s]\n' "$current" >>"$log"
-}
 finish_install() {
   local rc=$?
   if (( rc )); then
@@ -207,7 +194,8 @@ finish_install() {
   exit "$rc"
 }
 trap finish_install EXIT
-printf '\n  FARS PANEL   /   1.3.2\n  01  Prerequisites\n\n' >&3
+ui_banner 'FARS PANEL' 1.3.2 >&3
+ui_step 1 Prerequisites >&3
 
 prepare_low_memory_host() (
   local memory swap available swap_file=/swap-fars-panel
@@ -240,7 +228,7 @@ prepare_low_memory_host() (
   echo "Swap enabled"
 )
 
-step "System prerequisites"
+step "System prerequisites" 8
 if [[ $EUID == 0 && -f $source_dir/deploy/installer/prerequisites.sh ]]; then
   bash "$source_dir/deploy/installer/prerequisites.sh"
 fi
@@ -254,14 +242,15 @@ fi
 if (( ${#missing_tools[@]} )); then
   [[ $(id -u) == 0 ]] && command -v apt-get >/dev/null ||
     die "Missing system packages: ${missing_tools[*]}. Automatic setup needs root and apt-get."
-  step "Package index"
+  step "Package index" 10
+  pkg_index=0
   apt-get update
   for package in ca-certificates "${missing_tools[@]}"; do
-    step "$package"
+    step "$package" "$((10 + (++pkg_index)*5/(${#missing_tools[@]}+1)))"
     apt-get install -y --no-install-recommends "$package"
   done
 fi
-step "Docker + Compose v2"
+step "Docker + Compose v2" 18
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
   [[ $(id -u) == 0 ]] || die 'Installing Docker requires root. Rerun with sudo.'
   docker_os=$(
@@ -271,7 +260,7 @@ if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; t
     fi
   )
   if [[ $docker_os == ubuntu:focal ]]; then
-    step "Installing Docker and Compose from the Docker APT repository for Ubuntu 20.04"
+    step "Installing Docker and Compose from the Docker APT repository for Ubuntu 20.04" 20
     apt-get update
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl
     if [[ ! -s /etc/apt/sources.list.d/docker.list ]]; then
@@ -301,7 +290,7 @@ fi
 
 if [[ -f $install_dir/.installer.env && -x $install_dir/compose.sh && -n $source_dir &&
     -f $source_dir/Dockerfile && -f $source_dir/uv.lock && ! $source_dir -ef $install_dir ]]; then
-  step "Updating the managed installation from the extracted bundle"
+  step "Updating the managed installation from the extracted bundle" 100
   FARS_INSTALL_DIR=$install_dir bash "$source_dir/fars-panel" update --from "$source_dir"
   install_manager
   exit 0
@@ -316,13 +305,13 @@ if [[ ! -f $install_dir/.installer.env ]]; then
     fi
     selected_project=${FARS_COMPOSE_PROJECT:-$projects}
     if [[ -n $source_dir && -f $source_dir/Dockerfile && -f $source_dir/uv.lock ]]; then
-      step "Updating existing Docker Compose project $selected_project"
+      step "Updating existing Docker Compose project $selected_project" 100
       FARS_COMPOSE_PROJECT="$selected_project" bash "$source_dir/fars-panel" update --from "$source_dir"
       exit 0
     fi
     existing_release_url="https://github.com/FARS-PANEL/FARS/releases/download/$ref/FARS-PANEL-${ref#v}.zip"
     [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag.'
-    step "Downloading release to update existing Docker Compose project $selected_project"
+    step "Downloading release to update existing Docker Compose project $selected_project" 100
     curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 --proto '=https' --proto-redir '=https' \
       "$existing_release_url" -o "$work/existing-release.zip" || die 'Could not download the prepared release ZIP.'
     python3 - "$work/existing-release.zip" "$work/release-manager" <<'PY_MANAGER'
@@ -353,7 +342,7 @@ fi
 fresh_install=false
 if [[ ! -f $install_dir/.installer.env ]]; then
   fresh_install=true
-  step "Preparing release files in $install_dir"
+  step "Preparing release files in $install_dir" 25
   mkdir "$work/source"
   if [[ -n $source_dir && -f $source_dir/deploy/installer/compose.yml ]]; then
     tar -C "$source_dir" --exclude=.git --exclude=.env --exclude=.installer.env --exclude=node_modules -cf - . |
@@ -363,7 +352,7 @@ if [[ ! -f $install_dir/.installer.env ]]; then
   else
     [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag, such as v1.3.2.'
     release_zip="FARS-PANEL-${ref#v}.zip"
-    step "Downloading the prepared FARS PANEL release $ref"
+    step "Downloading the prepared FARS PANEL release $ref" 28
     curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 --proto '=https' --proto-redir '=https' \
       "https://github.com/FARS-PANEL/FARS/releases/download/$ref/$release_zip" -o "$work/release.zip" ||
       die "Could not download $release_zip. Publish the complete ZIP as an asset of release $ref."
@@ -418,7 +407,7 @@ PYTHON
     die 'The selected GitHub ref does not contain the FARS PANEL installer.'
 
   if [[ ! -f $work/source/dashboard/build/index.html ]]; then
-    step "Building the dashboard"
+    step "Building the dashboard" 35
     docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$work/source:/project" -w /project oven/bun:1.3.9       bash -c 'cd dashboard && bun install --frozen-lockfile && cd .. && bash build_dashboard.sh'
   fi
   [[ -f $work/source/dashboard/build/index.html ]] || die 'Dashboard build did not produce index.html.'
@@ -430,12 +419,13 @@ PYTHON
   {
   if [[ -t 0 ]] || { [[ -t 3 ]] && { exec </dev/tty; } 2>/dev/null; }; then
     while true; do
-      printf '\n  02  Panel security\n\n  1) Domain SSL   /   Let’s Encrypt (ports 80 + 443)\n  2) IPv4 SSL     /   Self-signed (browser warning)\n  3) No SSL       /   Local HTTP only\n\n'
-      read -r -p '  Select [1-3]: ' choice || break
+      ui_step 2 'Panel security'
+      ui_menu || exit 1
+      choice=$UI_CHOICE
       case "$choice" in
         1)
-          read -r -p '  Panel domain: ' host || break
-          read -r -p '  Contact email: ' email || break
+          ui_ask 'Panel domain' '' host || exit 1
+          ui_ask 'Contact email' '' email || exit 1
           if [[ ! $host =~ ^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$ || ! $email =~ ^[^[:space:]@]+@[^[:space:]@]+\.[a-zA-Z]{2,}$ ]]; then
             echo '  Invalid domain or email. Try again.'
             continue
@@ -443,7 +433,7 @@ PYTHON
           args=(ssl "$host" "$email" --panel)
           ;;
         2)
-          read -r -p '  Panel IPv4: ' host || break
+          ui_ask 'Panel IPv4' '' host || exit 1
           if ! python3 -c 'import ipaddress,sys;ipaddress.IPv4Address(sys.argv[1])' "$host" 2>/dev/null; then
             echo '  Invalid IPv4. Try again.'
             continue
@@ -456,16 +446,15 @@ PYTHON
       break
 
     done
-    printf '\n\033[96m  03  MySQL · Panel account\033[0m\n'
+    ui_step 3 'MySQL account'
     while true; do
-      IFS= read -rs -p '  Password [Enter = generate]: ' password || exit 1
-      printf '\n'
+      ui_ask Password 'Enter = generate' password secret || exit 1
       if [[ $password != *"'"* && $password != *'\'* && ${#password} -le 128 ]]; then break; fi
       echo "  Max 128 characters. Avoid single quotes and backslashes."
     done
-    printf '\n\033[96m  04  Panel settings\033[0m\n'
+    ui_step 4 'Panel settings'
     while true; do
-      read -r -p "  Local panel port [$panel_port]: " value || exit 1
+      ui_ask 'Local panel port' "$panel_port" value || exit 1
       value=${value:-$panel_port}
       if [[ $value =~ ^[1-9][0-9]{0,4}$ && $value -le 65535 && $value != 443 && $value != 80 ]] &&
          python3 -c 'import socket,sys;socket.socket().bind(("127.0.0.1",int(sys.argv[1])))' "$value" 2>/dev/null; then
@@ -475,7 +464,7 @@ PYTHON
       echo "  Reserved, busy or invalid port."
     done
     while true; do
-      read -r -p '  Panel path [/dashboard/]: ' value || exit 1
+      ui_ask 'Panel path' /dashboard/ value || exit 1
       value=${value:-dashboard}
       value=${value#/}; value=${value%/}
       if [[ $value =~ ^[a-zA-Z0-9_-]{1,64}$ && ! $value =~ ^(api|statics|sub|health|docs|redoc)$ ]]; then
@@ -505,7 +494,7 @@ PYTHON
   fi
   database_url="mysql+asyncmy://fars_panel:$encoded@database:3306/fars_panel"
 
-  step "Writing the panel and database settings"
+  step "Writing the panel and database settings" 42
   (
     umask 077
     sed -E '/^[[:space:]]*(UVICORN_HOST|UVICORN_PORT|DASHBOARD_PATH|SQLALCHEMY_DATABASE_URL)[[:space:]]*=/d' \
@@ -548,12 +537,12 @@ if [[ ! -x $install_dir/compose.sh ]]; then
   chmod 755 "$install_dir/compose.sh"
 fi
 if [[ -f $install_dir/deploy/installer/enable-tools.sh ]]; then
-  step "Panel tools"
+  step "Panel tools" 46
   bash "$install_dir/deploy/installer/enable-tools.sh" "$install_dir"
 fi
-step "Registering the fars-panel command"
+step "Registering the fars-panel command" 50
 install_manager
-step "Starting services and waiting for health checks"
+step "Starting services and waiting for health checks" 85
 if ! "$install_dir/compose.sh" up -d --build --wait --wait-timeout 600; then
   "$install_dir/compose.sh" ps --all >&2 || true
   "$install_dir/compose.sh" logs --tail 60 fars-panel >&2 || true
@@ -564,18 +553,17 @@ if grep -Fq 'deploy/phpmyadmin/compose.yml' "$install_dir/compose.sh"; then
     phpmyadmin_port=$(sed -n 's/^FARS_PHPMYADMIN_PORT=//p' "$install_dir/.installer.env")
     printf 'FARS PANEL: phpMyAdmin is listening locally on port %s. Browser access requires a separate HTTPS origin.\n' "${phpmyadmin_port:-8089}"
   fi
-  step "Provisioning read-only database access for delegated roles"
+  step "Provisioning read-only database access for delegated roles" 90
   bash "$install_dir/deploy/phpmyadmin/provision-reader.sh" "$install_dir"
 fi
 
 
 finish_step
 exec >&3 2>&4
-printf '\n  FARS PANEL installed   OK\n'
 if $fresh_install; then
   panel_url="http://127.0.0.1:$panel_port$dashboard_path"
   if (( ${#args[@]} )); then
-      step "Panel SSL"
+      step "Panel SSL" 95
       if FARS_INSTALL_DIR=$install_dir bash "$install_dir/fars-panel" "${args[@]}" >>"$log" 2>&1; then
         finish_step
         panel_url="https://$host$dashboard_path"
@@ -590,21 +578,26 @@ if $fresh_install; then
       fi
   fi
   if [[ -n ${PANEL_URL_PREFIX:-} ]]; then panel_url="${PANEL_URL_PREFIX%/}$dashboard_path"; fi
-  printf '  Panel: %s\n' "$panel_url"
-  if [[ -t 0 ]] && read -r -p '  Install optional node now? [y/N] ' node && [[ $node == [yY] ]]; then
+  case ${args[0]:-} in
+    ssl) security="Let's Encrypt" ;;
+    ssl-ip) security='Self-signed' ;;
+    *) security='Local HTTP' ;;
+  esac
+  ui_box 'FARS PANEL installed' "Panel   $panel_url" "SSL     $security" 'Command fars-panel'
+  ui_step 5 'Node (optional)'
+  if [[ -t 0 ]] && ui_ask 'Install optional node now?' y/N node && [[ $node == [yY] ]]; then
     while true; do
-      read -r -p '  Node gRPC port [62050]: ' node_port || exit 1
+      ui_ask 'Node gRPC port' 62050 node_port || exit 1
       node_port=${node_port:-62050}
       if [[ $node_port =~ ^[1-9][0-9]{0,4}$ && $node_port -le 65535 ]] &&
         python3 -c 'import socket,sys;socket.socket().bind(("0.0.0.0",int(sys.argv[1])))' "$node_port" 2>/dev/null; then break; fi
       echo '  Invalid or occupied port.'
     done
-    step "FARS Node"
+    step "FARS Node" 100
     FARS_NODE_PORT=${node_port:-62050} bash "$install_dir/install-node.sh" install >>"$log" 2>&1
     finish_step
-    printf '  Manual registration · gRPC\n'
-    cat /var/lib/fars-node/server.crt
-    sed -n 's/^FARS_NODE_KEY=/  API key: /p;s/^FARS_NODE_PORT=/  Node port: /p' /var/lib/fars-node/node.env
+    ui_box 'FARS Node installed' "gRPC port $node_port" 'Certificate /var/lib/fars-node/server.crt' 'API key in /var/lib/fars-node/node.env'
   fi
 fi
 printf '  Management: sudo fars-panel\n  Owner key: sudo fars-panel owner-key\n'
+ui_done
