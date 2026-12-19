@@ -20,7 +20,7 @@ if [[ -z ${BASH_SOURCE[0]:-} && ( ${1:-} == install || ${1:-} == node ) ]]; then
     python3 -m zipfile -e "$work/release.zip" "$work"
     root="$work/fars-panel"
     curl -fsSL --retry 3 --max-time 60 --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/FARS-PANEL/FARS/main/fars-ui.sh -o "$root/fars-ui.sh"
-    (cd "$root" && echo 'a811ce068877616ad7ae34320d69faeb7f5fdc9a0623011efd2ec91775965770  fars-ui.sh' | sha256sum -c --status -) || { echo 'Installer verification failed' >&2; exit 1; }
+    (cd "$root" && echo 'bb0dd3b7b385b09f349477cacc35e23a66c7f36c7a95d8cc5f68d210ed813b3a  fars-ui.sh' | sha256sum -c --status -) || { echo 'Installer verification failed' >&2; exit 1; }
     printf '%s\n' "$BASH_EXECUTION_STRING" > "$root/install-node.sh" 
     chmod +x "$root/fars-panel" "$root/"*.sh
     if [[ $1 == node ]]; then
@@ -62,35 +62,38 @@ node_stage(){
   if ((node_ui)); then
     finish_step
     ui_step "$1" "$2" >&3
-    step "$3" "$(($1*25))"
+    step "$3"
   fi
 }
 node_exit(){
   local rc=$?
   if [[ -n ${stage:-} ]]; then rm -rf -- "$stage"; fi
-  if ((node_ui && rc)); then
-    finish_step FAILED
+  if ((rc)); then
+    if ((node_ui)); then finish_step FAILED; fi
     printf 'Node installation failed. Log: %s\n' "$log" >&4
   fi
   exit "$rc"
 }
 stage=''
+exec 3>&1 4>&2
+log=$(mktemp /var/log/fars-node.XXXXXXXX 2>/dev/null || mktemp)
 trap node_exit EXIT
+if [[ ${FARS_PANEL_COMBINED:-0} == 1 ]]; then
+  printf '%s\n' "$log" >&5
+fi
 if [[ -f $base/fars-ui.sh && -t 1 ]]; then
   . "$base/fars-ui.sh"
-  exec 3>&1 4>&2
-  log=$(mktemp /var/log/fars-node.XXXXXXXX || mktemp)
-  exec >>"$log" 2>&1
   node_ui=1
-  UI_TOTAL=4
+  UI_TOTAL=5
   ui_banner 'FARS NODE' 1.3.2 >&3
 fi
+exec >>"$log" 2>&1
 node_stage 1 Prerequisites 'System packages and Docker'
 bash "$base/deploy/installer/prerequisites.sh"
 docker compose version >/dev/null || die 'Docker Compose v2 is required.'
 docker info >/dev/null || die 'Docker Engine is unavailable.'
 
-node_stage 2 'Node security' 'Address, TLS and API key'
+if ((node_ui)); then finish_step; ui_step 2 'Node settings' >&3; fi
 data=/var/lib/fars-node
 umask 077
 install -d -m 0700 -- "$data"
@@ -129,75 +132,285 @@ if [[ -z $address && -s $data/server.crt ]]; then
   address=$(openssl x509 -in "$data/server.crt" -noout -ext subjectAltName |
     sed -nE 's/^[[:space:]]*(IP Address:|DNS:)([^,[:space:]]+).*/\2/p' | head -n 1)
 fi
-if [[ -z $address ]]; then
-  address=$(detect_node_address)
+stage=$(mktemp -d "$data/.settings.XXXXXXXX")
+if [[ -s $data/node.env && -z ${1:-} && -z ${FARS_NODE_ADDRESS:-} ]]; then
+  saved=$(sed -n 's/^FARS_NODE_ADDRESS=//p' "$data/node.env")
+  address=${saved:-$address}
 fi
-san=$(python3 - "$address" <<'PYTHON'
-import ipaddress
-import re
-import sys
-
-address = sys.argv[1]
-try:
-    print("IP:" + str(ipaddress.IPv4Address(address)))
-except ValueError:
-    label = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
-    if len(address) > 253 or not re.fullmatch(rf"(?:{label}\.)+{label}", address) or address.replace(".", "").isdigit():
-        sys.exit("Enter a valid IPv4 address or DNS name.")
-    print("DNS:" + address)
-PYTHON
-) || die 'A node address is required.'
-
-if [[ -e $data/server.crt || -e $data/server.key ]]; then
-  [[ -s $data/server.crt && -s $data/server.key ]] || die 'Existing node certificate pair is incomplete.'
-  verify_flag=-checkhost
-  [[ $san != IP:* ]] || verify_flag=-checkip
-  openssl x509 -in "$data/server.crt" -noout "$verify_flag" "$address" |
-    grep -q 'does match certificate' || die 'Existing node certificate belongs to a different address.'
-else
-  stage=$(mktemp -d "$data/.tls.XXXXXX")
-  openssl req -x509 -newkey rsa:2048 -nodes -days 825 -subj '/CN=FARS PANEL Node' \
-    -addext "subjectAltName=$san" -keyout "$stage/server.key" -out "$stage/server.crt"
-  mv -- "$stage/server.key" "$stage/server.crt" "$data/"
+if [[ -n ${FARS_NODE_PORT:-} && -s $data/node.env ]]; then
+  grep -Fxq "FARS_NODE_PORT=$port" "$data/node.env" || die 'Existing node port differs'
 fi
-
-if [[ ! -s $data/node.env ]]; then
-  if ss -H -ltn "sport = :$port" | grep -q .; then die 'Node port in use'; fi
-  printf 'FARS_NODE_KEY=%s\nFARS_NODE_PORT=%s\nFARS_NODE_DATA=%s\n' \
-    "$(python3 -c 'from uuid import uuid4; print(uuid4())')" "$port" "$data" > "$data/node.env"
-fi
-
-port=$(sed -n 's/^FARS_NODE_PORT=//p' "$data/node.env")
-[[ $port =~ ^[1-9][0-9]{0,4}$ && $port -le 65535 ]] || die 'Invalid saved port'
-if [[ -n ${FARS_NODE_PORT:-} && $port != "$FARS_NODE_PORT" ]]; then
-  die "Existing installation uses port $port. Configuration preserved."
-fi
-export FARS_NODE_PORT="$port"
-node_stage 3 'FARS Node' 'Building and starting node'
-docker compose --env-file "$data/node.env" -p fars-node -f "$source_dir/compose.yml" up -d --build --wait --wait-timeout 90
-node_stage 4 'Health check' 'Checking TLS connection'
-python3 - "$port" "$address" <<'CHECK'
-import socket, ssl, sys, time
-ctx = ssl.create_default_context(cafile='/var/lib/fars-node/server.crt')
-ctx.set_alpn_protocols(['h2'])
-for attempt in range(45):
+declare -f detect_node_address > "$stage/detect"
+echo detect_node_address >> "$stage/detect"
+exec 6<&0
+if ! python3 - "$data" "$stage" "$address" "$port" <<'CONFIG'
+import sys,os,uuid,ipaddress,re,socket,ssl,subprocess,shutil,getpass
+from pathlib import Path
+data,stage=map(Path,sys.argv[1:3])
+default=sys.argv[3]
+interactive=os.isatty(6)
+out=os.fdopen(os.dup(3),'w',buffering=1)
+inp=os.fdopen(os.dup(6))
+def ask(text,default='',secret=False):
+    if not interactive:return ''
+    hint=f' [{default}]' if default else ''
+    prompt=f'  › {text}{hint}: '
+    if secret:return getpass.getpass(prompt,stream=out)
+    print(prompt,end='',file=out,flush=True)
+    s=inp.readline()
+    if not s:raise SystemExit('Input closed')
+    return s.strip()
+def warn(text):
+    print('  ! '+text,file=out)
+    if not interactive:raise SystemExit(1)
+def valid(host):
     try:
-        with socket.create_connection(('127.0.0.1', int(sys.argv[1])), 3) as sock:
-            with ctx.wrap_socket(sock, server_hostname=sys.argv[2]) as tls:
-                if tls.selected_alpn_protocol() == 'h2':
-                    break
-    except OSError:
-        pass
-    time.sleep(2)
+        a=ipaddress.IPv4Address(host)
+        return not a.is_multicast and not a.is_unspecified
+    except ValueError:
+        return bool(len(host)<=253 and not host.replace('.','').isdigit() and re.fullmatch(r'(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z0-9][a-zA-Z0-9-]{0,62}',host))
+saved=data/'node.env'
+env=dict(line.split('=',1) for line in saved.read_text().splitlines() if '=' in line) if saved.exists() else {}
+def get(k,d=''):return env.get('FARS_NODE_'+k,d)
+if interactive:print('  FARS NODE   /   Connection settings',file=out)
+while True:
+    host=ask('Node IPv4 or DNS',default or 'Enter = detect') or default
+    if not host:host=subprocess.check_output(['bash',str(stage/'detect')],text=True).strip()
+    if valid(host):break
+    warn('Enter an IPv4 address or DNS name.')
+def port(label,default,exclude=0):
+    while True:
+        s=ask(label,default) or str(default)
+        if re.fullmatch('[1-9][0-9]{0,4}',s) and int(s)<=65535 and int(s)!=exclude:
+            if s in [get('PORT'),get('API_PORT')]:return int(s)
+            try:
+                with socket.socket() as sock:sock.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);sock.bind(('0.0.0.0',int(s)))
+                return int(s)
+            except OSError:pass
+        warn('Port busy, duplicate or invalid.')
+port1=port('Node port',get('PORT',sys.argv[4]))
+port2=port('Management port',get('API_PORT',62051 if port1!=62051 else 62052),port1)
+while True:
+    k=ask('API key (UUID)', 'Enter = keep' if get('KEY') else 'Enter = generate',True) or get('KEY') or str(uuid.uuid4())
+    try:
+        key=uuid.UUID(k)
+        if key.int:break
+    except ValueError:pass
+    warn('Enter a non-zero UUID or press Enter.')
+def choice(label,opts,d):
+    while True:
+        x=(ask(label,d) or d).lower()
+        if opts[0]=='auto':x={'y':'auto','yes':'auto','n':'off','no':'off'}.get(x,x)
+        if x in opts:return x
+        if x in [str(i+1) for i in range(len(opts))]:return opts[int(x)-1]
+        warn('Invalid choice.')
+proto=choice('Protocol   1) gRPC   2) REST',['grpc','rest'],get('PROTOCOL','grpc'))
+crt=data/'server.crt';priv=data/'server.key'
+existing=crt.exists() or priv.exists()
+mode=choice('SSL   1) Auto (Y)   2) Own PEM   3) Off (N, local only)'+('   4) Keep' if existing else ''),['auto','own','off']+(['keep'] if existing else []),'keep' if existing else get('TLS','auto'))
+bind='0.0.0.0'
+if mode=='off':
+    bind='127.0.0.1'
+    print('  Local only. Remote panel requires TLS.',file=out)
 else:
-    sys.exit('Node TLS readiness check failed')
+    if mode=='keep':
+        mode=get('TLS','own')
+        if mode=='off':mode='own'
+    elif mode=='own':
+        for name,label in [('server.crt','Certificate chain path'),('server.key','Private key path')]:
+            src=Path(ask(label))
+            if not src.is_file():raise SystemExit('PEM file missing')
+            shutil.copyfile(src,stage/name)
+        crt,priv=stage/'server.crt',stage/'server.key'
+    else:
+        def entry(h):
+            try:return 'IP:'+str(ipaddress.IPv4Address(h))
+            except ValueError:return 'DNS:'+h
+        while True:
+            extra=[h.strip() for h in ask('Extra SANs','IPv4/DNS, comma separated or Enter').split(',') if h.strip()]
+            if len(extra)<=20 and all(valid(h) for h in extra):break
+            warn('Invalid SAN')
+        san=','.join(dict.fromkeys(entry(h) for h in [host,'localhost','127.0.0.1']+extra))
+        crt,priv=stage/'server.crt',stage/'server.key'
+        subprocess.run(['openssl','req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:P-256','-nodes','-days','825','-subj','/CN=FARS NODE','-addext','subjectAltName='+san,'-keyout',priv,'-out',crt],check=True)
+    ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(crt,priv,password='')
+    opt='-checkip' if host.replace('.','').isdigit() else '-checkhost'
+    check=subprocess.check_output(['openssl','x509','-in',crt,'-noout',opt,host],text=True)
+    subprocess.run(['openssl','x509','-in',crt,'-noout','-checkend','0'],check=True)
+    if 'does match certificate' not in check:raise SystemExit('Certificate mismatch. Select Auto or supply matching PEM files.')
+env.update({'FARS_NODE_'+k:str(v) for k,v in dict(KEY=key,PORT=port1,API_PORT=port2,PROTOCOL=proto,TLS=mode,BIND=bind,ADDRESS=host,DATA=data).items()})
+(stage/'node.env').write_text(''.join(f'{k}={v}\n' for k,v in env.items()))
+
+CONFIG
+then
+  echo 'Invalid node settings. Check the address, ports, key and certificate.' >&4
+  exit 1
+fi
+exec 6<&-
+if ((node_ui)); then step 'Saving node settings'; fi
+mkdir -p /var/backups
+backup=$(mktemp -d /var/backups/fars-node.XXXXXXXX)
+for part in server.key server.crt node.env; do
+  if [[ -f $data/$part ]]; then cp -p "$data/$part" "$backup/"; fi
+  if [[ -f $stage/$part ]]; then install -m600 "$stage/$part" "$data/$part"; fi
+done
+read_setting(){ sed -n "s/^FARS_NODE_$1=//p" "$data/node.env"; }
+port=$(read_setting PORT)
+management=$(read_setting API_PORT)
+proto=$(read_setting PROTOCOL)
+mode=$(read_setting TLS)
+address=$(read_setting ADDRESS)
+unset FARS_NODE_PORT FARS_NODE_KEY FARS_NODE_BIND FARS_NODE_DATA FARS_NODE_PROTOCOL FARS_NODE_TLS
+node_stage 3 'FARS Node' 'Building and starting node'
+python3 - "$source_dir" <<'GOCONFIG'
+import sys
+from pathlib import Path
+base=Path(sys.argv[1])
+def change(name,pairs):
+    p=base/name
+    s=p.read_text()
+    for before,after in pairs:
+        if after in s and not (before.startswith("grpcServer :=") and before in s):continue
+        if before not in s:raise SystemExit('Unsupported source: '+name)
+        s=s.replace(before,after,1)
+    if s!=p.read_text():p.write_text(s)
+change('compose.yml',[('SERVICE_PROTOCOL: grpc','SERVICE_PROTOCOL: "\x24{FARS_NODE_PROTOCOL:-grpc}"\n      FARS_LOCAL_PLAIN: "\x24{FARS_NODE_TLS:-auto}"')])
+change('cmd/node/main.go',[('import (','import (\n\t"crypto/tls"'),('tlsConfig, err := tlsutil.LoadTLSCredentials(cfg.SslCertFile, cfg.SslKeyFile)','''var tlsConfig *tls.Config
+	if os.Getenv("FARS_LOCAL_PLAIN") == "off" {
+		if cfg.NodeHost != "127.0.0.1" { log.Fatal("Plain mode requires loopback") }
+	} else {
+		tlsConfig, err = tlsutil.LoadTLSCredentials(cfg.SslCertFile, cfg.SslKeyFile)
+	}''')])
+change('controller/rpc/service.go',[('creds := credentials.NewTLS(tlsConfig)','''var security []grpc.ServerOption
+	if tlsConfig != nil {
+		security = append(security, grpc.Creds(credentials.NewTLS(tlsConfig)))
+	}'''),('grpcServer := grpc.NewServer(\n\t\tgrpc.Creds(creds),','security = append(security,'),('// Register the service','grpcServer := grpc.NewServer(security...)\n\t// Register the service')])
+change('controller/rest/service.go',[('"net/http"','"net"\n\t"net/http"'),('listener, err := tls.Listen("tcp", addr, tlsConfig)','''listener, err := net.Listen("tcp", addr)
+	if err == nil && tlsConfig != nil {
+		listener = tls.NewListener(listener, tlsConfig)
+	}''')])
+
+GOCONFIG
+# Repair only the original v1.3.2 release descriptor before building.
+pb="$source_dir/common/service.pb.go"
+if [[ $(sha256sum "$pb" | cut -d' ' -f1) == bc75bcecb954bb3065aeb569856a2191f8c7257fc2e3a69b0026636940f58b41 ]]; then
+  sed -i 's|B#Z!github.com/FARS-PANEL|B4Z2github.com/FARS-PANEL|' "$pb"
+  echo "4c405b706fc82f042bf246fe8a1e8cc88878422721e25c75f0cefe449c20c0d8  $pb" | sha256sum --status -c - || die 'Node descriptor verification failed'
+fi
+docker compose --env-file "$data/node.env" -p fars-node -f "$source_dir/compose.yml" up -d --build --wait --wait-timeout 90
+node_stage 4 'Management' 'Starting management API'
+install -d -m755 /usr/local/lib/fars-node
+cat > "$stage/management.py" <<'MANAGER'
+import hmac,ssl,subprocess,threading,os
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from pathlib import Path
+data=Path('/var/lib/fars-node')
+env=dict(x.split('=',1) for x in (data/'node.env').read_text().splitlines() if '=' in x)
+key=env['FARS_NODE_KEY'].encode()
+lock=threading.Lock()
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self,*args):pass
+    def reply(self,status,body):
+        self.send_response(status)
+        self.send_header('Content-Type','application/json')
+        self.send_header('Content-Length',str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def do_GET(self):
+        if not hmac.compare_digest(self.headers.get('x-api-key','').encode(),key):
+            return self.reply(401,b'{"detail":"Unauthorized"}')
+        if self.command=='GET' and self.path=='/':
+            return self.reply(200,b'{"service":"FARS Node"}')
+        if self.command!='POST' or self.path!='/node/hard_reset':
+            return self.reply(404,b'{"detail":"Unsupported operation"}')
+        if not lock.acquire(False):return self.reply(409,b'{"detail":"Busy"}')
+        try:
+            subprocess.run(['/usr/bin/docker','restart','fars-node-fars-node-1'],timeout=50,check=True)
+            self.reply(200,b'{"detail":"Restarted"}')
+        except subprocess.SubprocessError:self.reply(500,b'{"detail":"Restart failed"}')
+        finally:lock.release()
+    do_POST=do_GET
+class Server(ThreadingHTTPServer):
+    def process_request_thread(self,request,client_address):
+        request.settimeout(8)
+        try:
+            if ctx:request=ctx.wrap_socket(request,server_side=True)
+            super().process_request_thread(request,client_address)
+        except OSError:request.close()
+ctx=None
+if env['FARS_NODE_TLS']!='off':
+    ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(data/'server.crt',data/'server.key')
+srv=Server((env['FARS_NODE_BIND'] if ctx else '127.0.0.1',int(env['FARS_NODE_API_PORT'])),Handler)
+srv.serve_forever()
+
+MANAGER
+install -m700 "$stage/management.py" /usr/local/lib/fars-node/management.py
+cat > "$stage/management.service" <<'UNIT'
+[Unit]
+Description=FARS Node Management
+After=docker.service network.target
+[Service]
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/fars-node/management.py
+Restart=on-failure
+RestartSec=4
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+[Install]
+WantedBy=multi-user.target
+UNIT
+install -m644 "$stage/management.service" /etc/systemd/system/fars-node-management.service
+systemctl daemon-reload
+systemctl enable fars-node-management.service
+systemctl restart fars-node-management.service
+node_stage 5 'Health check' 'Checking node and management API'
+python3 - "$data" <<'CHECK'
+import socket,ssl,sys,time,http.client
+from pathlib import Path
+data=Path(sys.argv[1])
+env=dict(l.split('=',1) for l in (data/'node.env').read_text().splitlines() if '=' in l)
+def val(k):return env['FARS_NODE_'+k]
+def check(management):
+    port=int(val('API_PORT' if management else 'PORT'))
+    grpc=not management and val('PROTOCOL')=='grpc'
+    sock=socket.create_connection(('127.0.0.1',port),3)
+    try:
+        if val('TLS')!='off':
+            ctx=ssl.create_default_context(cafile=str(data/'server.crt'))
+            ctx.set_alpn_protocols(['h2' if grpc else 'http/1.1'])
+            sock=ctx.wrap_socket(sock,server_hostname=val('ADDRESS'))
+            if grpc and sock.selected_alpn_protocol()!='h2':raise OSError('Expected HTTP/2')
+        if grpc:
+            sock.sendall(b'PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n'+bytes.fromhex('000000040000000000'))
+            with sock.makefile('rb') as f: header=f.read(9)
+            if header[3:4]!=b'\x04':raise OSError('Missing HTTP/2 SETTINGS')
+        else:
+            url='/' if management else '/info'
+            sock.sendall(('GET '+url+' HTTP/1.1\r\nHost: localhost\r\nx-api-key: '+val('KEY')+'\r\nConnection: close\r\n\r\n').encode())
+            response=http.client.HTTPResponse(sock)
+            response.begin()
+            if response.status!=200:raise OSError('HTTP '+str(response.status))
+    finally:sock.close()
+for i in range(30):
+    try:
+        check(False)
+        check(True)
+        break
+    except (OSError,http.client.HTTPException) as exc:
+        if i==29:raise SystemExit('Node readiness: '+str(exc))
+        time.sleep(2)
+
 CHECK
+exec >&3 2>&4
+if [[ $mode == off ]]; then address=127.0.0.1; fi
 if ((node_ui)); then
   finish_step
-  exec >&3 2>&4
-  ui_box 'FARS Node installed' "Address $address" "Port $port" 'Protocol gRPC'
+  ui_box 'FARS Node installed' "Address $address" "Protocol $proto" "Node port $port" "Management $management" "TLS $mode"
   ui_done
+else
+  printf 'FARS Node %s:%s (%s) management %s TLS %s\n' "$address" "$port" "$proto" "$management" "$mode"
 fi
-printf '\nFARS PANEL Node started. Register %s in Nodes with connection type gRPC.\n' "$address"
-grep '^FARS_NODE_PORT=' "$data/node.env"
-printf 'Certificate: %s/server.crt\nAPI key: sudo sed -n "s/^FARS_NODE_KEY=//p" %s/node.env\n' "$data" "$data"
+if [[ $mode != off ]]; then printf 'Certificate: %s/server.crt\n' "$data"; fi
+printf 'API key: sudo sed -n "s/^FARS_NODE_KEY=//p" %s/node.env\n' "$data"
