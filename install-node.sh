@@ -13,20 +13,19 @@ if [[ -z ${BASH_SOURCE[0]:-} && ( ${1:-} == install || ${1:-} == node ) ]]; then
       apt-get update -qq
       DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3
     fi
-    echo 'FARS PANEL 1.3.2 | Downloading verified release...'
+    echo 'FARS PANEL 1.3.3 | Downloading verified release...'
     curl -fsSL --retry 3 --connect-timeout 15 --max-time 600 --proto '=https' --proto-redir '=https' \
-      https://github.com/FARS-PANEL/FARS/releases/download/v1.3.2/FARS-PANEL-1.3.2.zip -o "$work/release.zip"
-    (cd "$work" && echo '58410dabd16e09b4178d98631cbef2891a366f2870d0257c350425bdacc9098a  release.zip' | sha256sum -c --status -)
+      https://github.com/FARS-PANEL/FARS/releases/download/v1.3.3/FARS-PANEL-1.3.3.zip -o "$work/release.zip"
+    digest=$(curl -fsSL --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/FARS-PANEL/FARS/main/FARS-PANEL-1.3.3.zip.sha256)
+    [[ $digest =~ ^[0-9a-f]{64}$ ]] || exit 1
+    (cd "$work" && echo "$digest  release.zip" | sha256sum -c --status -)
     python3 -m zipfile -e "$work/release.zip" "$work"
     root="$work/fars-panel"
-    curl -fsSL --retry 3 --max-time 60 --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/FARS-PANEL/FARS/main/fars-ui.sh -o "$root/fars-ui.sh"
-    (cd "$root" && echo 'bb0dd3b7b385b09f349477cacc35e23a66c7f36c7a95d8cc5f68d210ed813b3a  fars-ui.sh' | sha256sum -c --status -) || { echo 'Installer verification failed' >&2; exit 1; }
-    printf '%s\n' "$BASH_EXECUTION_STRING" > "$root/install-node.sh" 
     chmod +x "$root/fars-panel" "$root/"*.sh
     if [[ $1 == node ]]; then
       if [[ ${2:-} == --help || ${2:-} == -h ]]; then bash "$root/install-node.sh" --help; exit 0; fi
       install -d -m 0700 /opt/fars-node-bundles
-      base=$(mktemp -d /opt/fars-node-bundles/v1.3.2.XXXXXXXX)
+      base=$(mktemp -d /opt/fars-node-bundles/v1.3.3.XXXXXXXX)
       mkdir -p "$base/deploy/installer"
       cp "$root/fars-ui.sh" "$root/install-node.sh" "$base/"
       cp "$root/deploy/installer/prerequisites.sh" "$base/deploy/installer/"
@@ -85,7 +84,7 @@ if [[ -f $base/fars-ui.sh && -t 1 ]]; then
   . "$base/fars-ui.sh"
   node_ui=1
   UI_TOTAL=5
-  ui_banner 'FARS NODE' 1.3.2 >&3
+  ui_banner 'FARS NODE' 1.3.3 >&3
 fi
 exec >>"$log" 2>&1
 node_stage 1 Prerequisites 'System packages and Docker'
@@ -291,7 +290,7 @@ change('controller/rest/service.go',[('"net/http"','"net"\n\t"net/http"'),('list
 	}''')])
 
 GOCONFIG
-# Repair only the original v1.3.2 release descriptor before building.
+# Repair only the original v1.3.3 release descriptor before building.
 pb="$source_dir/common/service.pb.go"
 if [[ $(sha256sum "$pb" | cut -d' ' -f1) == bc75bcecb954bb3065aeb569856a2191f8c7257fc2e3a69b0026636940f58b41 ]]; then
   sed -i 's|B#Z!github.com/FARS-PANEL|B4Z2github.com/FARS-PANEL|' "$pb"
@@ -301,7 +300,10 @@ docker compose --env-file "$data/node.env" -p fars-node -f "$source_dir/compose.
 node_stage 4 'Management' 'Starting management API'
 install -d -m755 /usr/local/lib/fars-node
 cat > "$stage/management.py" <<'MANAGER'
-import hmac,ssl,subprocess,threading,os
+import hmac,ssl,subprocess,threading,os,json,sys
+sys.path.insert(0,'/usr/local/lib/fars-node')
+import egress
+threading.Thread(target=egress.monitor,daemon=True).start()
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 data=Path('/var/lib/fars-node')
@@ -319,6 +321,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not hmac.compare_digest(self.headers.get('x-api-key','').encode(),key):
             return self.reply(401,b'{"detail":"Unauthorized"}')
+        if self.command=='POST' and self.path=='/egress':
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=8192:raise ValueError()
+                payload=json.loads(self.rfile.read(n))
+                if payload['source']!='wg0':raise ValueError()
+                return self.reply(200,json.dumps(egress.request(payload)).encode())
+            except Exception:
+                return self.reply(409,b'{"detail":"Invalid routing settings"}')
         if self.command=='GET' and self.path=='/':
             return self.reply(200,b'{"service":"FARS Node"}')
         if self.command!='POST' or self.path!='/node/hard_reset':
@@ -345,6 +356,19 @@ srv=Server((env['FARS_NODE_BIND'] if ctx else '127.0.0.1',int(env['FARS_NODE_API
 srv.serve_forever()
 
 MANAGER
+install -m600 "$source_dir/egress.py" /usr/local/lib/fars-node/egress.py
+cat > /etc/systemd/system/fars-egress.service <<'GUARD'
+[Unit]
+Description=FARS WireGuard guard
+After=local-fs.target nftables.service
+Before=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/fars-node/egress.py
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target
+GUARD
 install -m700 "$stage/management.py" /usr/local/lib/fars-node/management.py
 cat > "$stage/management.service" <<'UNIT'
 [Unit]
@@ -356,6 +380,7 @@ Restart=on-failure
 RestartSec=4
 NoNewPrivileges=yes
 ProtectSystem=strict
+ReadWritePaths=/var/lib/fars-node
 ProtectHome=yes
 PrivateTmp=yes
 [Install]
@@ -363,7 +388,7 @@ WantedBy=multi-user.target
 UNIT
 install -m644 "$stage/management.service" /etc/systemd/system/fars-node-management.service
 systemctl daemon-reload
-systemctl enable fars-node-management.service
+systemctl enable fars-egress.service fars-node-management.service
 systemctl restart fars-node-management.service
 node_stage 5 'Health check' 'Checking node and management API'
 python3 - "$data" <<'CHECK'

@@ -6,7 +6,7 @@ import './finish.css'
 const valid = (s: string) => /^\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.(?:zip|sql|db|sqlite|sqlite3|dump|backup)$/i.test(s) && !s.split('/').includes('..')
 const unit = 'fars-panel-recovery'
 const status = 'systemctl show ' + unit + ' -p ActiveState -p Result; journalctl -u ' + unit + ' -n 25 --no-pager -o cat'
-const inventory = "find /opt/pasarguard/backup /opt/fars-panel*/backups /root -maxdepth 1 -type f -print 2>/dev/null | grep -Ei '[.](zip|sql|db|sqlite|sqlite3|dump|backup)$' | head -80"
+const inventory = "find /opt/pasarguard/backup -maxdepth 1 -type f -print 2>/dev/null | grep -Ei '[.](zip|sql|db|sqlite|sqlite3|dump|backup)$' | head -80"
 export function Recovery({ run, busy, allowed, output }: { run: (cmd: string) => void; busy: boolean; allowed: boolean; output: string }) {
   const fa = useTranslation().i18n.language.startsWith('fa')
   const tr = (en: string, faText: string) => (fa ? faText : en)
@@ -32,7 +32,7 @@ export function Recovery({ run, busy, allowed, output }: { run: (cmd: string) =>
     record(kind)
     setConfirm('')
     save(kind === 'check' ? cmd : '')
-    if (kind === 'list') return run(inventory)
+    if (kind === 'list') return run(mode === 2 ? inventory : inventory.replace('/opt/pasarguard/backup','/opt/fars-panel*/backups'))
     if (kind === 'status') return run(status)
     if (kind === 'check') return run('fars-panel ' + cmd + " --check && printf '\\nFARS_CHECK_%s\\n' OK")
     run('systemd-run --collect --wait --unit=' + unit + ' --property=UMask=0077 -- "$(command -v fars-panel)" ' + cmd + (mode ? ' --yes' : '') + '; journalctl -u ' + unit + ' -n 15 --no-pager -o cat')
@@ -71,7 +71,7 @@ export function Recovery({ run, busy, allowed, output }: { run: (cmd: string) =>
               dir="ltr"
               disabled={busy}
               value={path}
-              placeholder="/opt/pasarguard/backup/backup.zip"
+              placeholder={mode === 2 ? '/opt/pasarguard/backup/backup.zip' : '/opt/fars-panel/backups/fars-panel-YYYYMMDDTHHMMSS.zip'}
               onChange={e => {
                 setPath(e.target.value)
                 save('')

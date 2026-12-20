@@ -85,6 +85,34 @@ function ProfilePreferences() {
           </DropdownMenuSubContent>
         </DropdownMenuPortal>
       </DropdownMenuSub>
+      {document.documentElement.dataset.premium === 'yes' && (
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          <Palette />
+          {({fa:'پس‌زمینه',ru:'Фон',zh:'背景',en:'Background'} as Record<string,string>)[language] ?? 'Background'}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuPortal>
+          <DropdownMenuSubContent>
+            <DropdownMenuRadioGroup value={document.documentElement.dataset.surfaceColor || 'default'} onValueChange={value => {
+              document.documentElement.dataset.surfaceColor = value
+              try { localStorage.setItem('fars.surface', value) } catch { /* session only */ }
+            }}>
+              {profileThemes.map(value => (
+                <DropdownMenuRadioItem key={value} value={value}>
+                  <span className="size-3 rounded-full border" style={{ backgroundColor: `hsl(${colorThemes[value][resolvedTheme]['--primary']})` }} />
+                  {t(`profilePreferences.${value}`, { defaultValue: colorThemes[value].name })}
+                </DropdownMenuRadioItem>
+              ))}
+              {[{"value": "aurora", "en": "Aurora", "fa": "شفق قطبی", "ru": "Сияние", "zh": "极光", "gradient": "linear-gradient(135deg,#17c7ac,#8358ed)"}, {"value": "lagoon", "en": "Lagoon", "fa": "تالاب", "ru": "Лагуна", "zh": "潟湖", "gradient": "linear-gradient(135deg,#2563eb,#2dd4bf)"}, {"value": "sunset", "en": "Sunset", "fa": "غروب", "ru": "Закат", "zh": "日落", "gradient": "linear-gradient(135deg,#ff9248,#dc409b)"}].map(item => (
+                <DropdownMenuRadioItem key={item.value} value={item.value}>
+                  <span className="size-3 rounded-full border" style={{ background: item.gradient }} />
+                  {item[language as 'fa' | 'ru' | 'zh' | 'en'] ?? item.en}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuPortal>
+      </DropdownMenuSub>)}
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
           <Palette />
@@ -371,7 +399,7 @@ export function NavUser({
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            {iconOnly && <ProfilePreferences />}
+            <ProfilePreferences />
             {admin?.id != null && <SelfPasskeyDialog admin={admin} />}
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive cursor-pointer">

@@ -561,6 +561,13 @@ export default function AdminModal({ isDialogOpen, onOpenChange, editingAdminId,
                     render={({ field }) => (
                       <FormItem className="col-span-full">
                         <FormLabel>{t('admins.validity.label')}</FormLabel>
+            <div className="fp-admin-quick fp-validity" dir="ltr">
+              {[{"label": "1m", "value": 30}, {"label": "3m", "value": 90}, {"label": "6m", "value": 180}, {"label": "12m", "value": 365}, {"label": "18m", "value": 545}].map(({ label, value }) => (
+                <button key={label} type="button" onClick={() => field.onChange((Number(field.value) || 0) + value)}>
+                  +{label}
+                </button>
+              ))}
+            </div>
                         <FormControl>
                           <Input
                             ref={field.ref}
@@ -1105,6 +1112,13 @@ function AdminDataLimitField({ form, requiresAssignedQuota }: { form: AdminForm;
         return (
           <FormItem className="relative">
             <FormLabel>{t('admins.dataLimit', { defaultValue: 'Admin data limit' })}</FormLabel>
+            <div className="fp-admin-quick fp-quota" dir="ltr">
+              {[{"label": "500 GB", "value": 536870912000}, {"label": "1 TB", "value": 1099511627776}, {"label": "2 TB", "value": 2199023255552}, {"label": "3 TB", "value": 3298534883328}, {"label": "4 TB", "value": 4398046511104}, {"label": "5 TB", "value": 5497558138880}].map(({ label, value }) => (
+                <button key={label} type="button" onClick={() => field.onChange((Number(field.value) || 0) + value)}>
+                  +{label}
+                </button>
+              ))}
+            </div>
             <FormControl>
               <div className="relative">
                 <DecimalInput

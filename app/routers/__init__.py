@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from . import (
+    premium,
     admin,
     admin_role,
     api_key,
@@ -24,6 +25,7 @@ from . import (
 api_router = APIRouter()
 
 routers = [
+    premium.router,
     home.router,
     admin.router,
     api_key.router,

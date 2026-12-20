@@ -12,26 +12,19 @@ if [[ -z ${BASH_SOURCE[0]:-} && ( ${1:-} == install || ${1:-} == node ) ]]; then
       apt-get update -qq
       DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3
     fi
-    echo 'FARS PANEL 1.3.2 | Downloading verified release...'
+    echo 'FARS PANEL 1.3.3 | Downloading verified release...'
     curl -fsSL --retry 3 --connect-timeout 15 --max-time 600 --proto '=https' --proto-redir '=https' \
-      https://github.com/FARS-PANEL/FARS/releases/download/v1.3.2/FARS-PANEL-1.3.2.zip -o "$work/release.zip"
-    (cd "$work" && echo '58410dabd16e09b4178d98631cbef2891a366f2870d0257c350425bdacc9098a  release.zip' | sha256sum -c --status -)
+      https://github.com/FARS-PANEL/FARS/releases/download/v1.3.3/FARS-PANEL-1.3.3.zip -o "$work/release.zip"
+    digest=$(curl -fsSL --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/FARS-PANEL/FARS/main/FARS-PANEL-1.3.3.zip.sha256)
+    [[ $digest =~ ^[0-9a-f]{64}$ ]] || exit 1
+    (cd "$work" && echo "$digest  release.zip" | sha256sum -c --status -)
     python3 -m zipfile -e "$work/release.zip" "$work"
     root="$work/fars-panel"
-    curl -fsSL --retry 3 --max-time 60 --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/FARS-PANEL/FARS/main/fars-ui.sh -o "$root/fars-ui.sh"
-    (cd "$root" && echo 'bb0dd3b7b385b09f349477cacc35e23a66c7f36c7a95d8cc5f68d210ed813b3a  fars-ui.sh' | sha256sum -c --status -) || { echo 'Installer verification failed' >&2; exit 1; }
-    curl -fsSL --retry 3 --max-time 60 --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/FARS-PANEL/FARS/main/install-node.sh -o "$root/install-node.sh"
-    (cd "$root" && echo '877a02206c451f3fee60746d2372c1efdcf31c9baba0a62309bffdc1302e48ca  install-node.sh' | sha256sum -c --status -) || { echo 'Installer verification failed' >&2; exit 1; }
-    printf '%s\n' "$BASH_EXECUTION_STRING" > "$root/install.sh" 
-    if [[ $1 == install ]]; then
-      curl -fsSL --retry 3 --max-time 60 --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/FARS-PANEL/FARS/main/fars-panel -o "$root/fars-panel"
-      (cd "$root" && echo '9ff3fea3fd712d365d22fec8ef8f6e325ba62a2f108d3d3cedcd129a149e7b43  fars-panel' | sha256sum -c --status -) || { echo 'Manager verification failed' >&2; exit 1; }
-    fi
     chmod +x "$root/fars-panel" "$root/"*.sh
     if [[ $1 == node ]]; then
       if [[ ${2:-} == --help || ${2:-} == -h ]]; then bash "$root/install-node.sh" --help; exit 0; fi
       install -d -m 0700 /opt/fars-node-bundles
-      base=$(mktemp -d /opt/fars-node-bundles/v1.3.2.XXXXXXXX)
+      base=$(mktemp -d /opt/fars-node-bundles/v1.3.3.XXXXXXXX)
       mkdir -p "$base/deploy/installer"
       cp "$root/fars-ui.sh" "$root/install-node.sh" "$base/"
       cp "$root/deploy/installer/prerequisites.sh" "$base/deploy/installer/"
@@ -101,7 +94,7 @@ image=mysql:8.4
 
 install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
 panel_port=${FARS_PANEL_PORT:-8000}
-ref=${FARS_REF:-v1.3.2}
+ref=${FARS_REF:-v1.3.3}
 [[ $install_dir == /* && $install_dir != / ]] || die 'FARS_INSTALL_DIR must be an absolute installation directory.'
 [[ $panel_port =~ ^[1-9][0-9]{0,4}$ && $panel_port -le 65535 ]] || die 'Invalid FARS_PANEL_PORT.'
 [[ $ref =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ && $ref != *..* ]] || die 'Invalid FARS_REF.'
@@ -212,7 +205,7 @@ finish_install() {
   exit "$rc"
 }
 trap finish_install EXIT
-ui_banner 'FARS PANEL' 1.3.2 >&3
+ui_banner 'FARS PANEL' 1.3.3 >&3
 ui_step 1 Prerequisites >&3
 
 prepare_low_memory_host() (
@@ -367,7 +360,7 @@ if [[ ! -f $install_dir/.installer.env ]]; then
   elif [[ -n $source_dir ]]; then
     die 'Run install.sh from the complete extracted FARS PANEL bundle.'
   else
-    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag, such as v1.3.2.'
+    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag, such as v1.3.3.'
     release_zip="FARS-PANEL-${ref#v}.zip"
     step "Downloading the prepared FARS PANEL release $ref"
     curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 --proto '=https' --proto-redir '=https' \
@@ -540,6 +533,9 @@ PORT
       [[ $PANEL_URL_PREFIX =~ ^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?/?$ ]] || die 'Invalid PANEL_URL_PREFIX'
       sed -i '/^[[:space:]]*PANEL_URL_PREFIX[[:space:]]*=/d' "$work/source/.env"
       printf 'PANEL_URL_PREFIX=%s\n' "${PANEL_URL_PREFIX%/}" >> "$work/source/.env"
+    fi
+    if [[ ${FARS_MASTER_URL:-} =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?$ ]]; then
+      printf 'FARS_MASTER_URL=%s\n' "$FARS_MASTER_URL" >> "$work/source/.env"
     fi
     printf 'DASHBOARD_PATH=%s\n' "$dashboard_path" >> "$work/source/.env"
     printf 'FARS_DATABASE=%s\nPANEL_PORT=%s\nDB_IMAGE=%s\nDB_PASSWORD=%s\nDB_ROOT_PASSWORD=%s\n' \
