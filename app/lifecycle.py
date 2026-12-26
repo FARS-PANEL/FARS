@@ -45,7 +45,24 @@ async def _invoke(func, app):
 async def lifespan(app):
     for func in startup_functions:
         await _invoke(func, app)
-    yield
+    async def premium_lease():
+        import providers142 as provider
+        import vpn142
+        from app.personal_subscription import premium_active
+        while True:
+            try:
+                if any(provider.installed(k) and vpn142.wanted(k) for k in provider.SERVICES):
+                    if await premium_active():vpn142.LEASE.touch(mode=0o600)
+                    else:vpn142.LEASE.unlink(missing_ok=True)
+            except Exception:
+                pass
+            await asyncio.sleep(10)
+    refresh=asyncio.create_task(premium_lease())
+    try:
+        yield
+    finally:
+        refresh.cancel()
+        await asyncio.gather(refresh,return_exceptions=True)
 
     for func in shutdown_functions:
         await _invoke(func, app)

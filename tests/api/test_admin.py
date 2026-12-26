@@ -130,7 +130,7 @@ def test_admin_token_contains_admin_id_claim(access_token):
 def test_get_admin(access_token):
     """Test that the admin get route is accessible."""
 
-    # mock_settings(monkeypatch)
+
     username = "testadmin"
     response = client.get(
         url="/api/admin",
@@ -210,9 +210,9 @@ def test_admin_create(access_token):
     password = strong_password("TestAdmincreate")
     admin = create_admin(access_token, username=username, password=password)
     assert admin["username"] == username
-    # Verify role data is present in create response
+
     assert admin["role"] is not None
-    assert admin["role"]["id"] == 3  # default operator role
+    assert admin["role"]["id"] == 3
     assert admin["role"]["name"] == "operator"
     assert admin["role"]["is_owner"] is False
     delete_admin(access_token, username)
@@ -297,7 +297,7 @@ def test_admin_db_login(access_token):
 def test_update_admin(access_token):
     """Test that the admin update route is accessible and applies role_id changes."""
 
-    admin = create_admin(access_token)  # role_id=3 (operator)
+    admin = create_admin(access_token)
     password = strong_password("TestAdminupdate")
     response = client.put(
         url=f"/api/admin/{admin['username']}",
@@ -311,10 +311,10 @@ def test_update_admin(access_token):
     assert response.json()["username"] == admin["username"]
     assert response.json()["status"] == "disabled"
 
-    # Verify role_id change is applied
+
     role_change_response = client.put(
         url=f"/api/admin/{admin['username']}",
-        json={"role_id": 2},  # promote to administrator
+        json={"role_id": 2},
         headers={"Authorization": f"Bearer {access_token}"},
     )
     assert role_change_response.status_code == status.HTTP_200_OK
@@ -445,7 +445,7 @@ def test_promote_admin_to_owner_forbidden_via_api(access_token):
 
 def test_administrator_can_modify_self(access_token):
     """An administrator (role_id=2) can edit their own account."""
-    # Create admin with administrator role so they have admins.update permission
+
     administrator_username = admin_username("admin")
     administrator_password = strong_password("TestAdminPass")
     create_response = client.post(
@@ -573,13 +573,13 @@ def test_get_admins(access_token):
     assert "disabled" in response_data
     assert admin["username"] in [record["username"] for record in response_data["admins"]]
 
-    # Verify role data is present in the list response
+
     created_record = next(r for r in response_data["admins"] if r["username"] == admin["username"])
     assert created_record["role"] is not None
     assert "id" in created_record["role"]
     assert "name" in created_record["role"]
     assert "is_owner" in created_record["role"]
-    assert created_record["role"]["id"] == 3  # operator role
+    assert created_record["role"]["id"] == 3
     assert created_record["role"]["name"] == "operator"
 
     delete_admin(access_token, admin["username"])
@@ -926,35 +926,35 @@ async def test_validate_mini_app_admin_duplicate_telegram_id_conflict(access_tok
     delete_admin(access_token, admin_b.username)
 
 
-# Tests for /api/admins/simple endpoint
+
 
 
 def test_get_admins_simple_basic(access_token):
     """Test that admins/simple returns correct minimal data structure."""
     created_admins = []
     try:
-        # Create 2 admins
+
         admin1 = create_admin(access_token, username=admin_username("admin_1"))
         admin2 = create_admin(access_token, username=admin_username("admin_2"))
         created_admins = [admin1["username"], admin2["username"]]
 
-        # Execute
+
         response = client.get(
             "/api/admins/simple",
             headers={"Authorization": f"Bearer {access_token}"},
         )
 
-        # Assert
+
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
         assert "admins" in data
         assert "total" in data
 
-        # Check that each admin has only id and username
+
         for admin in data["admins"]:
             assert set(admin.keys()) == {"id", "username"}
 
-        # Check created admins are present
+
         response_usernames = [a["username"] for a in data["admins"]]
         for username in created_admins:
             assert username in response_usernames
@@ -967,20 +967,20 @@ def test_get_admins_simple_search(access_token):
     """Test case-insensitive search by username."""
     created_admins = []
     try:
-        # Create 3 admins with specific names
+
         admin1 = create_admin(access_token, username=admin_username("alpha_search"))
         admin2 = create_admin(access_token, username=admin_username("beta_search"))
         admin3 = create_admin(access_token, username=admin_username("other_search"))
         created_admins = [admin1["username"], admin2["username"], admin3["username"]]
 
-        # Execute search for "alpha"
+
         response = client.get(
             "/api/admins/simple",
             headers={"Authorization": f"Bearer {access_token}"},
             params={"search": "alpha"},
         )
 
-        # Assert
+
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
         assert len(data["admins"]) >= 1
@@ -994,23 +994,23 @@ def test_get_admins_simple_sort_ascending(access_token):
     """Test ascending sort by username."""
     created_admins = []
     try:
-        # Create 3 admins with specific names for ordering
+
         admin1 = create_admin(access_token, username=admin_username("c_sort"))
         admin2 = create_admin(access_token, username=admin_username("a_sort"))
         admin3 = create_admin(access_token, username=admin_username("b_sort"))
         created_admins = [admin1["username"], admin2["username"], admin3["username"]]
 
-        # Execute with ascending sort
+
         response = client.get(
             "/api/admins/simple",
             headers={"Authorization": f"Bearer {access_token}"},
             params={"sort": "username"},
         )
 
-        # Assert
+
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
-        # Find our created admins in the response
+
         our_admins = [a for a in data["admins"] if a["username"] in created_admins]
         our_usernames = [a["username"] for a in our_admins]
         assert our_usernames == sorted(created_admins)
@@ -1023,23 +1023,23 @@ def test_get_admins_simple_sort_descending(access_token):
     """Test descending sort by username."""
     created_admins = []
     try:
-        # Create 3 admins with specific names for ordering
+
         admin1 = create_admin(access_token, username=admin_username("a_desc"))
         admin2 = create_admin(access_token, username=admin_username("b_desc"))
         admin3 = create_admin(access_token, username=admin_username("c_desc"))
         created_admins = [admin1["username"], admin2["username"], admin3["username"]]
 
-        # Execute with descending sort
+
         response = client.get(
             "/api/admins/simple",
             headers={"Authorization": f"Bearer {access_token}"},
             params={"sort": "-username"},
         )
 
-        # Assert
+
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
-        # Find our created admins in the response
+
         our_admins = [a for a in data["admins"] if a["username"] in created_admins]
         our_usernames = [a["username"] for a in our_admins]
         assert our_usernames == sorted(created_admins, reverse=True)
@@ -1052,26 +1052,26 @@ def test_get_admins_simple_pagination(access_token):
     """Test pagination with offset and limit."""
     created_admins = []
     try:
-        # Create 5 admins
+
         for i in range(5):
             admin = create_admin(access_token, username=admin_username(f"pag_{i}"))
             created_admins.append(admin["username"])
 
-        # Execute first request
+
         response1 = client.get(
             "/api/admins/simple",
             headers={"Authorization": f"Bearer {access_token}"},
             params={"offset": 0, "limit": 2},
         )
 
-        # Execute second request
+
         response2 = client.get(
             "/api/admins/simple",
             headers={"Authorization": f"Bearer {access_token}"},
             params={"offset": 2, "limit": 2},
         )
 
-        # Assert
+
         assert response1.status_code == status.HTTP_200_OK
         assert response2.status_code == status.HTTP_200_OK
         data1 = response1.json()
@@ -1080,7 +1080,7 @@ def test_get_admins_simple_pagination(access_token):
         assert len(data1["admins"]) == 2
         assert len(data2["admins"]) == 2
 
-        # Check no overlap
+
         usernames1 = {a["username"] for a in data1["admins"]}
         usernames2 = {a["username"] for a in data2["admins"]}
         assert len(usernames1 & usernames2) == 0
@@ -1093,19 +1093,19 @@ def test_get_admins_simple_skip_pagination(access_token):
     """Test all=true parameter returns all records."""
     created_admins = []
     try:
-        # Create 8 admins
+
         for i in range(8):
             admin = create_admin(access_token, username=admin_username(f"all_{i}"))
             created_admins.append(admin["username"])
 
-        # Execute with all=true
+
         response = client.get(
             "/api/admins/simple",
             headers={"Authorization": f"Bearer {access_token}"},
             params={"all": "true"},
         )
 
-        # Assert
+
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
         assert "admins" in data
@@ -1120,7 +1120,7 @@ def test_get_admins_simple_requires_permission(access_token):
     """Test that operator admin cannot access admins/simple."""
     non_administrator_admin = create_admin(access_token)
     try:
-        # Login as operator admin
+
         login_response = client.post(
             url="/api/admin/token",
             data={
@@ -1132,13 +1132,13 @@ def test_get_admins_simple_requires_permission(access_token):
         assert login_response.status_code == status.HTTP_200_OK
         non_administrator_token = login_response.json()["access_token"]
 
-        # Try to access admins/simple
+
         response = client.get(
             "/api/admins/simple",
             headers={"Authorization": f"Bearer {non_administrator_token}"},
         )
 
-        # Assert 403 Forbidden
+
         assert response.status_code == status.HTTP_403_FORBIDDEN
     finally:
         delete_admin(access_token, non_administrator_admin["username"])
@@ -1148,18 +1148,18 @@ def test_get_admins_simple_empty_search(access_token):
     """Test search with no matching results."""
     created_admins = []
     try:
-        # Create 1 admin
+
         admin = create_admin(access_token, username=admin_username("known_search"))
         created_admins = [admin["username"]]
 
-        # Execute search for non-existent admin
+
         response = client.get(
             "/api/admins/simple",
             headers={"Authorization": f"Bearer {access_token}"},
             params={"search": "nonexistent_xyz"},
         )
 
-        # Assert
+
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
         assert data["total"] == 0
@@ -1171,20 +1171,20 @@ def test_get_admins_simple_empty_search(access_token):
 
 def test_get_admins_simple_invalid_sort(access_token):
     """Test error handling for invalid sort parameter."""
-    # Execute with invalid sort
+
     response = client.get(
         "/api/admins/simple",
         headers={"Authorization": f"Bearer {access_token}"},
         params={"sort": "invalid_field"},
     )
 
-    # Assert
+
     assert response.status_code == status.HTTP_400_BAD_REQUEST
 
 
 def test_create_admin_with_custom_role(access_token):
     """Create a custom role (id > 3), assign it to a new admin, verify the admin has that role."""
-    # Step 1: create a custom role via the owner token
+
     role_name = unique_name("custom_role")
     role_response = client.post(
         "/api/admin-role",
@@ -1206,9 +1206,9 @@ def test_create_admin_with_custom_role(access_token):
     )
     assert role_response.status_code == status.HTTP_201_CREATED
     role = role_response.json()
-    assert role["id"] > 3  # must not be one of the 3 built-in roles
+    assert role["id"] > 3
 
-    # Step 2: create an admin assigned to the custom role
+
     username = admin_username("custom_role_admin")
     password = strong_password("CustomRoleAdmin")
     try:
@@ -1224,7 +1224,7 @@ def test_create_admin_with_custom_role(access_token):
         assert admin_data["role"]["name"] == role_name
         assert admin_data["role"]["is_owner"] is False
 
-        # Step 3: verify the admin can log in
+
         login_response = client.post(
             "/api/admin/token",
             data={"username": username, "password": password, "grant_type": "password"},
@@ -1321,9 +1321,9 @@ def test_admin_manager_cannot_grant_or_take_over_server_tool_access(access_token
             client.delete(f"/api/admin-role/{role_id}", headers=owner)
 
 
-# ---------------------------------------------------------------------------
-# Admin data_limit, status, and limited-access tests
-# ---------------------------------------------------------------------------
+
+
+
 
 
 def _set_admin_traffic(username: str, used_traffic: int, data_limit: int | None = None) -> None:
@@ -1369,7 +1369,7 @@ def test_admin_data_limit_set_and_returned(access_token):
     try:
         response = client.put(
             f"/api/admin/{admin['username']}",
-            json={"data_limit": 1073741824},  # 1 GiB
+            json={"data_limit": 1073741824},
             headers=auth_headers(access_token),
         )
         assert response.status_code == status.HTTP_200_OK
@@ -1384,13 +1384,13 @@ def test_admin_data_limit_zero_means_unlimited(access_token):
     """Setting data_limit=0 clears the limit (treated as unlimited)."""
     admin = create_admin(access_token)
     try:
-        # Set a limit first
+
         client.put(
             f"/api/admin/{admin['username']}",
             json={"data_limit": 1073741824},
             headers=auth_headers(access_token),
         )
-        # Clear it with 0
+
         response = client.put(
             f"/api/admin/{admin['username']}",
             json={"data_limit": 0},
@@ -1419,17 +1419,17 @@ def test_admin_status_becomes_limited_when_traffic_exceeds_limit(access_token):
     """When used_traffic >= data_limit, status flips to limited via update_admin."""
     admin = create_admin(access_token)
     try:
-        # Set data_limit=100 bytes, then simulate traffic=100 bytes
+
         client.put(
             f"/api/admin/{admin['username']}",
             json={"data_limit": 100},
             headers=auth_headers(access_token),
         )
         _set_admin_traffic(admin["username"], used_traffic=100)
-        # Trigger status recompute by calling update_admin with any field
+
         response = client.put(
             f"/api/admin/{admin['username']}",
-            json={"data_limit": 100},  # same value, triggers recompute in CRUD
+            json={"data_limit": 100},
             headers=auth_headers(access_token),
         )
         assert response.status_code == status.HTTP_200_OK
@@ -1442,12 +1442,12 @@ def test_admin_status_returns_to_active_after_limit_raised(access_token):
     """Raising data_limit above used_traffic flips status back to active."""
     admin = create_admin(access_token)
     try:
-        # Set limit=100, traffic=100 → limited
+
         client.put(f"/api/admin/{admin['username']}", json={"data_limit": 100}, headers=auth_headers(access_token))
         _set_admin_traffic(admin["username"], used_traffic=100)
         client.put(f"/api/admin/{admin['username']}", json={"data_limit": 100}, headers=auth_headers(access_token))
 
-        # Raise limit → active
+
         response = client.put(
             f"/api/admin/{admin['username']}",
             json={"data_limit": 1073741824},
@@ -1463,12 +1463,12 @@ def test_admin_status_returns_to_active_after_reset_usage(access_token):
     """Resetting usage on a limited admin flips status back to active."""
     admin = create_admin(access_token)
     try:
-        # Set limit=100, traffic=100 → limited
+
         client.put(f"/api/admin/{admin['username']}", json={"data_limit": 100}, headers=auth_headers(access_token))
         _set_admin_traffic(admin["username"], used_traffic=100)
         client.put(f"/api/admin/{admin['username']}", json={"data_limit": 100}, headers=auth_headers(access_token))
 
-        # Reset usage → active
+
         response = client.post(f"/api/admin/{admin['username']}/reset", headers=auth_headers(access_token))
         assert response.status_code == status.HTTP_200_OK
         assert response.json()["status"] == "active"
@@ -1481,14 +1481,14 @@ def test_limited_admin_write_blocked_by_default(access_token):
     """A limited admin cannot perform write operations (default: disabled_when_limited=False blocks writes)."""
     admin = create_admin(access_token)
     try:
-        # Set limit and exceed it
+
         client.put(f"/api/admin/{admin['username']}", json={"data_limit": 100}, headers=auth_headers(access_token))
         _set_admin_traffic(admin["username"], used_traffic=100)
         _set_admin_status(admin["username"], "limited")
 
         token = _login(admin["username"], admin["password"])
 
-        # Write operation should be blocked
+
         response = client.post(
             "/api/user",
             headers=auth_headers(token),
@@ -1515,7 +1515,7 @@ def test_limited_admin_read_allowed_when_disabled_when_limited_false(access_toke
 
         token = _login(admin["username"], admin["password"])
 
-        # Read operation should be allowed
+
         response = client.get("/api/users", headers=auth_headers(token))
         assert response.status_code == status.HTTP_200_OK
     finally:
@@ -1524,7 +1524,7 @@ def test_limited_admin_read_allowed_when_disabled_when_limited_false(access_toke
 
 def test_limited_admin_all_blocked_when_disabled_when_limited_true(access_token):
     """A limited admin is fully blocked when disabled_when_limited=True on their role."""
-    # Create a custom role with disabled_when_limited=True
+
     role_response = client.post(
         "/api/admin-role",
         headers=auth_headers(access_token),
@@ -1539,7 +1539,7 @@ def test_limited_admin_all_blocked_when_disabled_when_limited_true(access_token)
     assert role_response.status_code == status.HTTP_201_CREATED
     role = role_response.json()
 
-    # Set disabled_when_limited=True directly in DB
+
     async def _set_role_flag():
         async with TestSession() as session:
             from app.db.models import AdminRole
@@ -1559,7 +1559,7 @@ def test_limited_admin_all_blocked_when_disabled_when_limited_true(access_token)
 
         token = _login(admin["username"], admin["password"])
 
-        # Even read should be blocked
+
         response = client.get("/api/users", headers=auth_headers(token))
         assert response.status_code == status.HTTP_403_FORBIDDEN
     finally:

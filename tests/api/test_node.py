@@ -481,7 +481,7 @@ async def test_core_users_can_be_restricted_to_ids_with_one_query():
 
     async with TestSession() as session:
         users = await node_user_module.core_users(session, user_ids=[ids["active"], ids["disabled"], 10**9])
-        assert {int(user.email) for user in users} == {ids["active"]}  # disabled and unknown ids are not carried
+        assert {int(user.email) for user in users} == {ids["active"]}
         assert list(users[0].inbounds) == [inbound_tag]
         assert await node_user_module.core_users(session, user_ids=[]) == []
         everyone = {int(user.email) for user in await node_user_module.core_users(session, inbound_tags=[inbound_tag])}
@@ -524,7 +524,7 @@ async def test_current_state_reads_at_burst_scale_use_few_indexed_statements(mon
     reader = node_sync.CurrentStateReader(gather_seconds=0.005, max_ids_per_query=400)
     monkeypatch.setattr(node_sync, "_current_state", reader)
     try:
-        # Same 100 users delivered to 12 nodes at once (one API burst fanning out).
+
         started = time.perf_counter()
         results = await asyncio.gather(
             *(node_sync.refresh_node_users(str(node), [str(i) for i in ids[:100]]) for node in range(12))
@@ -532,7 +532,7 @@ async def test_current_state_reads_at_burst_scale_use_few_indexed_statements(mon
         same_users_seconds = time.perf_counter() - started
         same_users_statements = len(statements)
         assert all(len(r) == 100 and all(list(p.inbounds) == [inbound_tag] for p in r) for r in results)
-        # 12 nodes each delivering a different 100-user batch (1200 distinct users).
+
         statements.clear()
         started = time.perf_counter()
         results = await asyncio.gather(
@@ -544,7 +544,7 @@ async def test_current_state_reads_at_burst_scale_use_few_indexed_statements(mon
         distinct_users_seconds = time.perf_counter() - started
         distinct_users_statements = len(statements)
         assert all(len(r) == 100 for r in results)
-        # One coalesced query (chunked at 400 ids) per gather window, never a statement per user or per node.
+
         assert same_users_statements <= 2, statements
         assert distinct_users_statements <= 4, statements
         assert all("IN (" in stmt or " in (" in stmt.lower() for stmt in statements if "users" in stmt.lower())
@@ -1080,8 +1080,8 @@ async def test_node_metadata_modify_schedules_background_reconnect_without_force
             await asyncio.sleep(0)
 
             assert scheduled_node_ids == [created.id, modified.id]
-            # Name-only edits replace the local bridge object, but the replacement
-            # attaches to the healthy remote backend instead of restarting it.
+
+
             assert forced_starts == [False, False]
         finally:
             if node_id is not None:
@@ -1098,7 +1098,7 @@ async def test_node_metadata_modify_schedules_background_reconnect_without_force
 async def test_node_without_core_restarts_only_when_moved_off_the_default_core(
     monkeypatch: pytest.MonkeyPatch, sent_core: str, restart: bool
 ):
-    # A NULL core (nodes from before per-node cores, or whose core was deleted) runs core 1.
+
     operator = NodeOperation(operator_type=OperatorType.API)
     forced_starts: list[bool] = []
 
@@ -1128,7 +1128,7 @@ async def test_node_without_core_restarts_only_when_moved_off_the_default_core(
             await asyncio.sleep(0)
             forced_starts.clear()
 
-            # The edit dialog sends the core it shows for the node along with the rename.
+
             await operator.modify_node(
                 session,
                 node_id,
@@ -1150,7 +1150,7 @@ async def test_node_without_core_restarts_only_when_moved_off_the_default_core(
                 await remove_core_config(session, db_core)
 
 
-# Tests for /api/nodes/simple endpoint
+
 
 
 @pytest.mark.asyncio

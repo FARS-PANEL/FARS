@@ -52,7 +52,7 @@ def test_general_settings_update_keeps_fields_the_request_left_out(access_token)
         response = client.put("/api/settings", headers=auth_headers(access_token), json={"general": stored_general})
         assert response.status_code == status.HTTP_200_OK
 
-        # One top-level field and one nested field: everything else keeps its stored value
+
         response = client.put(
             "/api/settings",
             headers=auth_headers(access_token),

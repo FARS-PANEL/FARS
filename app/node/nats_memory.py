@@ -38,7 +38,7 @@ from config import nats_settings
 logger = get_logger("node-nats-memory")
 
 WORKER_ID = f"{os.getpid()}:{uuid4().hex[:8]}"
-# Stay under default NATS max_payload (1MiB) with headroom for JSON framing.
+
 _MAX_USER_SYNC_VALUE_BYTES = min(900_000, nats_settings.node_command_max_payload_bytes)
 
 _nc: nats.NATS | None = None
@@ -128,12 +128,12 @@ class NatsUserSyncStore:
         self._kv = kv
         self._key_index = KvKeyIndex(kv)
         self._write_slots = asyncio.Semaphore(32)
-        # key -> (revision, lease expiry) as last read for that revision, so
-        # scans skip other workers' in-flight users (and quiescence polls skip
-        # unchanged unclaimed entries) without a KV read.
+
+
+
         self._claims_seen: dict[str, tuple[int, float]] = {}
-        # Returns current payloads for refresh markers. Installed by the
-        # application layer; markers stay queued until it succeeds.
+
+
         self.refresh_resolver: RefreshResolver | None = None
 
     async def close(self) -> None:
@@ -153,7 +153,7 @@ class NatsUserSyncStore:
 
         items = iter(items)
         while batch := list(islice(items, 32)):
-            # Bound both live tasks and concurrent KV operations during full syncs.
+
             results = await asyncio.gather(*(run(item) for item in batch), return_exceptions=True)
             for result in results:
                 if isinstance(result, BaseException):
@@ -184,8 +184,8 @@ class NatsUserSyncStore:
 
     @classmethod
     def _token(cls, key: str, revision: int, email: str, claim_id: str) -> str:
-        # digest.revision.email(base64url).claim_id: opaque to the bridge, and
-        # self-describing for acknowledgements, requeues, and claim releases.
+
+
         return f"{key.rpartition('.')[2]}.{revision}.{cls._b64(email)}.{claim_id}"
 
     def _token_parts(self, node_id: str, token: str) -> tuple[str, int, str, str] | None:
@@ -206,7 +206,7 @@ class NatsUserSyncStore:
     def _encode(value: dict[str, Any]) -> bytes:
         return json.dumps(value, separators=(",", ":")).encode()
 
-    # --- enqueue / restore ---------------------------------------------------
+
 
     async def _enqueue_one(self, node_id: str, email: str, user: User) -> None:
         key = self._pending_key(node_id, email)
@@ -214,9 +214,9 @@ class NatsUserSyncStore:
         self._ensure_value_size(key, value)
         for attempt in range(32):
             doc, rev = await kv_get_json(self._kv, key)
-            # Keep an unexpired claim visible: its owner's RPC may still be in
-            # flight and a full snapshot must be able to wait for it. The owner
-            # releases the claim when its acknowledgement finds a newer payload.
+
+
+
             claim = (doc or {}).get("claim")
             payload = dict(value)
             if isinstance(claim, dict) and float(claim.get("until", 0)) > time.time():
@@ -264,7 +264,7 @@ class NatsUserSyncStore:
     async def enqueue_users(self, node_id: str, users: list[User]) -> None:
         if not users:
             return
-        # Latest payload per email wins (dedupe across the batch first).
+
         by_email = {user.email: user for user in users}
         await self._run_bounded(lambda user: self._enqueue_one(node_id, user.email, user), by_email.values())
 
@@ -327,8 +327,8 @@ class NatsUserSyncStore:
                 continue
             email = doc.get("email")
             if isinstance(email, str):
-                # Propagates transport failures: the legacy claim is removed
-                # only once its user is known to be queued for re-derivation.
+
+
                 await self._request_refresh_one(node_id, email)
             try:
                 await self._kv.delete(key, last=rev)
@@ -336,7 +336,7 @@ class NatsUserSyncStore:
             except Exception as exc:
                 logger.debug("Failed to remove legacy claim key=%s: %s", key, exc)
 
-    # --- claim / ack / requeue -----------------------------------------------
+
 
     async def _claim_doc(
         self, key: str, doc: dict[str, Any], revision: int, worker_id: str, lease_seconds: float
@@ -347,12 +347,12 @@ class NatsUserSyncStore:
         value = {"email": email, "user": user_b64, "claim": {"id": claim_id, "worker": worker_id, "until": until}}
         self._ensure_value_size(key, value)
         try:
-            # Revision-guarded so two workers cannot claim the same payload.
+
             claimed_revision = await self._kv.update(key, self._encode(value), last=revision)
         except nats_js_errors.KeyWrongLastSequenceError as exc:
-            # Only a demonstrated CAS conflict is a lost race. Transport
-            # failures propagate: the worker keeps its wake signal and retries
-            # with backoff instead of idling out on durable pending work.
+
+
+
             logger.debug("Claim race for pending key=%s: %s", key, exc)
             return None
         self._key_index.observe_put(key, claimed_revision)
@@ -377,15 +377,15 @@ class NatsUserSyncStore:
         for email, (key, revision) in markers.items():
             user = payloads.get(email)
             if user is None:
-                # Nothing to send for this user; retire the marker unless it changed.
+
                 try:
                     await self._kv.delete(key, last=revision)
                     self._key_index.discard(key, revision)
                 except Exception as exc:
                     logger.debug("Refresh marker key=%s changed before retirement: %s", key, exc)
                 continue
-            # CAS against the marker revision: a payload enqueued after the
-            # marker was read (possibly newer than our database read) wins.
+
+
             item = await self._claim_doc(
                 key, {"email": email, "user": _b64_user(user)}, revision, worker_id, lease_seconds
             )
@@ -438,8 +438,8 @@ class NatsUserSyncStore:
     async def claim_users(self, node_id: str, worker_id: str, limit: int, lease_seconds: float) -> list[ClaimedUser]:
         if limit <= 0:
             return []
-        # Apply the same batch budget as direct user updates. Large shared
-        # claims can exceed the node RPC deadline and repeatedly requeue work.
+
+
         limit = min(limit, max(1, nats_settings.node_update_users_batch_size))
         await self._migrate_legacy_claims(node_id)
 
@@ -496,13 +496,13 @@ class NatsUserSyncStore:
         doc, _ = await kv_get_json(self._kv, key)
         if doc is None:
             if email:
-                # The payload we delivered was removed by someone else (a newer
-                # delivery or a full sync). Our copy may have landed last, so
-                # the caller should re-derive the current state.
+
+
+
                 unconfirmed.append(email)
             return
-        # A newer payload is pending and will be delivered after ours; make it
-        # claimable immediately if it still carries our (preserved) claim.
+
+
         await self._release_claim(key, claim_id)
 
     async def ack_users(self, node_id: str, tokens: list[str]) -> list[str]:
@@ -523,9 +523,9 @@ class NatsUserSyncStore:
         try:
             new_revision = await self._kv.update(key, self._encode(value), last=revision)
         except Exception as exc:
-            # A newer payload replaced our claim, or the work was drained; the
-            # stale copy must not come back. Report it so the caller can repair
-            # from the source of truth when needed.
+
+
+
             logger.debug("Requeue skipped for key=%s revision=%s: %s", key, revision, exc)
             failed.append(item.user.email)
             await self._release_claim(key, claim_id)
@@ -550,8 +550,8 @@ class NatsUserSyncStore:
         try:
             new_revision = await self._kv.update(key, self._encode(marker), last=revision)
         except nats_js_errors.KeyWrongLastSequenceError:
-            # Newer payload present (it wins; release our claim on it) or the
-            # entry is gone (recreate the marker).
+
+
             if not await self._create_if_absent(key, marker):
                 await self._release_claim(key, claim_id)
             return
@@ -569,7 +569,7 @@ class NatsUserSyncStore:
             return
         await self._run_bounded(lambda item: self._refresh_claimed_one(node_id, item), claimed_users)
 
-    # --- full-snapshot capture / retire / clear --------------------------------
+
 
     async def _discover_entries(self, node_id: str) -> dict[str, int]:
         """Keys and newest known revisions for a node, caught up to the current stream end.
@@ -626,7 +626,7 @@ class NatsUserSyncStore:
                     return
                 claim = doc.get("claim")
                 until = float(claim.get("until", 0)) if isinstance(claim, dict) else 0.0
-                # Pre-upgrade claims keep their own lease field.
+
                 until = max(until, float(doc.get("expires_at", 0) or 0))
                 self._claims_seen[key] = (rev, until)
             if until > now:
@@ -672,14 +672,14 @@ class NatsUserSyncStore:
         """Drop all queued work for a node (node removal / explicit bridge flush)."""
         await self._run_bounded(self._clear_one, list(await self._discover_entries(node_id)))
 
-    # --- full-sync fence -------------------------------------------------
-    #
-    # A full snapshot is only coherent if no delta enqueued after the snapshot
-    # was read lands on the node before the snapshot does. The fence is a
-    # leased marker with a generation that survives release: workers refuse to
-    # claim while it is active, and a delivery whose claim observed an older
-    # generation is requeued instead of acknowledged, so it is re-applied on
-    # top of the snapshot.
+
+
+
+
+
+
+
+
 
     async def begin_full_sync(self, node_id: str, worker_id: str, lease_seconds: float) -> str | None:
         key = self._fence_key(node_id)
@@ -725,7 +725,7 @@ class NatsUserSyncStore:
             if doc is None or doc.get("token") != token:
                 return False
             if float(doc.get("until", 0)) <= now:
-                # Expired: siblings may already deliver again. Never resurrect it.
+
                 return False
             doc["until"] = now + lease_seconds
             if await kv_cas_json(self._kv, key, doc, rev):

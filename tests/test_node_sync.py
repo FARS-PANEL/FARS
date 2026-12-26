@@ -72,7 +72,7 @@ async def test_modification_without_node_payload_change_does_not_fan_out(monkeyp
     def only_metadata(user):
         user.note = "bot bookkeeping"
         user.data_limit = 123
-        # the same inbound set in another order must not look like a change
+
         user.groups[0].inbounds.reverse()
 
     assert await _apply(monkeypatch, _user(inbounds=("in-a", "in-b")), only_metadata) == 0
@@ -87,7 +87,7 @@ async def test_modification_without_node_payload_change_does_not_fan_out(monkeyp
         ),
         lambda user: user.__dict__.update(
             status=UserStatus.disabled
-        ),  # explicit or implicit (expire/limit) status flip
+        ),
         lambda user: user.__dict__["groups"][0].__dict__["inbounds"].append(_inbound("in-new")),
         lambda user: user.__dict__.update(groups=[]),
     ],
@@ -120,7 +120,7 @@ async def test_bot_style_put_with_the_same_group_ids_does_not_fan_out_but_a_new_
     )
     user.id = 8
     user.groups = [group_a, group_b]
-    # Same membership, different order in the request body: no node payload change.
+
     assert await _apply(monkeypatch, user, lambda u: setattr(u, "groups", [group_b, group_a])) == 0
-    # Membership actually changes: nodes must receive the update.
+
     assert await _apply(monkeypatch, user, lambda u: setattr(u, "groups", [group_a, group_c])) == 1

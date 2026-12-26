@@ -40,7 +40,7 @@ async def get_inbounds_by_tags(db: AsyncSession, tags: list[str]) -> list[ProxyI
     inbounds_map = {}
     for start in range(0, len(tags), 5000):
         inbounds_map.update(await upsert_inbounds(db, tags[start:start + 5000]))
-    # Return in the same order as input tags
+
     return [inbounds_map[tag] for tag in tags]
 
 
@@ -48,7 +48,7 @@ async def load_group_attrs(
     db: AsyncSession, group: Group, *, load_total_users: bool = True, load_inbounds: bool = True
 ):
     if load_total_users:
-        # Count memberships in SQL instead of hydrating every Group.users row.
+
         total_users = (
             await db.execute(
                 select(func.count(users_groups_association.c.user_id)).where(
@@ -120,11 +120,11 @@ async def get_group(db: AsyncSession, query: GroupListQuery) -> tuple[list[Group
     groups = select(Group).options(
         with_expression(Group._total_users_query, Group.total_users), selectinload(Group.inbounds)
     )
-    # ids=[] (e.g. none of the requested ids are in the admin's allowlist) must match nothing, not everything.
+
     if query.ids is not None:
         groups = groups.where(Group.id.in_(query.ids))
 
-    # Build count on the base filter before adding pagination or eager loads
+
     base_stmt = select(Group)
     if query.ids is not None:
         base_stmt = base_stmt.where(Group.id.in_(query.ids))
@@ -137,7 +137,7 @@ async def get_group(db: AsyncSession, query: GroupListQuery) -> tuple[list[Group
 
     count = (await db.execute(count_query)).scalar_one()
 
-    # inbounds are eagerly loaded and total_users is computed in SQL, so no User rows are loaded
+
     all_groups = (await db.execute(groups)).unique().scalars().all()
 
     return all_groups, count
@@ -167,20 +167,20 @@ async def get_groups_simple(
     if query.sort:
         stmt = stmt.order_by(*[_build_group_simple_sort_clause(sort_option) for sort_option in query.sort])
 
-    # Get count BEFORE pagination (always)
+
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total = (await db.execute(count_stmt)).scalar()
 
-    # Apply pagination or safety limit
+
     if not query.all:
         if query.offset:
             stmt = stmt.offset(query.offset)
         if query.limit:
             stmt = stmt.limit(query.limit)
     else:
-        stmt = stmt.limit(10000)  # Safety limit when all=true
+        stmt = stmt.limit(10000)
 
-    # Execute and return
+
     result = await db.execute(stmt)
     rows = result.all()
 
@@ -219,7 +219,7 @@ async def get_groups_by_ids(
     groups = (await db.execute(stmt)).unique().scalars().all()
     groups_by_id = {group.id: group for group in groups}
 
-    # Preserve input order and duplicate semantics.
+
     return [groups_by_id[group_id] for group_id in group_ids if group_id in groups_by_id]
 
 
@@ -250,7 +250,7 @@ async def modify_group(db: AsyncSession, db_group: Group, modified_group: GroupM
     if modified_group.is_disabled is not None:
         db_group.is_disabled = modified_group.is_disabled
 
-    # No commit: the caller allocates WireGuard addresses for the members first and commits both together.
+
     await db.flush()
     if changed:
         await allocate(db, [db_group.id], reset=True)
@@ -262,7 +262,7 @@ async def modify_group(db: AsyncSession, db_group: Group, modified_group: GroupM
 async def get_group_usernames(db: AsyncSession, group_ids: list[int]) -> list[str]:
     """Distinct usernames of the members of any of the groups, without hydrating User rows."""
     usernames: set[str] = set()
-    # 10k group ids per query: asyncpg caps a statement at 32767 bind parameters.
+
     for start in range(0, len(group_ids), 10_000):
         stmt = (
             select(User.username)
@@ -282,7 +282,7 @@ async def remove_group(db: AsyncSession, dbgroup: Group):
         db (AsyncSession): The database session.
         dbgroup (Group): The Group object to be removed.
     """
-    # db.delete(dbgroup) would load Group.users and delete the association rows one by one.
+
     await remove_groups(db, [dbgroup.id])
 
 

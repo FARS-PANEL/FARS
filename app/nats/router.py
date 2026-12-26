@@ -56,7 +56,7 @@ class NatsMessageRouter:
                     logger.warning(f"Failed to parse NATS message: {exc}")
                     continue
 
-                # Route to appropriate handler
+
                 handler = self._handlers.get(message.topic)
                 if handler:
                     try:
@@ -119,5 +119,5 @@ class NatsMessageRouter:
             logger.warning(f"Failed to publish NATS message: {exc}")
 
 
-# Global router instance
+
 router = NatsMessageRouter()

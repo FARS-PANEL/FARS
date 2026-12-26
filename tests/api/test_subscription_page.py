@@ -52,7 +52,7 @@ def test_stored_markup_address_is_left_out_of_subscriptions(access_token):
 
     asyncio.run(plant_markup_address())
     try:
-        # A bulk save reloads every host from the database into the host cache.
+
         reload = client.put("/api/hosts", headers=auth_headers(access_token), json=[good])
         assert reload.status_code == status.HTTP_200_OK, reload.text
 

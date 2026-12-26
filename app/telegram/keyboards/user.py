@@ -159,7 +159,7 @@ class ChooseStatus(InlineKeyboardBuilder):
 class ChooseTemplate(InlineKeyboardBuilder):
     class Callback(CallbackData, prefix="choose_template"):
         template_id: int
-        user_id: int = 0  # in case choose template for modify
+        user_id: int = 0
 
     def __init__(self, templates: list[UserTemplate], user_id: int = 0, *args, **kwargs):
         super().__init__(*args, **kwargs)

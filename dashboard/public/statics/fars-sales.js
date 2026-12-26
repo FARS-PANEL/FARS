@@ -24,7 +24,7 @@ function translate(){
  q('p').textContent=tr('Enter the bot token and numeric admin ID. Manage products and permissions in Telegram.','توکن ربات و شناسهٔ عددی مدیر را وارد کنید. محصولات و دسترسی‌ها را در تلگرام تنظیم کنید.')
  q('#t').textContent=tr('Bot token','توکن ربات');q('#i').textContent=tr('Admin ID','آیدی عددی ادمین')
  q('form button').textContent=tr('Activate bot','فعال‌سازی ربات')
- document.querySelectorAll('[data-fsales]').forEach(a=>a.querySelector('span').textContent=tr('Subscription bot · Premium','مدیریت ربات · پریمیوم'));display()
+ document.querySelectorAll('[data-fsales]').forEach(a=>a.querySelector('span').textContent=tr('Telegram sales bot','ربات فروش تلگرام'));display()
 }
 const tools=document.createElement('section')
 tools.id='tools';tools.hidden=true;dlg.insertBefore(tools,out)

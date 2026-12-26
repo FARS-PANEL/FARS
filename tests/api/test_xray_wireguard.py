@@ -81,7 +81,7 @@ def test_xray_wireguard_lifecycle_preserves_kernel_allocations(access_token):
         assert f"PublicKey = {public}" in body
         assert "Endpoint = 198.51.100.20:51821" in body
 
-        # Moving an Xray subnet reconciles only the relevant allocations.
+
         config = deepcopy(xray["config"])
         config["inbounds"][0]["settings"]["address"] = ["10.93.0.1/24"]
         payload = {
@@ -97,7 +97,7 @@ def test_xray_wireguard_lifecycle_preserves_kernel_allocations(access_token):
         assert updated["peer_ips"] == ["10.91.0.3/32", "10.93.0.2/32"]
         assert updated["private_key"] == wg["private_key"]
 
-        # Excluding and restoring the inbound releases/recreates its allocation.
+
         payload["exclude_inbound_tags"] = [xray_tag]
         response = client.put(f"/api/core/{xray['id']}", headers=headers, json=payload, params={"restart_nodes": False})
         assert response.status_code == 200, response.text

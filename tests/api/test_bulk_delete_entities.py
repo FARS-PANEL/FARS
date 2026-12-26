@@ -439,7 +439,7 @@ def test_bulk_delete_admins_removes_passkeys_challenges_and_reminders(access_tok
         assert count_admin_auth_rows(admin["id"]) == {"passkeys": 0, "challenges": 0, "reminders": 0}
         assert get_passkey_admin_id(credential_id) is None
 
-        # SQLite can hand the freed id to the next admin; it must not inherit the deleted admin's passkey.
+
         replacement = create_admin(access_token)
         assert count_admin_auth_rows(replacement["id"]) == {"passkeys": 0, "challenges": 0, "reminders": 0}
         listed = client.get(f"/api/admin/passkey/admins/{replacement['id']}", headers=auth_headers(access_token))
@@ -794,7 +794,7 @@ def test_bulk_delete_user_templates_removes_group_links_and_next_plan_refs(acces
         assert response.status_code == status.HTTP_200_OK
         assert response.json()["count"] == 1
         assert get_template_group_link_count(template["id"]) == 0
-        # Same as the single delete: a next plan that renews from a deleted template is removed.
+
         assert get_next_plan_state(user["id"]) is None
     finally:
         delete_user(access_token, user["username"])
@@ -812,7 +812,7 @@ def test_bulk_delete_user_templates_does_not_turn_template_next_plan_unlimited(a
         data_limit=5 * 1024**3,
         expire_duration=30 * 86400,
     )
-    # A template next plan keeps its limits in the template, not in the plan row.
+
     user = create_user(
         access_token,
         group_ids=[group["id"]],
@@ -830,7 +830,7 @@ def test_bulk_delete_user_templates_does_not_turn_template_next_plan_unlimited(a
         assert response.status_code == status.HTTP_200_OK
         assert response.json()["next_plan"] is None
 
-        # Before the fix the plan survived without a template and renewed to unlimited traffic, no expiry.
+
         response = client.post(f"/api/user/by-id/{user['id']}/active_next", headers=auth_headers(access_token))
         assert response.status_code == status.HTTP_404_NOT_FOUND, response.json()
     finally:

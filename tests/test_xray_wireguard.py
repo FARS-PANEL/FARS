@@ -226,8 +226,8 @@ def test_wireguard_pools_use_the_parser_subnets():
     ],
 )
 def test_wireguard_pools_reserve_every_xray_server_address(address, reserved):
-    # Xray binds each entry as a server address, so none may be handed to a client,
-    # while only the subnet becomes an allocation pool.
+
+
     secret, _ = generate_wireguard_keypair()
     core = SimpleNamespace(
         type=CoreType.xray,

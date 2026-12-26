@@ -88,9 +88,9 @@ class AdminRoleOperation(BaseOperation):
         except IntegrityError:
             await self.raise_error(message="Role with this name already exists", code=409, db=db)
 
-        # The dashboard sends both policy fields on every save, so only a real
-        # change dispatches users. Node delivery runs after the response: an
-        # unreachable node must not fail or stall a committed role edit.
+
+
+
         changed_statuses = [
             status
             for status, is_blocked in (

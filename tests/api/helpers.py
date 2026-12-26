@@ -22,7 +22,7 @@ def unique_name(prefix: str) -> str:
     return f"{prefix}_{uuid4().hex[:8]}"
 
 
-# Default role IDs seeded by migration — safe to use in tests that bypass the API
+
 OPERATOR_ROLE_ID = 3
 
 
@@ -40,7 +40,7 @@ def create_admin(
     access_token: str, *, username: str | None = None, password: str | None = None, role_id: int = 3
 ) -> dict:
     username = username or unique_name("admin")
-    # Ensure password always meets complexity rules (>=2 digits, 2 uppercase, 2 lowercase, special char)
+
     password = password or strong_password("TestAdmincreate")
     response = client.post(
         "/api/admin",
@@ -262,7 +262,7 @@ def set_user_hwids(user_id: int, count: int) -> None:
 
     async def _register() -> None:
         async with TestSession() as session:
-            # SQLite keeps a deleted user's devices and can reuse its id, so start from none
+
             await reset_user_hwids(session, user_id)
             for index in range(count):
                 await register_user_hwid(session, user_id, f"device-{index}")

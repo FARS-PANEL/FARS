@@ -19,7 +19,7 @@ async def create_temp_key(db: AsyncSession) -> TempKey:
     """Create a new single-use temp key valid for 5 minutes."""
     key = TempKey(
         key=str(uuid.uuid4()),
-        action="pending",  # updated to the actual action when consumed
+        action="pending",
         expires_at=datetime.now(UTC) + timedelta(minutes=KEY_TTL_MINUTES),
     )
     db.add(key)

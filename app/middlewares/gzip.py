@@ -52,11 +52,11 @@ class PanelGZipMiddleware(GZipMiddleware):
                 response_headers = MutableHeaders(raw=message["headers"])
                 etag = response_headers.get("etag")
                 if etag and not etag.startswith("W/"):
-                    # content_encoding_set: the app sent its own encoding, so the body and its ETag are untouched.
+
                     if response_headers.get("content-encoding") == "gzip" and not responder.content_encoding_set:
                         response_headers["etag"] = f"W/{etag}"
                     elif message["status"] == 304 and f"W/{etag}" in if_none_match:
-                        # The client revalidated its gzipped copy: answer with that copy's validators.
+
                         response_headers["etag"] = f"W/{etag}"
                         response_headers.add_vary_header("Accept-Encoding")
             await send(message)

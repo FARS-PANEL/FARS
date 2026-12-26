@@ -17,7 +17,7 @@ from app.models.proxy import ProxyTable
 from app.models.stats import Period, UserCountMetric
 from tests.api import IS_SQLITE, TestSession, engine
 
-# A window of its own, far from the rows other tests write
+
 BASE = datetime(2031, 3, 1, tzinfo=UTC)
 TIMEZONES = [UTC, timezone(timedelta(hours=3, minutes=30)), timezone(timedelta(hours=-5))]
 
@@ -62,7 +62,7 @@ async def _create_usage_history() -> dict:
         session.add_all(nodes)
         await session.flush()
 
-        # Bucket edges: UTC midnight, local midnight at +03:30 and -05:00, the last minute of a day, a month edge
+
         moments = [
             BASE,
             BASE - timedelta(hours=3, minutes=30),
@@ -88,7 +88,7 @@ async def _create_usage_history() -> dict:
                                 used_traffic=1000 * (moment_index + 1) + 10 * user_index + node_index,
                             )
                         )
-            # A row without a node, as the node usage path allows
+
             rows.append(
                 NodeUserUsage(created_at=moment, user_id=users[moment_index % 5].id, node_id=None, used_traffic=7)
             )
@@ -116,7 +116,7 @@ def _ranges(tz):
     return [
         (start, start + timedelta(days=40)),
         (start + timedelta(hours=1), start + timedelta(days=2, hours=1)),
-        (datetime(2032, 1, 1, tzinfo=tz), datetime(2032, 1, 2, tzinfo=tz)),  # empty range
+        (datetime(2032, 1, 1, tzinfo=tz), datetime(2032, 1, 2, tzinfo=tz)),
     ]
 
 
@@ -217,7 +217,7 @@ async def test_usage_chart_and_count_query_shapes_per_dialect(usage_history):
     finally:
         event.remove(engine.sync_engine, "before_cursor_execute", _capture)
 
-    # Orphan history rows only exist on SQLite, which does not enforce ON DELETE CASCADE
+
     assert ("join users" in usage_sql) == IS_SQLITE
     assert ("select distinct" in bucket_sql) == (dialect == "postgresql")
 
@@ -240,7 +240,7 @@ async def test_user_count_pairs_shape_reads_history_once(usage_history, monkeypa
     finally:
         event.remove(engine.sync_engine, "before_cursor_execute", _capture)
 
-    # The period total comes from the same pairs, not from a second count(DISTINCT ...) over the history rows
+
     history_reads = [sql for sql in statements if "node_user_usages" in sql]
     assert len(history_reads) == 1
     assert result.count_during_period == len(usage_history["user_ids"])

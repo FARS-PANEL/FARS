@@ -160,7 +160,7 @@ async def test_delivery_from_another_process_crossing_a_snapshot_converges_to_la
         register_refresh_handler(database.resolve)
         worker = await start_worker(jetstream, node_id, port, "worker-a")
         try:
-            # v1 is committed and queued; the other process claims it and its RPC is slow.
+
             await database.set("slow-user", ["v1"])
             await database.set("other-user", ["stable"])
             await writer.enqueue_users(node_id, [service.User(email="slow-user", inbounds=["v1"])])
@@ -169,24 +169,24 @@ async def test_delivery_from_another_process_crossing_a_snapshot_converges_to_la
             assert active == 1 and captured == {}
 
             async def snapshot_then_concurrent_change():
-                snapshot = database.snapshot()  # read after quiescence: contains v1
-                # An API edit commits and enqueues while the snapshot is being applied.
+                snapshot = database.snapshot()
+
                 await database.set("slow-user", ["v2"])
                 await writer.enqueue_users(node_id, [service.User(email="slow-user", inbounds=["v2"])])
                 return snapshot
 
             await node.connect("0.5.4", "26.3.27")
             await manager.sync_full(1, snapshot_then_concurrent_change, flush_pending=flush)
-            # Quiescence held the snapshot RPC until the in-flight v1 delivery had landed.
+
             assert [kind for kind, _ in receiver.events[:2]] == ["delta", "full"]
             assert receiver.events[1] == ("full", ["other-user", "slow-user"])
-            # The change made after the snapshot read was fenced, not lost, and lands after it.
+
             await wait_until(lambda: receiver.users.get("slow-user") == ["v2"])
             async with asyncio.timeout(20):
                 while (await local.capture_queued(node_id)) != ({}, 0):
                     await asyncio.sleep(0.05)
             assert receiver.users == database.state
-            # Nothing older than the snapshot was replayed after it.
+
             assert all(entries != ["slow-user=['v1']"] for kind, entries in receiver.events[2:] if kind == "delta")
         finally:
             register_refresh_handler(None)
@@ -211,22 +211,22 @@ async def test_worker_process_that_dies_after_sending_and_before_acking_is_recov
         database = Database(jetstream.kv, node_id)
         worker = await start_worker(jetstream, node_id, port, "worker-a", mode="die-after-send")
         try:
-            await database.set("slow-user", ["delta"])  # the state every delivery reads
+            await database.set("slow-user", ["delta"])
             await writer.enqueue_users(node_id, [service.User(email="slow-user", inbounds=["delta"])])
             await asyncio.wait_for(receiver.delta_landed.wait(), 10)
             worker.stdin.write(b"die\n")
             await worker.stdin.drain()
             await asyncio.wait_for(worker.wait(), 10)
             assert worker.returncode == 1
-            # The dead worker's claim is still on record; a full sync must wait it out
-            # rather than retire the entry the crashed delivery never acknowledged.
+
+
             _, active = await local.capture_queued(node_id)
             assert active == 1
             await node.connect("0.5.4", "26.3.27")
             started = asyncio.get_running_loop().time()
             await manager.sync_full(1, lambda: asyncio.sleep(0, result=[]), flush_pending=False)
-            assert asyncio.get_running_loop().time() - started >= 2.0  # waited for the 3s lease
-            # After the fence, the surviving record is delivered again on top of the snapshot.
+            assert asyncio.get_running_loop().time() - started >= 2.0
+
             await wait_until(lambda: receiver.users.get("slow-user") == ["delta"])
             assert receiver.events[-2:] == [("full", []), ("delta", ["slow-user=['delta']"])]
         finally:
@@ -253,8 +253,8 @@ async def test_two_child_workers_deliver_a_shared_burst_without_loss_in_bounded_
         workers = [await start_worker(jetstream, node_id, port, f"worker-{index}", seconds="15") for index in range(2)]
         try:
             await writer.enqueue_users(node_id, [service.User(email=email, inbounds=["in"]) for email in expected])
-            # Wake the processes' lazy workers the way a sibling connect would: their
-            # own health poll is not part of this test, so re-enqueue one user.
+
+
             await asyncio.sleep(0.2)
             await writer.enqueue_users(node_id, [service.User(email="user-0", inbounds=["in"])])
             await wait_until(lambda: set(receiver.users) >= expected, timeout=40)
@@ -267,7 +267,7 @@ async def test_two_child_workers_deliver_a_shared_burst_without_loss_in_bounded_
             counts = {email: delivered.count(email) for email in expected}
             assert all(count >= 1 for count in counts.values())
             assert all(count == 1 for email, count in counts.items() if email != "user-0")
-            assert counts["user-0"] in (1, 2)  # re-enqueued once: at most one replay
+            assert counts["user-0"] in (1, 2)
             assert all(1 <= len(entries) <= 100 for kind, entries in receiver.events if kind == "delta")
             assert receiver.users == database.state
         finally:

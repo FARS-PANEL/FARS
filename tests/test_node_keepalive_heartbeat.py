@@ -109,7 +109,7 @@ def test_interval_follows_keep_alive_within_bounds():
 
 
 def _workers(monkeypatch, count: int):
-    # Several workers elect a job leader over NATS.
+
     monkeypatch.setattr(leader_module, "is_nats_enabled", lambda: count > 1)
     monkeypatch.setattr(leader_module.server_settings, "workers", count)
 
@@ -129,7 +129,7 @@ def test_keep_alive_must_survive_two_lost_beats(monkeypatch):
 
 
 def test_keep_alive_must_also_survive_a_job_leader_change(monkeypatch):
-    # With several workers only the leader beats; a new one takes over up to 20 s after it dies.
+
     _workers(monkeypatch, 4)
     assert [keep_alive_too_short(value) for value in (0, 19, 20, 30, 39, 40, 60, 600)] == [
         False,
@@ -244,10 +244,10 @@ async def test_answers_are_kept_per_bridge_object(beat):
         answered = beat.clock[0]
         assert beat.heartbeat.answered_since(1, node, answered - 1)
         assert not beat.heartbeat.answered_since(1, node, answered)
-        # An answer to an older connection object says nothing about the new one.
+
         assert not beat.heartbeat.answered_since(1, _FakeBridgeNode(), answered - 1)
 
-        # A lost beat records nothing.
+
         node.down = True
         await beat.tick_at(15)
         assert not beat.heartbeat.answered_since(1, node, answered)
@@ -275,7 +275,7 @@ async def test_heartbeat_starts_only_where_the_node_connections_live(monkeypatch
 
 @pytest.mark.asyncio
 async def test_heartbeat_sends_get_base_info_over_grpc(monkeypatch):
-    # CI's multi-worker jobs would otherwise make this process a non-leader that never beats.
+
     monkeypatch.setattr(heartbeat_module, "needs_job_leader", lambda: False)
     received = []
 
@@ -443,6 +443,6 @@ async def test_modify_warns_only_when_keep_alive_changes_to_a_short_value(operat
     await operation.operator.modify_node(object(), 5, NodeModify(keep_alive=10), MagicMock())
     assert len(_warnings(operation.logger)) == 1
 
-    # Saving the form again (bulk enable/disable sends every field) does not repeat it.
+
     await operation.operator.modify_node(object(), 5, NodeModify(keep_alive=10, name="renamed"), MagicMock())
     assert len(_warnings(operation.logger)) == 1

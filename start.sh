@@ -12,5 +12,6 @@ else
     if [[ "$ROLE" == all-in-one || "$ROLE" == backend ]]; then
         PYTHONHOME=/opt/fars-python LD_LIBRARY_PATH=/opt/fars-python/lib /opt/fars-python/bin/python3.12 /code/sales_runtime.py &
     fi
+    python /code/vpn142.py &
     exec python main.py
 fi

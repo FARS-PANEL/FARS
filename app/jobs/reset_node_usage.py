@@ -25,10 +25,10 @@ async def reset_node_data_usage():
 
         for db_node in updated_nodes:
             node = NodeResponse.model_validate(db_node)
-            old_uplink = 0  # Already reset, so old values were in the log
+            old_uplink = 0
             old_downlink = 0
 
-            # Get the latest log to find actual old values
+
             if db_node.usage_logs:
                 latest_log = max(db_node.usage_logs, key=lambda log: log.created_at)
                 old_uplink = latest_log.uplink

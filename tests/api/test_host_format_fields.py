@@ -39,7 +39,7 @@ UNRENDERABLE_VALUES = [
     ("remark", "{USERNAME.upper}"),
 ]
 
-# str.format_map builds the padded result first, so a width like 1000000000 would allocate a gigabyte on every render
+
 OVERSIZED_FORMAT_VALUES = [
     ("path", "/ws/{USERNAME:>100000}"),
     ("sni", ["{USERNAME:.100000}.example.com"]),
@@ -47,7 +47,7 @@ OVERSIZED_FORMAT_VALUES = [
     ("remark", "{USERNAME:^100000}"),
 ]
 
-# !r and !a wrap the value in quotes, which breaks these fields.
+
 QUOTING_CONVERSION_VALUES = [
     ("sni", ["{USERNAME!r}.example.com"]),
     ("host", ["{USERNAME!a}.example.com"]),
@@ -167,7 +167,7 @@ def test_subscription_survives_stored_host_with_unrenderable_fields(access_token
             response = client.get(f"{user['subscription_url']}/{client_type}")
             assert response.status_code == status.HTTP_200_OK, (client_type, response.text)
         config_cache.clear_sub_config_cache()
-        # The healthy host is still served next to the broken one
+
         assert "good.example.com" in client.get(f"{user['subscription_url']}/links").text
     finally:
         for host_id in host_ids:

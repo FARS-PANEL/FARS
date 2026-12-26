@@ -30,7 +30,7 @@ async def _prepare(**host_fields) -> SubscriptionInboundData:
     """Prepare a Hysteria2 host the way HostManager does."""
     host = BaseHost(remark="hy2", address={"edge.example.com"}, port=443, inbound_tag="hy2", priority=0, **host_fields)
     inbound = await _prepare_subscription_inbound_data(host)
-    # share.py picks one port per request from the prepared list
+
     return inbound.model_copy(update={"port": inbound.port[0]})
 
 
@@ -183,11 +183,11 @@ async def test_hysteria2_link_passes_udphop_through_fm():
 
     assert json.loads(query["fm"][0])["udp"] == [SALAMANDER, UDPHOP]
     assert query["obfs-password"] == ["obfs-secret"]
-    # Hop ports for non-Xray clients stay under the admin's control in quicParams.udpHop
+
     assert "mports" not in query
 
 
-# Port hopping without a udp mask: the shape a plain FinalMask | dict union turned back into a model
+
 QUIC_ONLY_HOP = {"quicParams": {"udpHop": {"ports": "20000-20010", "interval": "30"}}}
 
 
@@ -269,7 +269,7 @@ async def test_hysteria2_builders_accept_host_finalmask_without_udphop(finalmask
     ],
 )
 async def test_hysteria2_builders_accept_nulls_in_inbound_finalmask(hysteria_inbound, finalmask):
-    # Core configs are free-form JSON, so optional sections may be written as null
+
     hysteria_inbound["finalmask"] = finalmask
 
     query, node, outbound = _build_hysteria2(await _prepare())

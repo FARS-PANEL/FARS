@@ -253,7 +253,7 @@ async def test_a_good_probe_ends_the_backoff(checker):
     assert await _runs(checker, db_node, node, 60) == [0, 20, 60]
     probe.return_value = HEALTHY
     checker.clock[0] += 60
-    # Recovery needs two good probes in a row; the second one must not wait.
+
     assert await _runs(checker, db_node, node, 10) == [0, 10]
     assert NodeOperation._update_single_node_status.await_args.args[2] is NodeStatus.connected
 
@@ -269,13 +269,13 @@ async def test_backoff_counts_from_when_the_check_gets_a_slot(checker):
     await slots.acquire()
     check = asyncio.create_task(node_checker.process_node_health_check(db_node, node))
     await asyncio.sleep(0)
-    # Other nodes hold every check slot for 15 s.
+
     checker.clock[0] += 15
     slots.release()
     await check
     assert probe.await_count == 1
 
-    # The 20 s backoff starts at the probe, not when the run queued the check.
+
     checker.clock[0] += 10
     await node_checker.process_node_health_check(db_node, node)
     assert probe.await_count == 1
@@ -310,10 +310,10 @@ def _unreachable(checker, kind):
     """An errored node whose health check gets no reply, and the switch that brings its link back."""
     link = [False]
     if kind == "timed_out":
-        # The probe reply is lost, as on a lossy link.
+
         node, probed = _fake_node(), TIMEOUT
     else:
-        # Never connected: only the reachability probe goes out.
+
         node, probed = _fake_node(Health.NOT_CONNECTED), (Health.NOT_CONNECTED, None, None)
     answer = node.info.return_value
 
@@ -336,7 +336,7 @@ async def test_a_heartbeat_answer_ends_the_backoff_of_an_unreachable_node(checke
     assert await _runs(checker, db_node, node, 60) == [0, 20, 60]
     start = checker.clock[0]
 
-    # Next probe due at +60; the link is back and answers a heartbeat at +15.
+
     checker.clock[0] = start + 10
     assert await _runs(checker, db_node, node, 0) == []
     checker.clock[0] = start + 15
@@ -345,11 +345,11 @@ async def test_a_heartbeat_answer_ends_the_backoff_of_an_unreachable_node(checke
     checker.clock[0] = start + 20
     assert await _runs(checker, db_node, node, 0) == [0]
 
-    # The probe still decides: it failed again, and the older answer does not end the new backoff.
+
     checker.clock[0] = start + 30
     assert await _runs(checker, db_node, node, 0) == []
     if kind == "never_connected":
-        # Reachable again, so this run tried to start it.
+
         repair.assert_awaited_once()
 
 
@@ -426,7 +426,7 @@ async def test_never_connected_unreachable_node_costs_one_short_probe(checker):
         assert stub.calls == {"GetBaseInfo": 1}
         users.assert_not_awaited()
 
-        # The next attempts wait for the backoff instead of probing every run.
+
         checker.clock[0] += 10
         await asyncio.wait_for(node_checker.process_node_health_check(db_node, node), timeout=5)
         assert stub.calls == {"GetBaseInfo": 1}
@@ -463,7 +463,7 @@ async def test_failed_start_on_a_reachable_node_backs_off(checker):
     assert await _runs(checker, db_node, node, 60) == [0, 20, 60]
     assert repair.await_count == 3
 
-    # A Start that finally works resets the schedule.
+
     async def started(*args, **kwargs):
         node.get_health.return_value = Health.HEALTHY
 
@@ -484,7 +484,7 @@ async def test_a_follower_backs_off_on_its_own_and_starts_over_as_leader(checker
     assert await _runs(checker, db_node, node, 30) == [0, 20]
     assert node_checker._probe_backoffs[db_node.id].leader is False
 
-    # Winning the leadership probes at once, then backs off as the leader.
+
     leader[0] = True
     checker.clock[0] += 10
     assert await _runs(checker, db_node, node, 10) == [0]
@@ -521,7 +521,7 @@ async def test_one_slow_node_does_not_hold_up_the_run(monkeypatch):
     try:
         await asyncio.wait_for(node_checker.node_health_check(), timeout=2)
         await asyncio.wait_for(node_checker.node_health_check(), timeout=2)
-        # The slow node keeps its single check; the others are checked on every run.
+
         assert checked == {1: 1, 2: 2, 3: 2}
     finally:
         release.set()

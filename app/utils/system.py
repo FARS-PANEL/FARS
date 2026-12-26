@@ -33,10 +33,10 @@ def cpu_usage() -> CPUStat:
 
 def memory_usage() -> MemoryStat:
     mem = psutil.virtual_memory()
-    # Estimate active memory by excluding file cache when available.
+
     if hasattr(mem, "free") and hasattr(mem, "cached"):
         used = mem.total - mem.free - mem.cached
-        # Guard against unexpected platform-specific values.
+
         if used < 0 or used > mem.total:
             used = mem.used
     else:
@@ -50,7 +50,7 @@ def disk_usage(path: str | None = None) -> DiskStat:
     try:
         disk = psutil.disk_usage(usage_path)
     except Exception:
-        # Fallback to the current working directory if root path is unavailable.
+
         disk = psutil.disk_usage(".")
 
     return DiskStat(total=disk.total, used=disk.used, free=disk.free)
@@ -88,8 +88,8 @@ def readable_duration(seconds: float) -> str:
         return "0 seconds"
 
     units = (
-        ("year", 31_536_000),  # 365 days
-        ("month", 2_592_000),  # 30 days
+        ("year", 31_536_000),
+        ("month", 2_592_000),
         ("day", 86_400),
         ("hour", 3_600),
         ("minute", 60),

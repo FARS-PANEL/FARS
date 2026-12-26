@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-/** Emitted by the core editor PageHeader "+ Add" so only the active Xray section reacts. */
+ 
 export type SectionHeaderAddPulse = { target: string; n: number }
 
 /**

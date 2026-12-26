@@ -18,7 +18,7 @@ cleanup_retention_job = importlib.import_module("app.jobs.cleanup_retention")
 usage_rollup = importlib.import_module("app.jobs.usage_rollup")
 
 NOW = datetime(2026, 10, 30, 12, 5, tzinfo=UTC)
-# A whole UTC day, 40 days before NOW
+
 OLD_DAY = datetime(2026, 9, 20, tzinfo=UTC)
 
 
@@ -140,7 +140,7 @@ async def test_rollup_keeps_totals_and_reaches_target_step(rollup_db, days_after
     expected = [OLD_DAY + step * index for index in range(rows)]
     for model in (NodeUserUsage, NodeUsage, NodeOutboundUsage):
         assert await _timestamps(rollup_db, model) == expected
-    # Three user keys (one with a NULL node), two node keys (one NULL), two case-sensitive outbound tags
+
     assert await _count(rollup_db, NodeUserUsage) == rows * 3
     assert await _count(rollup_db, NodeUsage) == rows * 2
     assert await _count(rollup_db, NodeOutboundUsage) == rows * 2
@@ -216,12 +216,12 @@ async def test_rollup_resumes_after_budget_cut(rollup_db):
     while True:
         results = await rollup_usage_history(rollup_db, settings, NOW, max_buckets=5)
         runs += 1
-        # Every bucket is either fully old or fully new, so totals hold after every cut run
+
         assert await _totals(rollup_db) == before
         if not any(result.budget_reached for result in results.values()):
             break
 
-    # 27 buckets per table in runs of 5
+
     assert runs == 6
     for model in (NodeUserUsage, NodeUsage, NodeOutboundUsage):
         assert await _timestamps(rollup_db, model) == [OLD_DAY]
@@ -234,8 +234,8 @@ async def test_rollup_stops_at_the_time_limit_and_resumes(rollup_db, monkeypatch
     before = await _totals(rollup_db)
     settings = CleanupSettings(usage_rollup_daily_after_days=30)
 
-    # Each monotonic() call moves the clock 1 s: a 5 s limit allows a few buckets per run
-    # (each table also takes one tick for its start check)
+
+
     clock = iter(range(100_000))
     monkeypatch.setattr(usage_rollup, "time", SimpleNamespace(monotonic=lambda: next(clock)))
 
@@ -260,7 +260,7 @@ async def test_rollup_pauses_between_buckets(rollup_db, monkeypatch):
 
     await rollup_usage_history(rollup_db, CleanupSettings(usage_rollup_daily_after_days=30), NOW, pause=0.2)
 
-    # 27 buckets per table, three tables
+
     assert sleep.await_count == 81
     sleep.assert_awaited_with(0.2)
 
@@ -274,7 +274,7 @@ async def test_rollup_leaves_recent_rows_untouched(rollup_db):
 
     results = await rollup_usage_history(rollup_db, CleanupSettings(usage_rollup_hourly_after_days=1), NOW)
 
-    # Yesterday ends at today's midnight, which is not a whole day before NOW
+
     assert all(result.buckets == 0 for result in results.values())
     assert await _count(rollup_db, NodeUsage) == 2 * 144 * 2
 
@@ -373,7 +373,7 @@ def test_bucket_bounds_cut_in_utc_and_other_zones():
 
     from zoneinfo import ZoneInfo
 
-    # Tehran is UTC+03:30: the local day starts at 20:30 UTC the evening before
+
     assert bucket_bounds(value, DAY, ZoneInfo("Asia/Tehran")) == (
         datetime(2026, 9, 19, 20, 30, tzinfo=UTC),
         datetime(2026, 9, 20, 20, 30, tzinfo=UTC),

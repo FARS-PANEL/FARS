@@ -15,17 +15,17 @@ async def cleanup_user_subscription_updates():
     """Clean up excess user subscription updates."""
 
     clients_limit = (await subscription_settings()).clients_limit
-    # 0 or less keeps every update
+
     if clients_limit <= 0:
         return
 
     await flush_user_sub_updates()
 
     async with GetDB() as db:
-        # Rank each user's updates newest first and delete everything past the limit in one statement: no list of
-        # user ids (asyncpg rejects more than 32767 bind parameters) and no per-user loop. Window functions need
-        # SQLite 3.25+, MySQL 8.0+ or MariaDB 10.2+. Reading from the derived table also lets MySQL delete from the
-        # table the subquery reads.
+
+
+
+
         ranked = select(
             UserSubscriptionUpdate.id,
             func.row_number()
@@ -50,7 +50,7 @@ async def cleanup_user_subscription_updates():
 
 
 if runtime_settings.role.runs_scheduler:
-    # Schedule the cleanup job to run every few minutes
+
     scheduler.add_job(
         cleanup_user_subscription_updates,
         "interval",

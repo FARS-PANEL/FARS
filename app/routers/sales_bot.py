@@ -70,7 +70,7 @@ async def activate(data:Setup,request:Request,admin=Depends(owner),db=Depends(ge
     if not re.fullmatch(r'[0-9]{5,16}:[a-zA-Z0-9_-]{30,100}',token):
         raise HTTPException(400,'Invalid token')
     if state()['state']=='offline':raise HTTPException(503,'Worker offline')
-    # The isolated bot verifies credentials with Telegram, outside panel request logs.
+
     base.mkdir(mode=0o700,parents=True,exist_ok=True)
     with (base/'setup.lock').open('a') as lock:
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)

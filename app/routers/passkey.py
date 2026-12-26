@@ -65,8 +65,8 @@ async def _authorize_target_admin(target_id: int, current_admin: AdminDetails, d
     if target is None:
         raise HTTPException(status_code=404, detail="Admin not found")
 
-    # Every admin may manage their own passkeys. Managing another admin's
-    # credentials requires the dedicated admins.passkeys permission.
+
+
     if current_admin.id != target_id:
         await AdminOperation(OperatorType.API)._ensure_owner_target_access(target, current_admin)
         try:
@@ -122,9 +122,9 @@ async def delete_passkey(passkey_id: int, admin: AdminDetails = Depends(get_curr
 def _rp_config(request: Request) -> tuple[str, str]:
     from config import auth_settings
 
-    # The browser's Origin header is the most reliable source when the API is
-    # behind a proxy or the dashboard is opened through a different hostname.
-    # WebAuthn requires the RP ID to be the current host or one of its suffixes.
+
+
+
     browser_origin = request.headers.get("origin", "").strip().rstrip("/")
     if browser_origin:
         browser_parsed = urlsplit(browser_origin)
@@ -155,13 +155,13 @@ def _rp_config(request: Request) -> tuple[str, str]:
     if configured_rp_id:
         matches_current_host = browser_host == configured_rp_id or browser_host.endswith(f".{configured_rp_id}")
         if matches_current_host:
-            # The RP ID may be shared by subdomains, but verification must use
-            # the exact origin from which the dashboard was opened.
+
+
             return configured_rp_id, current_origin
 
-    # A configured origin for another deployment must not be sent to the
-    # browser. Fall back to the actual dashboard host so local/IP deployments
-    # and alternate reverse-proxy domains can register passkeys correctly.
+
+
+
     return browser_host, current_origin
 
 
@@ -179,7 +179,7 @@ async def _save_challenge(db: AsyncSession, challenge: bytes, kind: str, admin_i
 
 
 async def _consume_challenge(db: AsyncSession, challenge: bytes, kind: str, admin_id: int | None) -> None:
-    # A conditional delete lets only one concurrent request consume the challenge.
+
     result = await db.execute(
         delete(PasskeyChallenge).where(
             PasskeyChallenge.challenge == challenge,
@@ -216,8 +216,8 @@ async def passkey_login_options(body: PasskeyOptionsRequest, request: Request, d
         ),
         user_verification=UserVerificationRequirement.PREFERRED,
     )
-    # A blank username uses a discoverable credential, so keep the challenge
-    # unscoped until the credential identifies the admin during verification.
+
+
     await _save_challenge(db, challenge, "login", admin.id if admin else None)
     return json.loads(options_to_json(options))
 

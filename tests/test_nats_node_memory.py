@@ -174,10 +174,10 @@ async def test_stale_claim_never_resurrects_a_newer_state(scenario):
     kv = MemoryCasKv()
     first, second = NatsUserSyncStore(kv), NatsUserSyncStore(kv)
     await first.enqueue_users("1", [_user("u", "old-enabled")])
-    # A live claim stays visible across the newer enqueue, so the "newer acked first"
-    # interleaving requires the old lease to have lapsed (slow or dead worker).
+
+
     old = await first.claim_users("1", "a", 1, 30 if scenario == "retry_over_newer" else 0)
-    await second.enqueue_users("1", [User(email="u", inbounds=[])])  # newer: disabled
+    await second.enqueue_users("1", [User(email="u", inbounds=[])])
     if scenario == "retry_after_newer_acked":
         delivered = await _inbounds_delivered_after(second, "1", extra_claim_first=True)
         assert delivered == [[]]
@@ -194,7 +194,7 @@ async def test_ack_reports_unconfirmed_only_when_entry_vanished():
     store = NatsUserSyncStore(kv)
     await store.enqueue_users("1", [_user("a"), _user("b")])
     claimed = {item.user.email: item for item in await store.claim_users("1", "a", 10, 30)}
-    # a newer payload replaces the claim of "a"; "b" is removed entirely (delivered elsewhere / drained)
+
     await store.enqueue_users("1", [_user("a", "newer")])
     b_key = store._pending_key("1", "b")
     await kv.delete(b_key)
@@ -219,7 +219,7 @@ async def test_refresh_marker_is_resolved_by_cas_and_never_overwrites_a_newer_en
     await store.request_refresh("1", ["u", "gone"])
     claim = asyncio.create_task(store.claim_users("1", "a", 10, 30))
     await resolver_started.wait()
-    # An API update lands while the database read is in flight.
+
     await store.enqueue_users("1", [_user("u", "api-newer")])
     resolver_release.set()
     claimed = await claim
@@ -244,7 +244,7 @@ async def test_refresh_marker_survives_resolver_failure_and_full_sync_capture():
     await store.request_refresh("1", ["u"])
     assert await store.claim_users("1", "a", 10, 30) == []
     assert calls == 1
-    # A full snapshot that fails leaves the marker where it was.
+
     captured, active = await store.capture_queued("1")
     assert len(captured) == 1 and active == 0
     assert any(key.startswith("p.1.") for key in kv._data)
@@ -310,10 +310,10 @@ async def test_capture_is_non_destructive_and_retire_removes_only_captured_revis
     in_flight = await second.claim_users("1", "other-worker", 1, 30)
     assert [item.user.email for item in in_flight] == ["a"]
     captured, active = await first.capture_queued("1")
-    assert active == 1  # "a" is being delivered by another worker
+    assert active == 1
     assert set(captured) == {first._pending_key("1", email) for email in ("b", "c", "m")}
-    assert len([key for key in kv._data if key.startswith("p.1.")]) == 4  # nothing deleted
-    # Newer state for "b" arrives after the capture: it must survive retirement.
+    assert len([key for key in kv._data if key.startswith("p.1.")]) == 4
+
     await second.enqueue_users("1", [_user("b", "newer")])
     assert await first.retire_captured("1", captured) == 2
     remaining = {key: json.loads(value) for key, (value, _) in kv._data.items() if key.startswith("p.1.")}
@@ -326,7 +326,7 @@ async def test_capture_is_non_destructive_and_retire_removes_only_captured_revis
 async def test_capture_reads_each_unchanged_entry_once():
     kv = MemoryCasKv()
     writer, store = NatsUserSyncStore(kv), NatsUserSyncStore(kv)
-    await writer.enqueue_users("1", [_user(f"u{i}") for i in range(10)])  # written by another worker
+    await writer.enqueue_users("1", [_user(f"u{i}") for i in range(10)])
     original_get = kv.get
     reads = 0
 
@@ -348,7 +348,7 @@ async def test_failed_snapshot_leaves_queue_intact_without_restore():
     store = NatsUserSyncStore(kv)
     await store.enqueue_users("1", [_user("a"), _user("b")])
     captured, _ = await store.capture_queued("1")
-    # No retirement happened (snapshot read or RPC failed): everything is still deliverable.
+
     assert {item.user.email for item in await store.claim_users("1", "a", 10, 30)} == {"a", "b"}
     assert len(captured) == 2
 
@@ -369,7 +369,7 @@ async def test_full_sync_fence_is_exclusive_keeps_generation_and_expires():
     assert expired is not None
     await asyncio.sleep(0.01)
     assert await store.fence_state("1") == (False, 2)
-    # A late renewal by the original owner must not resurrect an expired fence.
+
     assert await store.renew_full_sync("1", expired, 30) is False
     assert await store.fence_state("1") == (False, 2)
     assert await store.begin_full_sync("1", "worker-b", 30) is not None
@@ -386,11 +386,11 @@ async def test_legacy_claim_is_honored_while_unexpired_then_resolved_from_curren
     legacy_key = "c.1.deadbeef"
     payload = {"token": "t", "email": "u", "user": _b64(_user("u", "stale-legacy")), "expires_at": time.time() + 60}
     await kv.create(legacy_key, json.dumps(payload).encode())
-    # Unexpired: an old worker may still be delivering; leave it and count it as active.
+
     assert await store.claim_users("1", "a", 10, 30) == []
     assert legacy_key in kv._data
     assert (await store.capture_queued("1"))[1] == 1
-    # Expired: re-derive from the source of truth instead of replaying the stale payload.
+
     payload["expires_at"] = time.time() - 1
     await kv.update(legacy_key, json.dumps(payload).encode())
     original_create = kv.create
@@ -401,7 +401,7 @@ async def test_legacy_claim_is_honored_while_unexpired_then_resolved_from_curren
     kv.create = failing_create  # type: ignore[method-assign]
     with pytest.raises(nats_errors.Error):
         await store.claim_users("1", "a", 10, 30)
-    assert legacy_key in kv._data  # not removed while its marker could not be written
+    assert legacy_key in kv._data
     kv.create = original_create  # type: ignore[method-assign]
     claimed = await store.claim_users("1", "a", 10, 30)
     assert [(item.user.email, list(item.user.inbounds)) for item in claimed] == [("u", ["current"])]
@@ -413,17 +413,17 @@ async def test_old_token_cannot_release_the_same_workers_newer_claim():
     kv = MemoryCasKv()
     store = NatsUserSyncStore(kv)
     await store.enqueue_users("1", [_user("u", "v1")])
-    old = await store.claim_users("1", "a", 10, 0)  # lease already expired
+    old = await store.claim_users("1", "a", 10, 0)
     await asyncio.sleep(0.01)
-    newer = await store.claim_users("1", "a", 10, 30)  # same worker re-claims
+    newer = await store.claim_users("1", "a", 10, 30)
     assert [item.user.email for item in newer] == ["u"] and newer[0].token != old[0].token
-    await store.enqueue_users("1", [_user("u", "v2")])  # preserves the live claim
+    await store.enqueue_users("1", [_user("u", "v2")])
     assert await store.requeue_users("1", old) == ["u"]
     assert await store.ack_users("1", [old[0].token]) == []
     docs = [json.loads(value) for key, (value, _) in kv._data.items() if key.startswith("p.1.")]
     assert docs[0]["claim"]["id"] == newer[0].token.rsplit(".", 1)[1]
-    assert await store.claim_users("1", "b", 10, 30) == []  # still owned by the live claim
-    assert await store.ack_users("1", [newer[0].token]) == []  # v2 replaced it: release, not drop
+    assert await store.claim_users("1", "b", 10, 30) == []
+    assert await store.ack_users("1", [newer[0].token]) == []
     assert [list(item.user.inbounds) for item in await store.claim_users("1", "b", 10, 30)] == [["v2"]]
 
 
@@ -459,9 +459,9 @@ async def test_scans_skip_other_workers_live_claims_without_reads():
 
     kv.get = counting_get  # type: ignore[method-assign]
     assert await second.claim_users("1", "b", 100, 30) == []
-    assert reads == 20  # one read per foreign claim to learn its lease
+    assert reads == 20
     assert await second.claim_users("1", "b", 100, 30) == []
-    assert reads == 20  # cached until the lease expires or the entry changes
+    assert reads == 20
     await first.ack_users("1", [])
 
 

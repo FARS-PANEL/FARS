@@ -14,4 +14,4 @@ router.include_router(main_menu.router)
 router.include_router(confirm_action.router)
 router.include_router(bulk_actions.router)
 
-router.include_router(user.router)  # keep this as last one
+router.include_router(user.router)

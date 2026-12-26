@@ -904,7 +904,7 @@ async def connection_counts(user_id: int, response: CounterResponse, db: AsyncSe
                     complete = False
                     continue
                 unique.add(getattr(addr,"ipv4_mapped",None) or addr)
-        # A missing list is not proof of zero connected addresses.
+
         from datetime import UTC, datetime
         from fastapi import HTTPException
         import asyncio
@@ -916,7 +916,7 @@ async def connection_counts(user_id: int, response: CounterResponse, db: AsyncSe
             return {"ips": observed, "devices": devices, "recent_devices":recent_devices,
                     "partial": True, "ip_state":"observed"}
         if not unique and recent:
-            # One failed RPC must not discard successful replies from other nodes.
+
             positives = []
             missing = len(result.nodes)
             deadline = asyncio.get_running_loop().time() + 4
@@ -934,7 +934,7 @@ async def connection_counts(user_id: int, response: CounterResponse, db: AsyncSe
                             positives.append(value)
                 except (HTTPException, RuntimeError, OSError):
                     continue
-            # The same client may appear on several nodes.
+
             partial = bool(missing or len(positives) > 1)
             count = max(positives, default=0 if result.nodes and not missing else None)
         ip_state = "ok" if count is not None else ("missing" if result.nodes else "empty")

@@ -87,8 +87,8 @@ class WireGuardSettings(BaseModel):
             return None
         if isinstance(value, str):
             value = value.strip()
-            # Canonical base64, so the panel and the node compare one key the same way. Stored rows load through
-            # this model too, so a value that is not a key is kept here; input models reject it (check_input_keys).
+
+
             try:
                 return validate_wireguard_key(value, "public_key")
             except ValueError:

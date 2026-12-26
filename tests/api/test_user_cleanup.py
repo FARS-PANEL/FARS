@@ -91,7 +91,7 @@ async def test_inactive_cleanup_removes_provisioned_users_from_nodes(access_toke
         assert response.status_code == status.HTTP_200_OK
         assert {user["username"] for user in users.values()} <= set(response.json()["users"])
 
-        # Disabled users are already off the nodes; active and on_hold ones are not.
+
         assert users["active"]["id"] in removed_from_nodes
         assert users["on_hold"]["id"] in removed_from_nodes
         assert users["disabled"]["id"] not in removed_from_nodes

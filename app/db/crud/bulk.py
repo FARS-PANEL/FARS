@@ -72,7 +72,7 @@ async def _check_bulk_update_count(db: AsyncSession, result, target_ids: Sequenc
 
 def _bulk_user_reload_stmt(*, load_group_inbounds: bool = False) -> Select:
     """Reload bulk results with batched relationships and aggregate lifetime usage."""
-    # Bulk SQL bypasses relationship collections; replace any cached memberships.
+
     return _build_user_select_stmt(
         load_admin_role=True,
         load_usage_logs=False,
@@ -183,7 +183,7 @@ async def activate_all_disabled_users(db: AsyncSession, admin: Admin | None = No
         query_for_active_users = query_for_active_users.where(User.admin_id == admin.id)
         query_for_on_hold_users = query_for_on_hold_users.where(User.admin_id == admin.id)
 
-    # Back on hold: like an edit, it makes earlier traffic not count as coming online.
+
     now = dt.now(UTC)
     await db.execute(
         query_for_on_hold_users.values(
@@ -233,7 +233,7 @@ async def add_groups_to_users(db: AsyncSession, bulk_model: BulkGroup) -> tuple[
     final_filter = _create_group_filter(bulk_model)
     count_effctive_users = await count_bulk_group_scope(db, bulk_model)
 
-    # Users in scope that miss at least one of the requested groups (snapshot taken before any insert).
+
     memberships = (
         select(func.count(users_groups_association.c.groups_id))
         .where(
@@ -249,7 +249,7 @@ async def add_groups_to_users(db: AsyncSession, bulk_model: BulkGroup) -> tuple[
     if not affected_user_ids:
         return [], count_effctive_users
 
-    # Insert the missing (user, group) pairs server-side, one statement per chunk of users.
+
     for user_ids in _chunked(affected_user_ids):
         missing_pairs = (
             select(User.id, Group.id)
@@ -269,12 +269,12 @@ async def add_groups_to_users(db: AsyncSession, bulk_model: BulkGroup) -> tuple[
         await db.execute(
             insert(users_groups_association).from_select(["user_id", "groups_id"], missing_pairs),
         )
-    # No commit: the caller reconciles WireGuard addresses first and commits both together.
+
     await db.flush()
 
     from app.db.split import allocate
     await allocate(db, bulk_model.group_ids)
-    # Return users that actually had groups added
+
     return await _reload_group_users(db, affected_user_ids), count_effctive_users
 
 
@@ -287,7 +287,7 @@ async def remove_groups_from_users(
     final_filter = _create_group_filter(bulk_model)
     count_effctive_users = await count_bulk_group_scope(db, bulk_model)
 
-    # Identify affected users (those in scope who actually have the groups to be removed)
+
     has_group = (
         select(users_groups_association.c.user_id)
         .where(
@@ -309,7 +309,7 @@ async def remove_groups_from_users(
                 users_groups_association.c.groups_id.in_(bulk_model.group_ids),
             )
         )
-    # No commit: the caller reconciles WireGuard addresses first and commits both together.
+
     await db.flush()
     return await _reload_group_users(db, affected_user_ids), count_effctive_users
 
@@ -382,21 +382,21 @@ async def update_users_expire(
     final_filter = _bulk_user_target_filter(bulk_model, "expire", target_ids)
 
     count_effctive_users = (await db.execute(select(func.count(User.id)).where(final_filter))).scalar_one_or_none() or 0
-    # Get database-specific datetime addition expression
+
     new_expire = get_datetime_add_expression(db, User.expire, bulk_model.amount)
     current_time = dt.now(UTC)
 
-    # First, get the users that will have status changes BEFORE updating
+
     status_change_conditions = or_(
         and_(new_expire <= current_time, User.status == UserStatus.active),
         and_(new_expire > current_time, User.status == UserStatus.expired),
     )
 
-    # Get IDs of users whose status will change
+
     result = await db.execute(select(User.id).where(and_(final_filter, status_change_conditions)))
     status_changed_user_ids = [row[0] for row in result.fetchall()]
 
-    # Perform the update
+
     status_cases = [
         (and_(new_expire <= current_time, User.status == UserStatus.active), UserStatus.expired),
         (and_(new_expire > current_time, User.status == UserStatus.expired), UserStatus.active),
@@ -410,7 +410,7 @@ async def update_users_expire(
     await _check_bulk_update_count(db, result, target_ids)
     await db.commit()
 
-    # Return the users whose status changed
+
     if status_changed_user_ids:
         users = await _reload_group_users(db, status_changed_user_ids)
         return users, count_effctive_users
@@ -432,17 +432,17 @@ async def update_users_datalimit(
 
     count_effctive_users = (await db.execute(select(func.count(User.id)).where(final_filter))).scalar_one_or_none() or 0
 
-    # First, get the users that will have status changes BEFORE updating
+
     status_change_conditions = or_(
         and_(User.data_limit + bulk_model.amount <= User.used_traffic, User.status == UserStatus.active),
         and_(User.data_limit + bulk_model.amount > User.used_traffic, User.status == UserStatus.limited),
     )
 
-    # Get IDs of users whose status will change
+
     result = await db.execute(select(User.id).where(and_(final_filter, status_change_conditions)))
     status_changed_user_ids = [row[0] for row in result.fetchall()]
 
-    # Perform the update
+
     status_cases = [
         (
             and_(User.data_limit + bulk_model.amount <= User.used_traffic, User.status == UserStatus.active),
@@ -462,7 +462,7 @@ async def update_users_datalimit(
     await _check_bulk_update_count(db, result, target_ids)
     await db.commit()
 
-    # Return the users whose status changed
+
     if status_changed_user_ids:
         users = await _reload_group_users(db, status_changed_user_ids)
         return users, count_effctive_users
@@ -477,7 +477,7 @@ async def update_users_proxy_settings(
     """
     final_filter = _create_final_filter(bulk_model)
 
-    # Capture target IDs without materializing users before the update.
+
     select_stmt = select(User.id).where(final_filter)
     result = await db.execute(select_stmt)
     updated_user_ids = result.scalars().all()
@@ -488,7 +488,7 @@ async def update_users_proxy_settings(
 
     dialect = db.bind.dialect.name
 
-    # Prepare the update statement
+
     if dialect == "postgresql":
         proxy_settings_expr = cast(User.proxy_settings, JSONB)
         if bulk_model.method is not None:
@@ -505,12 +505,12 @@ async def update_users_proxy_settings(
                 proxy_settings_expr, "$.shadowsocks.method", f"{bulk_model.method.value}"
             )
 
-    # Perform the update
+
     update_stmt = update(User).where(final_filter).values(proxy_settings=proxy_settings_expr)
     await db.execute(update_stmt)
     await db.commit()
 
-    # Reload the captured targets and preserve their original selection order.
+
     refreshed_users = await _reload_group_users(db, updated_user_ids)
     refreshed_users_map = {user.id: user for user in refreshed_users}
     ordered_refreshed_users = [refreshed_users_map[uid] for uid in updated_user_ids if uid in refreshed_users_map]

@@ -30,7 +30,7 @@ if (monacoGlobal && !monacoGlobal.MonacoEnvironment?.getWorker) {
   }
 }
 
-// Bun exposes Monaco through a symlinked package path, which makes the loader's
-// Monaco type and the imported Monaco value look different to TypeScript even
-// though they are the same runtime module.
+
+
+
 loader.config({ monaco: monaco as unknown as MonacoInstance })

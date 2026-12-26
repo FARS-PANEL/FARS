@@ -43,7 +43,7 @@ class XrayConfiguration(BaseSubscription):
         self.config = []
         self.template = json.loads(xray_template_content) if xray_template_content else {}
 
-        # Registry for transport handlers
+
         self.transport_handlers = {
             "ws": self._transport_ws,
             "httpupgrade": self._transport_httpupgrade,
@@ -60,7 +60,7 @@ class XrayConfiguration(BaseSubscription):
             "masque": self._transport_masque,
         }
 
-        # Registry for protocol builders
+
         self.protocol_handlers = {
             "vmess": self._build_vmess,
             "vless": self._build_vless,
@@ -90,19 +90,19 @@ class XrayConfiguration(BaseSubscription):
     ):
         """Add outbound using registry pattern"""
 
-        # Get protocol handler from registry
+
         handler = self.protocol_handlers.get(inbound.protocol)
         if not handler:
             return
 
-        # Build outbound(s)
+
         result = handler(address=address, inbound=inbound, settings=settings)
         if not result:
             return
 
-        # Handle different return types
+
         if isinstance(result, tuple):
-            # VMess, VLESS, Trojan, Shadowsocks, WireGuard return (main_outbound, extra_outbounds_list)
+
             main_outbound, extra_outbounds = result
             all_outbounds = [main_outbound] + extra_outbounds
         else:
@@ -110,7 +110,7 @@ class XrayConfiguration(BaseSubscription):
 
         self.add_config(remarks=remark, outbounds=all_outbounds, template_content=template_content)
 
-    # ========== Transport Handlers (Registry Methods) ==========
+
 
     def _transport_ws(self, config: WebSocketTransportConfig, path: str) -> dict:
         """Handle WebSocket transport - only gets WS config"""
@@ -344,7 +344,7 @@ class XrayConfiguration(BaseSubscription):
         if not handler:
             return None
 
-        # Use stored config instance
+
         return handler(inbound.transport_config, path)
 
     def _apply_tls(self, tls_config: TLSConfig, security: str) -> dict:
@@ -363,7 +363,7 @@ class XrayConfiguration(BaseSubscription):
                     "mldsa65Verify": tls_config.mldsa65_verify,
                 }
             )
-        else:  # tls
+        else:
             config = {
                 "serverName": sni,
                 "allowInsecure": tls_config.allowinsecure,
@@ -378,7 +378,7 @@ class XrayConfiguration(BaseSubscription):
                 "cipherSuites": tls_config.cipher_suites if tls_config.fingerprint == "unsafe" else "",
             }
             if tls_config.alpn_list:
-                config["alpn"] = tls_config.alpn_list  # Use list for xray
+                config["alpn"] = tls_config.alpn_list
 
             return self._normalize_and_remove_none_values(config)
 
@@ -440,7 +440,7 @@ class XrayConfiguration(BaseSubscription):
             }
         )
 
-    # ========== Protocol Builders (Registry Methods) ==========
+
 
     def _build_vmess(self, address: str, inbound: SubscriptionInboundData, settings: dict) -> tuple:
         """Build VMess outbound - returns (main_outbound, extra_outbounds_list)"""
@@ -453,7 +453,7 @@ class XrayConfiguration(BaseSubscription):
 
     def _build_vless(self, address: str, inbound: SubscriptionInboundData, settings: dict) -> tuple:
         """Build VLESS outbound - returns (main_outbound, extra_outbounds_list)"""
-        # Handle vless-route if needed (only affects ID)
+
         id = str(settings["id"])
         if inbound.vless_route:
             id = self.vless_route(id, inbound.vless_route)
@@ -506,7 +506,7 @@ class XrayConfiguration(BaseSubscription):
             },
         }
 
-        # Handle fragment/noise - create dialer outbound
+
         extra_outbounds = []
         sockopt = None
         if inbound.fragment_settings or inbound.noise_settings:
@@ -595,7 +595,7 @@ class XrayConfiguration(BaseSubscription):
             },
         }
 
-        # Handle fragment/noise - create dialer outbound
+
         extra_outbounds = []
         sockopt = None
         if inbound.fragment_settings or inbound.noise_settings:
@@ -604,7 +604,7 @@ class XrayConfiguration(BaseSubscription):
                 extra_outbounds.append(dialer_outbound)
                 sockopt = {"dialerProxy": "dialer"}
 
-        # Use streamSettings for sockopt and finalmask
+
         if sockopt or inbound.finalmask:
             outbound["streamSettings"] = self._stream_setting_config(
                 sockopt=sockopt,
@@ -636,7 +636,7 @@ class XrayConfiguration(BaseSubscription):
         vnext_protocols = ("vmess", "vless")
         servers_protocols = ("trojan", "shadowsocks")
 
-        # Process GRPC path
+
         if network in ("grpc", "gun"):
             if getattr(inbound.transport_config, "multi_mode", False):
                 path = self.get_grpc_multi(path)
@@ -694,7 +694,7 @@ class XrayConfiguration(BaseSubscription):
                 },
             }
 
-        # Build stream settings
+
         if network == "hysteria":
             auth = ""
             if protocol_type == "hysteria":
@@ -722,7 +722,7 @@ class XrayConfiguration(BaseSubscription):
         security = inbound.tls_config.tls if inbound.tls_config.tls != "none" else None
         tls_settings = self._apply_tls(inbound.tls_config, security) if security else None
 
-        # Handle fragment/noise - create dialer outbound
+
         extra_outbounds = []
         sockopt = None
         if inbound.fragment_settings or inbound.noise_settings:
@@ -743,7 +743,7 @@ class XrayConfiguration(BaseSubscription):
             outbound["streamSettings"]["method"] = "masque"
             outbound["streamSettings"]["masqueSettings"] = network_setting
 
-        # Add mux
+
         if (
             protocol_type != "masque"
             and inbound.mux_settings
@@ -757,7 +757,7 @@ class XrayConfiguration(BaseSubscription):
             if "mux" not in outbound:
                 outbound["mux"] = {"enabled": True}
             if network_setting:
-                # The cleanup drops false like 0, but Xray reads XDrive settings as given (s3 "pathStyle" defaults to true).
+
                 outbound["streamSettings"]["xdriveSettings"] = network_setting
         return outbound, extra_outbounds
 

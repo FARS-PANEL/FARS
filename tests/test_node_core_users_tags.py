@@ -20,7 +20,7 @@ from app.db.models import Group, ProxyInbound, User, UserStatus, inbounds_groups
 from app.node.user import core_users
 
 
-# On the test's loop, so the teardown can still close the connections it opened.
+
 @pytest_asyncio.fixture(loop_scope="function")
 async def session_factory():
     if os.getenv("TEST_FROM", "local").lower() == "local":
@@ -30,9 +30,9 @@ async def session_factory():
         yield async_sessionmaker(engine, expire_on_commit=False)
         await engine.dispose()
     else:
-        # The app engine outlives each test's event loop: drop pooled connections
-        # an earlier test opened on its (now closed) loop, and close ours before
-        # this loop ends.
+
+
+
         await base.engine.dispose(close=False)
         yield base.SessionLocal
         await base.engine.dispose()
@@ -40,11 +40,11 @@ async def session_factory():
 
 async def test_user_with_many_inbounds_gets_every_tag(session_factory):
     suffix = uuid4().hex[:8]
-    # 40 tags of 31 characters: 1279 bytes once joined, past MySQL's default limit.
+
     tags = [f"VLESS-TCP-REALITY-{suffix}-{i:04d}" for i in range(40)]
     tags.append(f'VLESS,{suffix}: "تهران"')
     async with session_factory() as db:
-        # inserted_primary_key, not RETURNING: MySQL has no INSERT ... RETURNING.
+
         group_id = (
             await db.execute(insert(Group).values(name=f"many-{suffix}", is_disabled=False))
         ).inserted_primary_key[0]
@@ -69,7 +69,7 @@ async def test_user_with_many_inbounds_gets_every_tag(session_factory):
 
     try:
         async with session_factory() as db:
-            # The Start shape (one core's tags) and the delivery refresh shape (user ids).
+
             [start] = await core_users(db, inbound_tags=tags)
             [refresh] = await core_users(db, user_ids=[user_id])
         expected = sorted([*tags, "\x00fars-ip-limit:3"])

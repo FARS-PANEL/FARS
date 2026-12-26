@@ -29,7 +29,7 @@ class SingBoxConfiguration(BaseSubscription):
         self.config.setdefault("endpoints", [])
         self.config.setdefault("outbounds", [])
 
-        # Registry for transport handlers
+
         self.transport_handlers = {
             "http": self._transport_http,
             "ws": self._transport_ws,
@@ -41,7 +41,7 @@ class SingBoxConfiguration(BaseSubscription):
             "raw": self._transport_http,
         }
 
-        # Registry for protocol builders
+
         self.protocol_handlers = {
             "vmess": self._build_vmess,
             "vless": self._build_vless,
@@ -90,7 +90,7 @@ class SingBoxConfiguration(BaseSubscription):
 
     def add(self, remark: str, address: str, inbound: SubscriptionInboundData, settings: dict):
         """Add outbound using registry pattern"""
-        # Not supported by sing-box
+
         if inbound.network in ("kcp", "splithttp", "xhttp"):
             return
         if inbound.network == "quic" and getattr(inbound.transport_config, "header_type", "none") != "none":
@@ -99,12 +99,12 @@ class SingBoxConfiguration(BaseSubscription):
         remark = self._remark_validation(remark)
         self.proxy_remarks.append(remark)
 
-        # Get protocol handler from registry
+
         handler = self.protocol_handlers.get(inbound.protocol)
         if not handler:
             return
 
-        # Build outbound or WireGuard endpoint (sing-box 1.11+)
+
         built = handler(remark=remark, address=address, inbound=inbound, settings=settings)
         if built:
             if inbound.protocol == "wireguard":
@@ -112,7 +112,7 @@ class SingBoxConfiguration(BaseSubscription):
             else:
                 self.add_outbound(built)
 
-    # ========== Transport Handlers ==========
+
 
     def _transport_http(self, config: TCPTransportConfig, path: str, network: str) -> dict:
         """Handle HTTP/H2/H3 transport - only gets TCP config"""
@@ -127,7 +127,7 @@ class SingBoxConfiguration(BaseSubscription):
         }
 
         if config.header_type == "http" and config.request:
-            # Filter out invalid fields for singbox transport
+
             request_config = {k: v for k, v in config.request.items() if k != "version"}
             transport.update(request_config)
         else:
@@ -142,7 +142,7 @@ class SingBoxConfiguration(BaseSubscription):
         """Handle WebSocket transport - only gets WS config"""
         host = config.host if isinstance(config.host, str) else (config.host[0] if config.host else "")
 
-        # Parse early data from path
+
         max_early_data = None
         early_data_header_name = None
         if "?ed=" in path:
@@ -196,11 +196,11 @@ class SingBoxConfiguration(BaseSubscription):
 
     def _apply_transport(self, network: str, inbound: SubscriptionInboundData, path: str) -> dict | None:
         """Apply transport settings using registry pattern"""
-        # Map network types
+
         if network in ("tcp", "raw") and getattr(inbound.transport_config, "header_type", "none") == "http":
             network = "http"
 
-        # For pure TCP connections without HTTP headers, don't add transport config
+
         if network in ("tcp", "raw") and getattr(inbound.transport_config, "header_type", "none") != "http":
             return None
 
@@ -208,7 +208,7 @@ class SingBoxConfiguration(BaseSubscription):
         if not handler:
             return None
 
-        # Pass only the config this transport needs
+
         if network in ("http", "h2", "h3", "raw", "tcp"):
             return handler(inbound.transport_config, path, network)
         else:
@@ -235,12 +235,12 @@ class SingBoxConfiguration(BaseSubscription):
             }
             if fingerprint or tls_config.tls == "reality"
             else None,
-            "alpn": tls_config.alpn_singbox,  # Pre-formatted for sing-box!
+            "alpn": tls_config.alpn_singbox,
             "ech": {
                 "enabled": True,
                 "config": ech_config,
-                # query_server_name was introduced in sing-box 1.13.0. Subscription
-                # output is not version-targeted, so configured hosts require 1.13+.
+
+
                 "query_server_name": tls_config.sing_box_ech_query_server_name,
             }
             if ech_enabled
@@ -254,7 +254,7 @@ class SingBoxConfiguration(BaseSubscription):
             else None,
         }
 
-        # Fragment settings (from inbound, not TLS) - sing-box embeds in TLS config
+
         if fragment_settings and (singbox_fragment := fragment_settings.get("sing_box")):
             config.update(singbox_fragment)
 
@@ -271,7 +271,7 @@ class SingBoxConfiguration(BaseSubscription):
 
         return ["-----BEGIN ECH CONFIGS-----", raw_config, "-----END ECH CONFIGS-----"]
 
-    # ========== Protocol Builders ==========
+
 
     def _build_vmess(self, remark: str, address: str, inbound: SubscriptionInboundData, settings: dict) -> dict:
         """Build VMess outbound"""
@@ -285,7 +285,7 @@ class SingBoxConfiguration(BaseSubscription):
 
     def _build_vless(self, remark: str, address: str, inbound: SubscriptionInboundData, settings: dict) -> dict:
         """Build VLESS outbound"""
-        # Handle vless-route if needed (only affects ID)
+
         id = str(settings["id"])
         if inbound.vless_route:
             id = self.vless_route(id, inbound.vless_route)
@@ -371,7 +371,7 @@ class SingBoxConfiguration(BaseSubscription):
         config["up_mbps"] = up.group(1) if up else None
         config["down_mbps"] = down.group(1) if down else None
 
-        # Add TLS
+
         if inbound.tls_config.tls in ("tls", "reality"):
             config["tls"] = self._apply_tls(inbound.tls_config, inbound.fragment_settings)
 
@@ -426,14 +426,14 @@ class SingBoxConfiguration(BaseSubscription):
         network = inbound.network
         path = inbound.transport_config.path
 
-        # Process GRPC path
+
         if network in ("grpc", "gun"):
             path = self.get_grpc_gun(path)
 
-        # Map network aliases
+
         if network == "h2":
             network = "http"
-            # Override ALPN for h2
+
             inbound.tls_config.alpn_list = ["h2"]
         elif network == "h3":
             network = "http"
@@ -447,35 +447,35 @@ class SingBoxConfiguration(BaseSubscription):
             **user_settings,
         }
 
-        # Add transport
+
         if network in ("http", "tcp", "raw", "ws", "quic", "grpc", "httpupgrade", "h2", "h3"):
             transport = self._apply_transport(network, inbound, path)
             if transport:
                 config["transport"] = transport
 
-        # Add TLS
+
         if inbound.tls_config.tls in ("tls", "reality"):
             config["tls"] = self._apply_tls(inbound.tls_config, inbound.fragment_settings)
 
-        # Add mux
+
         if inbound.mux_settings and (singbox_mux := inbound.mux_settings.get("sing_box")) and singbox_mux.get("enable"):
-            # Filter out the enable field as it's not part of singbox multiplex config
+
             multiplex_config = {k: v for k, v in singbox_mux.items() if k != "enable"}
 
-            # Add enabled: true to multiplex config
+
             multiplex_config["enabled"] = True
 
-            # Handle brutal configuration - only include if brutal.enable is True
+
             if "brutal" in multiplex_config:
                 brutal_config = multiplex_config["brutal"]
                 if brutal_config and brutal_config.get("enable"):
-                    # Add enabled: true to brutal config
+
                     multiplex_config["brutal"] = {
                         "enabled": True,
                         **{k: v for k, v in brutal_config.items() if k != "enable"},
                     }
                 else:
-                    # Remove brutal config entirely if enable is False or brutal is None
+
                     multiplex_config.pop("brutal", None)
 
             multiplex_config = self._normalize_and_remove_none_values(multiplex_config)

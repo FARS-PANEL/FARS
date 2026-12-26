@@ -22,8 +22,8 @@ from config import database_settings, runtime_settings, server_settings, subscri
 
 logger = get_logger("app-factory")
 
-# Swagger UI ships no dark theme; hand-tune one instead of the harsher filter-invert hack
-# (and instead of swagger-ui-dist's built-in `html.dark-mode` theme, which reads too dark).
+
+
 _SWAGGER_DARK_CSS = """
     <style>
         body {
@@ -154,7 +154,7 @@ def _log_database_pool_budget() -> None:
 
 
 async def _refresh_settings_message(_: dict):
-    # Node workers read panel settings too, but must not run the Telegram bot
+
     await refresh_caches()
 
 
@@ -221,7 +221,7 @@ def _register_nats_handlers(
 
         register_node_sync_handler()
     elif enable_router:
-        # Split roles (e.g. backend/scheduler) still subscribe to worker_sync;
+
         router.register_handler(MessageTopic.NODE, _ignore_worker_sync_message)
 
 
@@ -230,7 +230,7 @@ def _register_scheduler_hooks():
 
     on_startup(initialize_queues)
 
-    # APScheduler is needed by node and scheduler roles to run their jobs
+
     if not (runtime_settings.role.runs_node or runtime_settings.role.runs_scheduler):
         return
 
@@ -265,7 +265,7 @@ def _register_scheduler_hooks():
             started_notifications["value"] = True
 
     async def _reclaim_leadership_loop():
-        # start_job_leader = try_become_leader + heartbeat restart
+
         while True:
             await asyncio.sleep(HEARTBEAT_INTERVAL)
             if is_job_leader():
@@ -309,7 +309,7 @@ def _register_scheduler_hooks():
 
     on_startup(_start_scheduler_if_leader)
 
-    # Notification dispatcher (consumer loop) is only needed by scheduler role + leader
+
     if runtime_settings.role.runs_scheduler:
         from app.notification.client import start_notification_dispatcher, stop_notification_dispatcher
 
@@ -356,7 +356,7 @@ def _warn_deprecated_role():
 def create_app() -> FastAPI:
     from app.lifecycle import lifespan
 
-    # Fail fast before NATS handlers / queues register (covers all-in-one + UVICORN_WORKERS>1).
+
     require_nats_if_multiworker(is_multi_worker())
 
     _warn_deprecated_role()

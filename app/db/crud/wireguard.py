@@ -29,16 +29,16 @@ from app.utils.logger import get_logger
 logger = get_logger("wireguard-subnets")
 
 FREE_IPS_LIMIT = 10000
-# ponytail: free-list capped to bound JSON size; holes above the kept set stay
-# reclaimable on reconcile (upgrade: sparse bitmap / run-length encoding).
+
+
 FREE_OFFSETS_CAP = FREE_IPS_LIMIT
-# Bound memory when reconcile loads / updates many users.
+
 RECONCILE_USER_CHUNK = 5000
 
 IpNetwork = IPv4Network | IPv6Network
 IpAddress = IPv4Address | IPv6Address
 
-# --- pure helpers -----------------------------------------------------------
+
 
 
 def core_config_dict(core: CoreConfig) -> dict:
@@ -67,19 +67,19 @@ def wg_core_interfaces(core: CoreConfig) -> list[dict]:
         settings = inbound.get("settings") or {}
         if not isinstance(settings, dict):
             continue
-        # Same rule as the core parser: only client subnets make an inbound managed.
+
         try:
             addresses = xray_wireguard_allocatable_addresses(inbound.get("tag"), settings.get("address"))
         except ValueError:
-            # The core parser rejects this inbound, so it is never served.
+
             continue
         if addresses:
             interfaces.append(
                 {
                     "interface_name": inbound.get("tag"),
                     "address": addresses,
-                    # Xray binds every entry, host addresses included, as a server
-                    # address of the inbound; none of them may go to a client.
+
+
                     "server_addresses": [str(ip_interface(address)) for address in settings["address"]],
                 }
             )
@@ -120,10 +120,10 @@ def _host_address(version: int, host_int: int) -> IpAddress:
 class WgNamespace:
     """One allocation namespace: an exact client subnet shared by every WG core that uses it."""
 
-    key: str  # canonical str(subnet), e.g. "10.0.0.0/24" or "fd00::/64"
+    key: str
     subnet: IpNetwork
     tags: frozenset[str]
-    reserved: frozenset[int]  # network, last, and server interface offsets
+    reserved: frozenset[int]
 
 
 def wg_namespaces(cores: Iterable[CoreConfig]) -> dict[str, WgNamespace]:
@@ -143,7 +143,7 @@ def wg_namespaces(cores: Iterable[CoreConfig]) -> dict[str, WgNamespace]:
             tag = str(cfg.get("interface_name") or "").strip()
             if tag:
                 tags.add(tag)
-            # Kernel WireGuard configs have no server_addresses and reserve their interface addresses.
+
             for cidr in cfg.get("server_addresses") or cfg.get("address") or []:
                 try:
                     iface = ip_interface(str(cidr).strip())
@@ -160,7 +160,7 @@ def _collapse_overlapping_namespaces(namespaces: dict[str, WgNamespace]) -> dict
     if len(namespaces) < 2:
         return namespaces
 
-    # largest first (smaller prefixlen), then stable by key
+
     ordered = sorted(namespaces.values(), key=lambda ns: (ns.subnet.prefixlen, ns.key))
     kept: dict[str, WgNamespace] = {}
     for ns in ordered:
@@ -346,7 +346,7 @@ def _peer_sort_key(entry: str) -> tuple[int, int]:
     return host if host is not None else (99, 0)
 
 
-# --- queries ----------------------------------------------------------------
+
 
 
 async def get_wg_cores(db: AsyncSession) -> list[CoreConfig]:
@@ -384,10 +384,10 @@ async def get_users_accessible_tags(db: AsyncSession, user_ids: list[int]) -> di
     if not user_ids:
         return {}
     tags_by_user: dict[int, set[str]] = {}
-    # asyncpg caps a statement at 32767 bind parameters, so a big group can't go into one IN (...).
+
     for start in range(0, len(user_ids), 10_000):
         ids = user_ids[start : start + 10_000]
-        # route_matches handles both regular and assigned groups in a single join.
+
         stmt = _accessible_tags_stmt(user_ids=ids)
         for user_id, tag in (await db.execute(stmt)).all():
             tags_by_user.setdefault(user_id, set()).add(tag)
@@ -482,7 +482,7 @@ async def _lock_subnet_rows(db: AsyncSession, keys: Iterable[str]) -> dict[str, 
         stmt = pg_insert(WireGuardSubnet).on_conflict_do_nothing(index_elements=["network"])
     elif dialect == "mysql":
         stmt = mysql_insert(WireGuardSubnet).on_duplicate_key_update(network=WireGuardSubnet.network)
-    else:  # SQLite
+    else:
         stmt = insert(WireGuardSubnet).prefix_with("OR IGNORE")
     await db.execute(stmt, values)
 
@@ -492,13 +492,13 @@ async def _lock_subnet_rows(db: AsyncSession, keys: Iterable[str]) -> dict[str, 
         .order_by(WireGuardSubnet.network)
         .execution_options(populate_existing=True)
     )
-    if dialect != "sqlite":  # SQLite serializes writes; FOR UPDATE is a no-op there anyway
+    if dialect != "sqlite":
         stmt = stmt.with_for_update()
     rows = (await db.execute(stmt)).scalars().all()
     return {row.network: row for row in rows}
 
 
-# --- sync (the single trigger) ----------------------------------------------
+
 
 
 async def sync_users_allocations(
@@ -561,7 +561,7 @@ async def sync_users_allocations(
                 continue
             ns = match_namespace(namespaces, *host)
             if ns is None:
-                continue  # foreign/legacy entry: drop, nothing to give back
+                continue
             offset = host[1] - int(ns.subnet.network_address)
             if ns.key in targets and ns.key not in kept and offset_valid(ns, offset):
                 kept[ns.key] = offset
@@ -646,7 +646,7 @@ async def release_allocations_by_user_ids(db: AsyncSession, user_ids: list[int])
     await _release_proxy_settings(db, settings_list)
 
 
-# --- full rebuild (core lifecycle & repair) ---------------------------------
+
 
 
 async def reconcile_wireguard_subnets(db: AsyncSession) -> list[int]:
@@ -659,8 +659,8 @@ async def reconcile_wireguard_subnets(db: AsyncSession) -> list[int]:
     """
     namespaces = wg_namespaces(await get_wg_cores(db))
 
-    # Lock live namespaces up front so sync cannot race the in-memory alloc pass.
-    # Also lock any orphan pool rows we are about to drop.
+
+
     if namespaces:
         orphan_stmt = select(WireGuardSubnet.network).where(WireGuardSubnet.network.not_in(list(namespaces)))
     else:
@@ -677,7 +677,7 @@ async def reconcile_wireguard_subnets(db: AsyncSession) -> list[int]:
 
     used: dict[str, set[int]] = {key: set() for key in namespaces}
     desired: dict[int, list[str]] = {}
-    need_alloc: dict[str, list[int]] = {}  # key -> user_ids (in scan order)
+    need_alloc: dict[str, list[int]] = {}
     for user_id, proxy_settings in user_rows:
         tags = eligible_tags.get(user_id, set())
         targets = {ns.key for ns in namespaces.values() if ns.tags & tags}
@@ -691,7 +691,7 @@ async def reconcile_wireguard_subnets(db: AsyncSession) -> list[int]:
             if ns is None:
                 continue
             offset = host[1] - int(ns.subnet.network_address)
-            # first holder keeps a duplicated IP; later holders get reallocated
+
             if ns.key in targets and ns.key not in kept and offset_valid(ns, offset) and offset not in used[ns.key]:
                 kept[ns.key] = offset
                 used[ns.key].add(offset)
@@ -699,8 +699,8 @@ async def reconcile_wireguard_subnets(db: AsyncSession) -> list[int]:
             need_alloc.setdefault(key, []).append(user_id)
         desired[user_id] = [render_peer_ip(namespaces[key].subnet, offset) for key, offset in sorted(kept.items())]
 
-    # in-memory allocation under the row locks taken above
-    granted: dict[int, dict[str, int]] = {}  # user_id -> {key: offset}
+
+    granted: dict[int, dict[str, int]] = {}
     for key, user_ids in need_alloc.items():
         ns = namespaces[key]
         cursor = 1
@@ -732,7 +732,7 @@ async def reconcile_wireguard_subnets(db: AsyncSession) -> list[int]:
                 if desired[user.id]:
                     _ensure_wireguard_keys(user)
 
-    # rebuild pool rows from the used sets; drop rows for dead namespaces
+
     if used:
         await db.execute(delete(WireGuardSubnet).where(WireGuardSubnet.network.not_in(list(used))))
         rows = await _lock_subnet_rows(db, used)
@@ -749,7 +749,7 @@ async def reconcile_wireguard_subnets(db: AsyncSession) -> list[int]:
     return changed_ids
 
 
-# --- visibility -------------------------------------------------------------
+
 
 
 async def get_subnet_usage(db: AsyncSession, *, free_limit: int = FREE_IPS_LIMIT) -> list[dict]:

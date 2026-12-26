@@ -156,8 +156,8 @@ class AdminDetails(AdminContactInfo):
     note: str | None = None
     role: AdminRoleData | None = None
     permission_overrides: RoleLimits | None = None
-    # Id of the custom-permission API key the request authenticated with. `role.permissions` then holds that
-    # key's permissions, not the admin's. Never serialized.
+
+
     _custom_api_key_id: int | None = PrivateAttr(default=None)
 
     @property
@@ -234,7 +234,7 @@ class AdminModify(BaseModel):
     @field_validator("sub_domain")
     @classmethod
     def validate_sub_domain(cls, value: str | None):
-        # The prefix becomes part of subscription URLs that pages and clients open.
+
         if value and (has_markup_unsafe_chars(value) or re.match(r"(javascript|data|vbscript):", value, re.IGNORECASE)):
             raise ValueError("Subscription domain must be a plain URL prefix, such as https://sub.example.com")
         return value

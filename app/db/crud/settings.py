@@ -36,9 +36,9 @@ def merge_settings_section(stored: dict | None, modify: BaseModel) -> dict:
     return merged
 
 
-# Sections saved by merging the sent fields into the stored ones. The dashboard sends only part of
-# `general`; the other forms send their whole section and clear a value by leaving it out, so those
-# sections are still replaced as a whole.
+
+
+
 MERGED_SECTIONS = frozenset({"general"})
 
 
@@ -49,11 +49,11 @@ async def modify_settings(db: AsyncSession, db_setting: Settings, modify: Settin
             continue
         if key in MERGED_SECTIONS:
             value = merge_settings_section(getattr(db_setting, key), section)
-            # The merged section must still be valid on its own (raises pydantic ValidationError).
+
             type(section).model_validate(value)
         else:
             value = section.model_dump(exclude_none=True)
-        # JSON columns are not mutation tracked: assign a new dict.
+
         setattr(db_setting, key, value)
 
     await db.commit()

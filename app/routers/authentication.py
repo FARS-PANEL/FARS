@@ -38,10 +38,10 @@ from config import auth_settings, runtime_settings
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/admin/token", auto_error=False)
 
-# Owner-level role data given to env admins — full permissions, bypasses all checks
+
 _ENV_ADMIN_ROLE = AdminRoleData(
     is_owner=True,
-    permissions=RolePermissions(),  # is_owner=True bypasses permission checks entirely
+    permissions=RolePermissions(),
     limits=RoleLimits(),
     features=RoleFeatures(),
     access=RoleAccess(),
@@ -129,7 +129,7 @@ async def _get_admin_from_api_key_internal(
 
     new_count = await increment_api_key_usage(db, db_key.id)
     if new_count is None:
-        # The key hit its max_requests limit concurrently; treat as exhausted.
+
         return
     reached_limit = db_key.max_requests is not None and db_key.max_requests > 0 and new_count >= db_key.max_requests
     if reached_limit and db_key.delete_on_limit:
@@ -137,7 +137,7 @@ async def _get_admin_from_api_key_internal(
         await delete_api_key(db, db_key)
         await db.commit()
         await notify_delete_api_key(api_key_resp, db_admin.username, "system (request limit reached)")
-    # Otherwise, once reached, is_usable rejects the key on the next request via is_limited.
+
 
     if with_metrics:
         total_users, reseted_usage = await _build_admin_metrics(db, db_admin.id)
@@ -153,7 +153,7 @@ async def _get_admin_from_api_key_internal(
             )
         role_data = dict(admin.role.model_dump() if admin.role else {})
         role_data["permissions"] = permissions.model_dump()
-        role_data["is_owner"] = False  # API keys are never owner-level
+        role_data["is_owner"] = False
         admin.role = AdminRoleData.model_validate(role_data)
         admin._custom_api_key_id = db_key.id
     return admin
@@ -177,7 +177,7 @@ async def get_admin(db: AsyncSession, token: str) -> AdminDetails | None:
             return None
         return build_admin_details(db_admin)
 
-    # Env admin fallback — no DB record, but username is a known env admin
+
     if payload["admin_id"] is None and payload["username"] in auth_settings.sudoers:
         return AdminDetails(username=payload["username"], role=_ENV_ADMIN_ROLE)
 
@@ -213,7 +213,7 @@ async def get_admin_with_metrics(db: AsyncSession, token: str) -> AdminDetails |
             return None
         return build_admin_details(db_admin, total_users=total_users, reseted_usage=reseted_usage)
 
-    # Env admin fallback — no DB record, but username is a known env admin
+
     if payload["admin_id"] is None and payload["username"] in auth_settings.sudoers:
         return AdminDetails(username=payload["username"], role=_ENV_ADMIN_ROLE)
 
@@ -341,7 +341,7 @@ def require_scope_all(resource: str, action: str):
         except PermissionDenied as e:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
 
-        # Scope check: must be owner or have scope=ALL (or True = no scope restriction)
+
         if not is_scope_all(admin, resource, action):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -371,7 +371,7 @@ async def validate_admin(db: AsyncSession, username: str, password: str) -> Admi
             hashed_password=db_admin.hashed_password,
         )
 
-    # Env admin fallback — only allowed in debug/testing
+
     if not db_admin and auth_settings.sudoers.get(username) == password:
         if not runtime_settings.debug:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="env admin not allowed in production")

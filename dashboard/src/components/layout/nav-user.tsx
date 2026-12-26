@@ -85,9 +85,9 @@ function ProfilePreferences() {
           </DropdownMenuSubContent>
         </DropdownMenuPortal>
       </DropdownMenuSub>
-      {document.documentElement.dataset.premium === 'yes' && (
+      {(
       <DropdownMenuSub>
-        <DropdownMenuSubTrigger>
+        <DropdownMenuSubTrigger data-p7-theme="" disabled={document.documentElement.dataset.premium !== 'yes'}>
           <Palette />
           {({fa:'پس‌زمینه',en:'Background'} as Record<string,string>)[language] ?? 'Background'}
         </DropdownMenuSubTrigger>

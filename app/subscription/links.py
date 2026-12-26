@@ -31,7 +31,7 @@ class StandardLinks(BaseSubscription):
         )
         self.links = []
 
-        # Registry pattern for transport handlers
+
         self.transport_handlers = {
             "grpc": self._transport_grpc,
             "gun": self._transport_grpc,
@@ -47,7 +47,7 @@ class StandardLinks(BaseSubscription):
             "h2": self._transport_tcp,
         }
 
-        # Registry pattern for protocol handlers
+
         self.protocol_handlers = {
             "vmess": self._build_vmess,
             "vless": self._build_vless,
@@ -70,17 +70,17 @@ class StandardLinks(BaseSubscription):
         Add a proxy link using registry pattern.
         No if/else chains - just lookup the handler and call it.
         """
-        # Get protocol handler from registry
+
         handler = self.protocol_handlers.get(inbound.protocol)
         if not handler:
             return
 
-        # Call the handler
+
         link = handler(remark=remark, address=address, inbound=inbound, settings=settings)
         if link:
             self.add_link(link)
 
-    # ========== Transport Handlers (Only receive what they need) ==========
+
 
     def _transport_grpc(self, payload: dict, protocol: str, config: GRPCTransportConfig, path: str):
         """Handle grpc/gun transport - only gets GRPC config"""
@@ -164,7 +164,7 @@ class StandardLinks(BaseSubscription):
         """Handle kcp transport - only gets KCP config"""
         payload["tti"] = config.tti
         payload["mtu"] = config.mtu
-        # KCP header/seed are removed in latest Xray-core; no extra fields needed.
+
 
     def _apply_finalmask(self, payload: dict, protocol: str, inbound: SubscriptionInboundData):
         """Apply finalMask for vmess if needed"""
@@ -181,7 +181,7 @@ class StandardLinks(BaseSubscription):
         """Apply transport settings - uses pre-created config instance"""
         handler = self.transport_handlers.get(inbound.network)
         if handler:
-            # Just use the stored instance, no extraction needed!
+
             handler(payload, protocol, inbound.transport_config, path)
 
     def _apply_tls_settings(self, payload: dict, tls_config: TLSConfig, fragment_settings: dict | None = None):
@@ -190,15 +190,15 @@ class StandardLinks(BaseSubscription):
         payload["sni"] = sni
         payload["fp"] = tls_config.fingerprint
         payload["pcs"] = tls_config.pinned_peer_cert_sha256
-        payload["pinSHA256"] = tls_config.pinned_peer_cert_sha256  # some clients read this property
+        payload["pinSHA256"] = tls_config.pinned_peer_cert_sha256
         payload["vcn"] = ",".join(tls_config.verify_peer_cert_by_name) if tls_config.verify_peer_cert_by_name else ""
         payload["cs"] = tls_config.cipher_suites if tls_config.fingerprint == "unsafe" else ""
 
-        # Use pre-formatted alpn for links (comma-separated string)
+
         if tls_config.alpn_links:
             payload["alpn"] = tls_config.alpn_links
 
-        # Fragment settings (from inbound, not TLS)
+
         if fragment_settings and (xray_fragment := fragment_settings.get("xray")):
             payload["fragment"] = f"{xray_fragment['length']},{xray_fragment['interval']},{xray_fragment['packets']}"
 
@@ -218,11 +218,11 @@ class StandardLinks(BaseSubscription):
         if tls_config.allowinsecure:
             payload["allowInsecure"] = 1
 
-    # ========== Protocol Builders ==========
+
 
     def _build_vmess(self, remark: str, address: str, inbound: SubscriptionInboundData, settings: dict) -> str:
         """Build VMess link"""
-        # Process grpc path
+
         path = self._process_path(inbound)
         host = inbound.transport_config.host if isinstance(inbound.transport_config.host, str) else ""
 
@@ -246,7 +246,7 @@ class StandardLinks(BaseSubscription):
         self._apply_finalmask(payload, "vmess", inbound)
 
         if inbound.tls_config.tls in ("tls", "reality"):
-            # Use stored TLS config instance
+
             self._apply_tls_settings(payload, inbound.tls_config, inbound.fragment_settings)
 
         payload = self._normalize_and_remove_none_values(payload)
@@ -254,10 +254,10 @@ class StandardLinks(BaseSubscription):
 
     def _build_vless(self, remark: str, address: str, inbound: SubscriptionInboundData, settings: dict) -> str:
         """Build VLESS link"""
-        # Process grpc path
+
         path = self._process_path(inbound)
 
-        # Handle vless-route if needed (only affects ID)
+
         id = settings["id"]
         if inbound.vless_route:
             id = self.vless_route(id, inbound.vless_route)
@@ -276,7 +276,7 @@ class StandardLinks(BaseSubscription):
 
         self._apply_finalmask(payload, "vless", inbound)
         if inbound.tls_config.tls in ("tls", "reality"):
-            # Use stored TLS config instance
+
             self._apply_tls_settings(payload, inbound.tls_config, inbound.fragment_settings)
 
         payload = self._normalize_and_remove_none_values(payload)
@@ -284,7 +284,7 @@ class StandardLinks(BaseSubscription):
 
     def _build_trojan(self, remark: str, address: str, inbound: SubscriptionInboundData, settings: dict) -> str:
         """Build Trojan link"""
-        # Process grpc path
+
         path = self._process_path(inbound)
 
         payload = {
@@ -297,7 +297,7 @@ class StandardLinks(BaseSubscription):
 
         self._apply_finalmask(payload, "trojan", inbound)
         if inbound.tls_config.tls in ("tls", "reality"):
-            # Use stored TLS config instance
+
             self._apply_tls_settings(payload, inbound.tls_config, inbound.fragment_settings)
 
         payload = self._normalize_and_remove_none_values(payload)
@@ -328,7 +328,7 @@ class StandardLinks(BaseSubscription):
 
         self._apply_finalmask(payload, "hysteria", inbound)
         if inbound.tls_config.tls in ("tls", "reality"):
-            # Use stored TLS config instance
+
             self._apply_tls_settings(payload, inbound.tls_config, inbound.fragment_settings)
 
         payload = self._normalize_and_remove_none_values(payload)
@@ -342,7 +342,7 @@ class StandardLinks(BaseSubscription):
             return ""
         return components["uri"]
 
-    # ========== Helper Methods ==========
+
 
     def _process_path(self, inbound: SubscriptionInboundData) -> str:
         """Process path for grpc if needed"""

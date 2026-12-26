@@ -1,5 +1,5 @@
-# In this file, we define message templates for Discord notifications.
-# Using templates helps to avoid string concatenation and improves code readability.
+
+
 
 USER_CREATED = {
     "title": "New User Created",

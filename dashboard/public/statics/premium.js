@@ -48,7 +48,22 @@ output{color:var(--red);display:block;text-align:center}#toast{position:absolute
 @media(min-width:850px){.actions button{padding:8px 6px;gap:4px}.mother .columns{display:grid;grid-template-columns:340px minmax(0,1fr);gap:14px;align-items:start}.mother .card{position:sticky;top:0}.stats b{font-size:22px}}
 @media(max-width:390px){header{padding:10px;gap:7px}h2{font-size:14px}.logo{width:35px;height:35px}.card,article{padding:11px}.chips button{font-size:11px;padding:5px 7px}.step{grid-template-columns:29px 1fr 29px}.actions button{padding:7px}.body{padding:10px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
-.wrap{box-sizing:border-box;height:100%!important;max-height:100%!important;border:0!important;border-radius:0!important;padding-inline:max(0px,calc((100vw - 1200px)/2))}.body{flex:1;min-height:0}header{flex:none}:host{--fp-accent:#488bf6;--fp-ring:color-mix(in srgb,var(--fp-accent) 32%,transparent)}.wrap{background-color:#070b16}:host-context(html:not(.dark)) .wrap{background-color:#edf3ff}:is(main,dialog,.wrap){background-image:radial-gradient(ellipse at 95% 0%,#6366f11c,transparent 50%),radial-gradient(ellipse at 0% 40%,#06b6d413,transparent 48%);overflow-wrap:anywhere}:is(.wrap,main,dialog) :is(.card,fieldset,.tools,.graph,.blocks>section,.routes>article,.stats>div){min-width:0;border-radius:16px;border:1px solid var(--fp-ring);background-image:linear-gradient(145deg,#5689ff0e,transparent);box-shadow:inset 0 1px #ffffff12,0 6px 20px #0716330c}.wrap{background-color:#070b16}:host-context(html:not(.dark)) .wrap{background-color:#edf3ff}:is(main,dialog,.wrap) :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),textarea,select){max-width:100%;min-width:0;border-radius:11px}:is(button,a,input,textarea,select):focus-visible{outline:2px solid var(--fp-accent);outline-offset:2px}button:disabled{opacity:.6;cursor:not-allowed}button:is(.primary,[type=submit],[aria-pressed=true]):enabled{color:white;background:linear-gradient(120deg,#1d58ce,#6541cc);box-shadow:0 4px 14px #305ed42a}:is(.bar,.tools,header){gap:8px;min-width:0}.wrap{background-color:#070b16}:host-context(html:not(.dark)) .wrap{background-color:#edf3ff}:is(main,dialog,.wrap) :is(h1,h2,legend){font-weight:700;line-height:1.55;border-inline-start:3px solid var(--fp-accent);padding-inline-start:10px}:is(.scroll,pre){max-width:100%;overflow-x:auto;scrollbar-width:thin}tbody tr:hover{background:#5287fa14}:is(.stats,.graph) strong{font-variant-numeric:tabular-nums}@media(hover:hover) and (prefers-reduced-motion:no-preference){button:enabled{transition:filter .15s,box-shadow .15s}button:enabled:hover{filter:brightness(1.09);box-shadow:0 0 0 2px var(--fp-ring)}}@media(max-width:600px){main .grid{grid-template-columns:minmax(0,1fr)}.tools,.bar{flex-wrap:wrap}main fieldset{margin-inline:0;padding:12px}button:not([hidden]){min-height:36px}dialog input,main input,textarea,select{font-size:16px}.stats>div{overflow-wrap:anywhere}}#routes>article,#blocks>article{background:linear-gradient(145deg,#4488ff12,#8862ff08);border:1px solid var(--fp-ring);border-radius:16px;box-shadow:0 6px 18px #0114360c;min-width:0}#scroll{scrollbar-color:#6484b0 transparent;scrollbar-width:thin}#scroll #cores{border-color:var(--fp-ring);border-radius:12px}#scroll+#footer,main>footer:has(#save){box-shadow:0 -8px 18px #02152e08}@media(max-height:720px){.mother .card{position:static}}.wrap :is(.body,.card,.stats>div){min-width:0;overflow-wrap:anywhere}</style><div class="wrap" dir="rtl"><header><img src="/statics/favicon/fars.svg?v=gated7" alt="" width="44" height="44" style="display:block;flex:none;object-fit:contain;direction:ltr"><div><h2 dir="ltr">FARS PANEL Premium</h2><small id="subtitle"></small></div><button id="close" aria-label="${farsFa()?'بستن':'Close'}">${ic('x')}</button></header><div class="body"></div><div id="toast" role="status"></div></div>`
+@media(max-width:410px){.wrap .stats{grid-template-columns:repeat(2,minmax(0,1fr))}.wrap .body{padding:8px}.wrap header{flex-wrap:wrap}}.wrap{box-sizing:border-box;height:100%!important;max-height:100%!important;border:0!important;border-radius:0!important;padding-inline:max(0px,calc((100% - 1440px)/2))}.body{flex:1;min-height:0}header{flex:none}:host{--fp-accent:#488bf6;--fp-ring:color-mix(in srgb,var(--fp-accent) 32%,transparent)}.wrap{background-color:#070b16}:host-context(html:not(.dark)) .wrap{background-color:#edf3ff}:is(main,dialog,.wrap){background-image:radial-gradient(ellipse at 95% 0%,#6366f11c,transparent 50%),radial-gradient(ellipse at 0% 40%,#06b6d413,transparent 48%);overflow-wrap:anywhere}:is(.wrap,main,dialog) :is(.card,fieldset,.tools,.graph,.blocks>section,.routes>article,.stats>div){min-width:0;border-radius:16px;border:1px solid var(--fp-ring);background-image:linear-gradient(145deg,#5689ff0e,transparent);box-shadow:inset 0 1px #ffffff12,0 6px 20px #0716330c}.wrap{background-color:#070b16}:host-context(html:not(.dark)) .wrap{background-color:#edf3ff}:is(main,dialog,.wrap) :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),textarea,select){max-width:100%;min-width:0;border-radius:11px}:is(button,a,input,textarea,select):focus-visible{outline:2px solid var(--fp-accent);outline-offset:2px}button:disabled{opacity:.6;cursor:not-allowed}button:is(.primary,[type=submit],[aria-pressed=true]):enabled{color:white;background:linear-gradient(120deg,#1d58ce,#6541cc);box-shadow:0 4px 14px #305ed42a}:is(.bar,.tools,header){gap:8px;min-width:0}.wrap{background-color:#070b16}:host-context(html:not(.dark)) .wrap{background-color:#edf3ff}:is(main,dialog,.wrap) :is(h1,h2,legend){font-weight:700;line-height:1.55;border-inline-start:3px solid var(--fp-accent);padding-inline-start:10px}:is(.scroll,pre){max-width:100%;overflow-x:auto;scrollbar-width:thin}tbody tr:hover{background:#5287fa14}:is(.stats,.graph) strong{font-variant-numeric:tabular-nums}@media(hover:hover) and (prefers-reduced-motion:no-preference){button:enabled{transition:filter .15s,box-shadow .15s}button:enabled:hover{filter:brightness(1.09);box-shadow:0 0 0 2px var(--fp-ring)}}@media(max-width:600px){main .grid{grid-template-columns:minmax(0,1fr)}.tools,.bar{flex-wrap:wrap}main fieldset{margin-inline:0;padding:12px}button:not([hidden]){min-height:36px}dialog input,main input,textarea,select{font-size:16px}.stats>div{overflow-wrap:anywhere}}#routes>article,#blocks>article{background:linear-gradient(145deg,#4488ff12,#8862ff08);border:1px solid var(--fp-ring);border-radius:16px;box-shadow:0 6px 18px #0114360c;min-width:0}#scroll{scrollbar-color:#6484b0 transparent;scrollbar-width:thin}#scroll #cores{border-color:var(--fp-ring);border-radius:12px}#scroll+#footer,main>footer:has(#save){box-shadow:0 -8px 18px #02152e08}@media(max-height:720px){.mother .card{position:static}}.wrap :is(.body,.card,.stats>div){min-width:0;overflow-wrap:anywhere}#features{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px;margin-top:12px}
+#features section{background:var(--in);border:1px solid var(--line);border-block-start:3px solid var(--tone);border-radius:14px;padding:10px 12px;min-width:0}
+#features h4{font-size:13px;margin:0 0 5px}
+.benefit{display:flex;align-items:flex-start;gap:8px;padding:7px 0;overflow-wrap:anywhere}
+.benefit+.benefit{border-top:1px solid var(--line)}
+.benefit span{display:flex;color:var(--tone);flex:none;margin-top:3px}
+.benefit svg{width:15px;height:15px}
+.benefit bdi{font-weight:600}
+.benefit small{margin-top:2px;line-height:1.6}
+#features .benefit{position:relative;align-items:flex-start}
+#features .benefit>div{flex:1;min-width:0}
+#features .benefit em{display:inline-block;font:600 10px/1.7 system-ui;padding:0 6px;color:#6842a2;background:#efe4ff;border-radius:9px}
+:host-context(.dark) #features .benefit em{color:#dacbff;background:#35275b}
+#features.free7 .benefit>*{opacity:.62}
+#features.free7 .benefit::before{content:'';position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);z-index:3;display:block;width:24px;height:24px;border-radius:50%;pointer-events:none;background:var(--p7lock,#6244a8) center/15px 15px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='white' fill='none' stroke-width='2' stroke-linecap='round'%3E%3Crect x='5' y='10' width='14' height='11' rx='2'/%3E%3Cpath d='M8 10V7a4 4 0 0 1 8 0v3M12 14v3'/%3E%3C/svg%3E");box-shadow:0 2px 6px #0003}
+</style><div class="wrap" dir="rtl"><header><img src="/statics/favicon/fars.svg?v=gated7" alt="" width="44" height="44" style="display:block;flex:none;object-fit:contain;direction:ltr"><div><h2 dir="ltr">FARS PANEL Premium</h2><small id="subtitle"></small></div><button id="close" aria-label="${farsFa()?'بستن':'Close'}">${ic('x')}</button></header><div class="body"></div><div id="toast" role="status"></div></div>`
 const style=document.createElement('style')
 style.textContent='.master-license-dialog::backdrop{background:#03060ebb;backdrop-filter:blur(5px)}'
 document.head.append(style)
@@ -65,8 +80,12 @@ let last='',owner=false,seq=0,sending=false
 $('.body').innerHTML=`<div class="card" style="text-align:center"><div class="logo" style="margin:2px auto 10px">${ic('shield')}</div><h3 id="state"></h3><small id="desc"></small><div class="meta" hidden></div></div><div class="card" id="benefits"><h3></h3><div id="features"></div></div>
 <form class="card" hidden><label for="key"></label><div class="field">${ic('key')}<input id="key" dir="ltr" type="password" placeholder="FARS-…" autocomplete="off" minlength="10" maxlength="100" required style="padding-inline:40px"></div><button style="margin-top:12px" class="go"></button></form>
 <button id="reload" style="margin:auto"></button>`
+$('#benefits').before($('form'))
 const key=$('#key')
+let shown
+new MutationObserver(()=>{if(shown)display(shown)}).observe(doc,{attributes:true,attributeFilter:['lang','dir']})
 function display(data){
+ shown=data
  const active=data.state==='active'
  owner=!!data.owner
  doc.dataset.premium=active?'yes':'no'
@@ -86,7 +105,31 @@ function display(data){
  $('.meta').innerHTML='<div><small>'+tr('تاریخ انقضا','Expires')+'</small><b>'+(fa()?date(data.expires):new Date(data.expires*1000).toLocaleDateString('en-US'))+'</b><small>'+f(days)+tr(' روز مانده',' days left')+'</small></div><div><small>'+tr('تعداد نصب','Installations')+'</small><b>'+f(data.used)+tr(' از ',' of ')+f(data.installs)+'</b><section class="bar"><i style="width:'+Math.min(100,data.used/data.installs*100)+'%"></i></section></div>'
  }
  $('#benefits h3').textContent=tr('امکانات پریمیوم','Premium features')
- $('#features').innerHTML=[tr('تم‌های پس‌زمینه','Background themes'),tr('میانبرهای حجم و اعتبار ادمین','Admin quota and expiry shortcuts'),tr('مسیریابی خروجی وایرگارد','WireGuard outbound routing')].map(t=>'<div class="flex" style="margin-top:10px"><span style="display:flex;color:'+(active?'var(--green)':'var(--mu)')+'">'+ic(active?'check':'spark')+'</span>'+t+'</div>').join('')
+ const groups=[
+  [tr('ابزارهای پنل','FARS Tools'),'#528af5',[
+   ['FARS Smart Doctor',tr('بررسی سلامت پنل','Panel health checks')],
+   ['FARS Time Machine',tr('تاریخچهٔ تغییرات','Change history')],
+   ['FARS Live Monitor',tr('پایش زندهٔ پنل','Live panel activity')],
+   ['Undo Center',tr('بازگردانی تغییرات قابل لغو','Reverse supported changes')]]],
+  [tr('دستیار و اشتراک‌ها','Assistant & subscriptions'),'#a271ee',[
+   ['FARS AI Premium',tr('دستیار پنل با کلید API خودتان','Panel assistant using your own API key')],
+   ['My Subscription',tr('تنظیم زمان به‌روزرسانی، عنوان و پیام اشتراک','Customize update intervals, profile titles and announcements')],
+   [tr('ربات فروش تلگرام','Telegram sales bot'),tr('مدیریت اشتراک‌ها در تلگرام','Manage subscriptions in Telegram')],
+   [tr('مخفی کردن مصرف','Hide usage'),tr('پنهان کردن اطلاعات مصرف در اشتراک','Hide usage details in subscriptions')]]],
+  [tr('کاربران و ظاهر پنل','Users & appearance'),'#17b89e',[
+   [tr('آی‌پی و دستگاه‌ها','IP and device counts'),tr('تعداد آی‌پی‌های آنلاین و دستگاه‌های ثبت‌شده','Online IPs and registered devices per user')],
+   [tr('میانبرهای ادمین','Admin shortcuts'),tr('تنظیم سریع حجم و مدت اعتبار','Set quotas and expiry dates quickly')],
+   [tr('تم‌های پس‌زمینه','Background themes'),tr('انتخاب رنگ و پس‌زمینهٔ پنل','Choose panel colors and backgrounds')],
+   [tr('حذف تبلیغات','Ad-free panel'),tr('نمایش پنل بدون بنر تبلیغاتی','Hide advertising banners')]]],
+  [tr('مسیریابی ترافیک','Traffic routing'),'#e5a331',[
+   [tr('تقسیم مساوی این‌باندها','Even inbound distribution'),tr('اختصاص یک این‌باند به هر عضو گروه','Assign one inbound to each group member')],
+   ['WireGuard',tr('مسیریابی از طریق خروجی وایرگارد','Route traffic through WireGuard outbounds')],
+   ...['Windscribe','Hotspot Shield','Surfshark','ExpressVPN'].map(name=>[name,tr('نصب، تست و حذف مستقل','Individual installation, testing and removal')])]]
+ ]
+ const vpnNote=tr('نصب انتخابی، تست اتصال و حذف مستقل هر سرویس. اتصال خودکار به اشتراک جداگانه و فایل OpenVPN سازگار نیاز دارد.','Install, test and remove each provider separately. Automatic mode requires a separate provider subscription and compatible OpenVPN profile.')
+ $('#features').classList.toggle('free7',!active)
+ $('#features').innerHTML=groups.map(([title,tone,rows])=>'<section style="--tone:'+tone+'"><h4>'+title+'</h4>'+rows.map(([name,detail])=>'<div class="benefit"><span aria-hidden="true">'+ic(active?'check':'spark')+'</span><div><bdi>'+name+'</bdi> <em>'+tr('پریمیوم','Premium')+'</em><small>'+detail+'</small></div></div>').join('')+'</section>').join('')
+ const info=document.createElement('small');info.textContent=vpnNote;$('#features').lastElementChild.append(info)
  $('form').hidden=!owner||active
  $('label').textContent=tr('کلید لایسنس','License key')
  $('.go').innerHTML=ic('key')+tr('فعال‌سازی پریمیوم','Activate Premium')
@@ -139,4 +182,97 @@ new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=
 })}).observe(document.body,{childList:true,subtree:true})
 refresh()
 setInterval(()=>{if(!document.hidden&&token()&&!key.value)refresh()},60000)
+})()
+
+;(()=>{
+const html=document.documentElement
+const style=document.createElement('style')
+style.textContent=`
+:root{--p7word:"Premium";--p7ink:#7041b5;--p7bg:#f4eaff;--p7lock:#663fb2}
+:root[lang^=fa],:root[dir=rtl]{--p7word:"پریمیوم"}
+:root.dark{--p7ink:#d7c5ff;--p7bg:#322653;--p7lock:#493579}
+[data-p7]{position:relative;min-width:0}
+[data-p7]::after{content:var(--p7word);display:inline-flex!important;align-items:center;font:600 10px/1.6 system-ui;color:var(--p7ink)!important;background:var(--p7bg);border-radius:8px;padding:1px 5px;margin-inline-start:auto;flex:none;white-space:nowrap;letter-spacing:normal}
+[data-p7][data-p7-off]>*{opacity:.52}
+[data-p7][data-p7-off]::after{opacity:.78}
+[data-p7][data-p7-off]::before{content:'';position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);z-index:3;display:block;width:24px;height:24px;border-radius:50%;pointer-events:none;background:var(--p7lock,#6244a8) center/15px 15px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='white' fill='none' stroke-width='2' stroke-linecap='round'%3E%3Crect x='5' y='10' width='14' height='11' rx='2'/%3E%3Cpath d='M8 10V7a4 4 0 0 1 8 0v3M12 14v3'/%3E%3C/svg%3E");box-shadow:0 2px 6px #0003}
+[data-p7-preview]{display:flex;align-items:center;gap:7px;min-height:34px;padding:5px 7px;width:100%;border:0;border-radius:9px;color:inherit;background:transparent;font:inherit;font-size:13px;text-align:start;flex:none}
+[data-p7-preview] b{font-size:15px;color:var(--p7ink)}
+[data-p7-preview] span{overflow-wrap:anywhere}
+[data-p7-suite] summary{cursor:pointer;list-style:none;padding:6px;display:flex;align-items:center;gap:7px;font-size:13px}
+[data-p7-suite] button{padding-inline-start:15px}
+[data-p7-suite] summary:before{content:'⌄';color:var(--p7ink)}
+[data-p7-suite][open] summary:before{content:'⌃'}
+[data-p7].fp-admin-quick::after,[data-p7].fars-counts::after{grid-column:1/-1;grid-row:1;justify-self:end}
+html body .fp-admin-quick[data-p7],html body .fars-counts[data-p7]{display:grid!important}
+html body button.fp-split[data-p7],html body [data-post137-only=privacy][data-p7]{display:flex!important}
+html body .fars-counts[data-p7-off] b,html body .fars-counts[data-p7-off] strong{visibility:hidden}
+[data-p7][data-tool]{gap:5px!important;font-size:12px}
+[data-p7][data-tool] span{white-space:normal;line-height:1.35}
+[data-p7][data-farsai] span{white-space:nowrap}
+[data-p7][data-fsales] span{white-space:normal}
+[data-p7].fp-split,[data-p7][data-post137-only]{flex-wrap:wrap}
+[data-p7].fp-split strong,[data-p7][data-post137-only]>div:first-child{min-width:120px;flex:1}
+[data-p7-admin]>div{min-width:0;flex:1}
+[data-p7][data-p7-off]::before{opacity:1!important}
+[data-p7][data-p7-off]{cursor:not-allowed}
+[data-p7].fp-admin-quick[data-p7-off] button{opacity:.42}
+[data-p7][data-p7-preview] span{font-size:12px}
+[data-p7][data-p7-preview]{min-width:0;line-height:1.5}
+[data-p7].fp-split::after,[data-p7][data-post137-only]::after{order:-1}
+`
+document.head.append(style)
+let scheduled=false
+function mark(el,locked){
+ if(!el.hasAttribute('data-p7'))el.setAttribute('data-p7','')
+ if(locked!==el.hasAttribute('data-p7-off')){
+  el.toggleAttribute('data-p7-off',locked)
+  if(locked){if(!el.inert){el.inert=true;el.dataset.p7Inert='1'}}
+  else if(el.dataset.p7Inert){el.inert=false;delete el.dataset.p7Inert}
+ }
+}
+function draw(){
+ scheduled=false
+ const paid=html.dataset.premium==='yes'
+ const fa=/^fa/i.test(html.lang||localStorage.i18nextLng)
+ const owner=!!document.querySelector('.master-entry')
+ const free=html.dataset.premium==='no'&&!!localStorage.token
+ if(!free||!owner)document.querySelectorAll('[data-p7-stub]').forEach(x=>x.remove())
+ for(const el of document.querySelectorAll('[data-farsai],[data-fsales],[data-suite] [data-tool],[data-personal=sub],.fp-admin-quick,button.fp-split,.fars-counts,[data-post137-only=privacy],[data-p7-admin],[data-p7-theme]')){
+  mark(el,!paid)
+ }
+ if(!free||!owner)return
+ function stub(parent,key,name,icon,ref,after=false){
+   let el=parent.querySelector('[data-p7-preview="'+key+'"]')
+   if(!el){
+    el=document.createElement('button');el.type='button';el.disabled=true;el.dataset.p7Preview=key;el.dataset.p7Stub=''
+    el.innerHTML='<b aria-hidden="true"></b><span dir="auto"></span>'
+    el.firstChild.textContent=icon
+    if(ref){if(after)ref.after(el);else ref.before(el)}else parent.append(el)
+    mark(el,true)
+   }
+   if(el.lastChild.textContent!==name)el.lastChild.textContent=name
+   return el
+ }
+ for(const menu of document.querySelectorAll('[data-sidebar=content],.fp-pop.aspect-square')){
+   const license=menu.querySelector('.master-entry')
+   if(license){
+    const ai=menu.querySelector('[data-farsai]')||stub(menu,'ai','FARS AI','✦',license,true)
+    if(!menu.querySelector('[data-suite],[data-p7-suite]')){
+     const group=document.createElement('details')
+     group.dataset.p7Suite='';group.dataset.p7Stub=''
+     group.innerHTML='<summary data-p7>FARS Tools</summary>'
+     ;['FARS Smart Doctor','FARS Time Machine','FARS Live Monitor','Undo Center'].forEach((name,i)=>stub(group,'t'+i,name,['✚','◷','∿','↶'][i]))
+     ai.after(group)
+    }
+   }
+   const bot=menu.querySelector('a[href*="tool=domain-home"]')
+   if(bot&&!menu.querySelector('[data-fsales]'))stub(menu,'bot',fa?'ربات فروش تلگرام':'Telegram sales bot','✦',bot,true)
+   const notices=menu.querySelector('a[data-sidebar=menu-sub-button][href$="/notifications"]')
+   if(notices&&!menu.querySelector('[data-personal=sub]'))stub(menu,'sub',fa?'اشتراک من':'My Subscription','▤',notices.closest('li')||notices)
+ }
+}
+function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(draw)}}
+new MutationObserver(schedule).observe(html,{subtree:true,childList:true,attributes:true,attributeFilter:['data-premium','lang','data-post137']})
+schedule()
 })()

@@ -11,11 +11,11 @@ from app.utils.logger import get_logger
 
 logger = get_logger("admin-sync")
 
-# Users per ID-ordered page when a role policy change is applied to existing users.
+
 ROLE_SYNC_BATCH_SIZE = 500
 
 _role_sync_locks: dict[int, asyncio.Lock] = {}
-# Keeps background reconciliations referenced until they finish.
+
 _role_sync_tasks: set[asyncio.Task] = set()
 
 

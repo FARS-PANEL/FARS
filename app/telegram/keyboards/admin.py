@@ -45,7 +45,7 @@ class AdminPanel(InlineKeyboardBuilder):
         can_read_nodes = _has_permission(admin, "nodes", "reconnect")
         can_read_users = _has_permission(admin, "users", "read")
         can_create_users = _has_permission(admin, "users", "create")
-        # bulk_actions requires scope=all on users.update
+
         can_bulk = is_scope_all(admin, "users", "update") if admin else False
 
         if can_read_nodes:

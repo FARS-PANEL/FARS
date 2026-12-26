@@ -21,7 +21,7 @@ HASHED_ASSET_RE = re.compile(r".+-[A-Za-z0-9_-]{6,}\.[A-Za-z0-9]+$")
 
 class DashboardStaticFiles(StaticFiles):
     async def get_response(self, path, scope):
-        # Only redirect dashboard entry pages. API, assets and subscriptions stay independent.
+
         if (dashboard_settings.url_prefix and self.html and path in (".", "", "index.html")
                 and scope["method"] in ("GET", "HEAD")
                 and not dashboard_settings.matches_host(Headers(scope=scope).get("host", ""))):

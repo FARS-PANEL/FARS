@@ -48,9 +48,9 @@ def database_pool_summary(settings: DatabaseSettings, process_count: int = 1) ->
 engine = create_async_engine(database_settings.url, **build_engine_options(database_settings))
 
 if database_settings.is_sqlite:
-    # WAL mode lets readers proceed concurrently with the single writer, preventing
-    # "database is locked" errors under async workloads. busy_timeout makes SQLite
-    # retry for up to 5 s on a locked write instead of failing immediately.
+
+
+
     @event.listens_for(engine.sync_engine, "connect")
     def _set_sqlite_pragmas(dbapi_conn, _connection_record):
         cursor = dbapi_conn.cursor()
@@ -64,9 +64,9 @@ elif database_settings.is_mysql:
         if getattr(connection.dialect, "is_mariadb", False):
             raise RuntimeError("FARS PANEL requires a MySQL server.")
 
-    # GROUP_CONCAT output is cut at group_concat_max_len (1024 bytes by default on
-    # MySQL); node payloads join every inbound tag of a user with it. 16 MiB is
-    # far more than any user's tag list and valid on MySQL and MariaDB.
+
+
+
     @event.listens_for(engine.sync_engine, "connect")
     def _set_mysql_session(dbapi_conn, _connection_record):
         cursor = dbapi_conn.cursor()
@@ -82,9 +82,9 @@ async def begin_immediate_if_sqlite(db: AsyncSession) -> None:
     if db.bind is None or db.bind.dialect.name != "sqlite":
         return
 
-    # Authentication and validation can leave a read-only implicit transaction
-    # open on the request-scoped session. End it before acquiring SQLite's single
-    # writer slot; otherwise BEGIN IMMEDIATE would be nested and fail.
+
+
+
     if db.in_transaction():
         await db.rollback()
     await db.execute(text("BEGIN IMMEDIATE"))
@@ -105,7 +105,7 @@ class Base(DeclarativeBase, MappedAsDataclass, AsyncAttrs):
     metadata = metadata
 
 
-class GetDB:  # Context Manager
+class GetDB:
     def __init__(self):
         self.db = SessionLocal()
 
@@ -115,18 +115,18 @@ class GetDB:  # Context Manager
     async def __aexit__(self, exc_type, exc_value, traceback):
         try:
             if exc_type is not None:
-                # Rollback on any exception
+
                 await self.db.rollback()
         except Exception:
             pass
         finally:
-            # Always close the session to return connection to pool
+
             try:
                 await self.db.close()
             except Exception:
                 pass
 
 
-async def get_db():  # Dependency
+async def get_db():
     async with GetDB() as db:
         yield db

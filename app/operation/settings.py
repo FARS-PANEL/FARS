@@ -20,8 +20,8 @@ class SettingsOperation(BaseOperation):
     async def reset_services(old_settings: SettingsSchema, new_settings: SettingsSchema):
         if new_settings.telegram != old_settings.telegram:
             await startup_telegram_bot()
-        # When webhooks are disabled, send_notifications() already returns early
-        # Pending webhook notifications will be processed when webhooks are re-enabled
+
+
         if old_settings.notification_settings.proxy_url != new_settings.notification_settings.proxy_url:
             await define_client()
 
@@ -40,7 +40,7 @@ class SettingsOperation(BaseOperation):
         if modify.general and modify.general.custom_variables is not None:
             subscription = modify.subscription or Subscription.model_validate(db_settings.subscription)
             modify.subscription = subscription.model_copy(update={"custom_variables": modify.general.custom_variables})
-            # Rebuilt from the sent fields only, so the stored general section keeps the rest
+
             modify.general = General.model_validate(
                 modify.general.model_dump(exclude_unset=True, exclude={"custom_variables"})
             )
@@ -54,7 +54,7 @@ class SettingsOperation(BaseOperation):
             new_settings.general.custom_variables = new_settings.subscription.custom_variables
 
         await refresh_caches()
-        # Publish settings update via NATS (all workers will refresh their caches)
+
         await router.publish(MessageTopic.SETTING, {"action": "refresh"})
         asyncio.create_task(self.reset_services(old_settings, new_settings))
 

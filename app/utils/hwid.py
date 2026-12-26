@@ -25,7 +25,7 @@ def resolve_effective_hwid_settings(
     if mode == HWIDMode.USE_GLOBAL:
         return global_hwid
 
-    # mode == override: merge role values with global fallback
+
     return HWIDSettings(
         enabled=True,
         forced=role_hwid.forced,

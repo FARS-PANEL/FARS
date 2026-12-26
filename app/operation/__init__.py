@@ -132,12 +132,12 @@ class BaseOperation:
                 if not end_date:
                     end_date = dt.now(UTC)
 
-            # Validate that start and end have the same timezone
+
             if start_date and end_date:
                 if start_date.tzinfo != end_date.tzinfo:
                     await self.raise_error(message="Start and end dates must have the same timezone", code=400)
 
-                # Compare dates (SQLAlchemy handles timezone conversion)
+
                 if end_date < start_date:
                     await self.raise_error(message="Start date must be before end date", code=400)
 
@@ -339,7 +339,7 @@ class BaseOperation:
         if missing_ids:
             await self.raise_error("Group not found", 404)
 
-        # Preserve the requested order and duplicate semantics.
+
         return [groups_by_id[group_id] for group_id in requested_group_ids]
 
     async def get_validated_user_template(self, db: AsyncSession, template_id: int) -> UserTemplate:

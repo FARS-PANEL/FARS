@@ -256,7 +256,7 @@ async def update_admin(db: AsyncSession, db_admin: Admin, modified_admin: AdminM
         db_admin.last_status_change = datetime.now(UTC)
     if modified_admin.data_limit is not None:
         db_admin.data_limit = modified_admin.data_limit if modified_admin.data_limit > 0 else None
-        # Recompute limited/active based on new data_limit — never touch disabled
+
         if db_admin.status != AdminStatus.disabled:
             should_be_limited = (
                 db_admin.data_limit is not None
@@ -267,7 +267,7 @@ async def update_admin(db: AsyncSession, db_admin: Admin, modified_admin: AdminM
             if db_admin.status != new_status:
                 db_admin.status = new_status
                 db_admin.last_status_change = datetime.now(UTC)
-        # Re-arm the usage warnings that are above the usage under the new limit.
+
         usage_percentage = db_admin.used_traffic * 100 / db_admin.data_limit if db_admin.data_limit else 0
         await delete_admin_notification_reminders(db, db_admin.id, ReminderType.data_usage, usage_percentage)
     if modified_admin.password is not None:
@@ -473,14 +473,14 @@ async def get_admins(
     if load_role:
         stmt = stmt.options(selectinload(Admin.role))
 
-    # For non-compact path, eagerly load users and usage_logs to avoid N+1 queries
+
     if not compact:
         stmt = stmt.options(
             selectinload(Admin.users),
             selectinload(Admin.usage_logs),
         )
 
-    # Apply filters consistently
+
     if params.ids:
         stmt = stmt.where(Admin.id.in_(params.ids))
     if params.usernames:
@@ -492,11 +492,11 @@ async def get_admins(
 
     stmt = stmt.where(_admin_visibility(actor))
 
-    # Apply sorting
+
     if params.sort:
         stmt = stmt.order_by(*[_build_admin_sort_clause(sort_option) for sort_option in params.sort])
 
-    # Apply pagination
+
     if params.offset is not None:
         stmt = stmt.offset(params.offset)
     if params.limit is not None:
@@ -508,7 +508,7 @@ async def get_admins(
         for admin, total_users, reseted_usage in rows:
             admins.append(build_admin_details(admin, total_users=total_users, reseted_usage=reseted_usage))
     else:
-        # users, usage_logs, and role already eagerly loaded via selectinload above
+
         admins = list((await db.execute(stmt)).unique().scalars().all())
 
     if return_with_count:
@@ -546,11 +546,11 @@ async def get_admins_simple(
     if query.sort:
         stmt = stmt.order_by(*[_build_admin_simple_sort_clause(sort_option) for sort_option in query.sort])
 
-    # Get count BEFORE pagination (always)
+
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total = (await db.execute(count_stmt)).scalar() or 0
 
-    # Apply pagination or safety limit
+
     if not query.all:
         if query.offset is not None:
             stmt = stmt.offset(query.offset)
@@ -559,7 +559,7 @@ async def get_admins_simple(
     else:
         stmt = stmt.limit(10000)
 
-    # Execute and return
+
     result = await db.execute(stmt)
     rows = result.all()
 
@@ -632,7 +632,7 @@ async def bulk_create_admin_notification_reminders(db: AsyncSession, reminder_da
     if not reminder_data:
         return []
 
-    # De-duplicate input list to preserve only the first occurrence
+
     seen_input = set()
     unique_reminder_data = []
     for data in reminder_data:
@@ -644,10 +644,10 @@ async def bulk_create_admin_notification_reminders(db: AsyncSession, reminder_da
     admin_ids = {d["admin_id"] for d in unique_reminder_data}
     types = {d["type"] for d in unique_reminder_data}
 
-    # Lock the Admin rows to serialize reminder checks/creation for these admins
+
     await db.execute(select(Admin.id).where(Admin.id.in_(list(admin_ids))).with_for_update())
 
-    # Fetch existing reminders that match these criteria
+
     stmt = select(AdminNotificationReminder).where(
         AdminNotificationReminder.admin_id.in_(list(admin_ids)),
         AdminNotificationReminder.type.in_(list(types)),
@@ -779,7 +779,7 @@ async def reset_admin_usage(db: AsyncSession, db_admin: Admin) -> Admin:
     db.add(usage_log)
     db_admin.used_traffic = 0
 
-    # After reset, used_traffic = 0 so the admin is no longer limited
+
     if db_admin.status == AdminStatus.limited:
         db_admin.status = AdminStatus.active
         db_admin.last_status_change = datetime.now(UTC)
@@ -816,10 +816,10 @@ async def get_admin_usages(
     Returns:
         UserUsageStatsList: Aggregated usage data for each period.
     """
-    # Build truncation expression with timezone support
+
     trunc_expr = _build_trunc_expression(db, period, NodeUserUsage.created_at, start=start)
 
-    # Filter using UTC timestamps (DB stores naive UTC) from first complete bucket
+
     start_utc = get_complete_period_start_for_filter(start, period)
     end_utc = to_utc_for_filter(end)
     conditions = [
@@ -869,7 +869,7 @@ async def get_admin_usages(
         row_dict = dict(row)
         node_id_val = row_dict.pop("node_id", node_id)
 
-        # Attach timezone info to period_start
+
         attach_timezone_to_period_start(row_dict, start.tzinfo, dialect)
         if node_id_val not in stats:
             stats[node_id_val] = []
@@ -942,9 +942,9 @@ async def remove_admins(db: AsyncSession, admin_ids: list[int]) -> None:
     if not admin_ids:
         return
 
-    # SQLite runs without foreign key enforcement, so ON DELETE CASCADE never fires there, and it can hand
-    # a freed id to the next admin. Delete every admin-owned row here, or a leftover passkey signs in as
-    # whoever gets the id next.
+
+
+
     await db.execute(update(User).where(User.admin_id.in_(admin_ids)).values(admin_id=None))
     await db.execute(delete(APIKey).where(APIKey.admin_id.in_(admin_ids)))
     await db.execute(delete(AdminPasskey).where(AdminPasskey.admin_id.in_(admin_ids)))

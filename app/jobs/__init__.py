@@ -10,7 +10,7 @@ for file in modules:
     if name.startswith("_"):
         continue
 
-    # Load job modules under the proper package path so multiprocessing pickling works
+
     module_name = f"{__name__}.{name}"
     spec = importlib.util.spec_from_file_location(module_name, file)
     module = importlib.util.module_from_spec(spec)

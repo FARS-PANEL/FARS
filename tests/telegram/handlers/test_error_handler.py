@@ -53,4 +53,4 @@ async def test_handle_exception_escapes_the_error_in_messages_only(fake_message,
         exception=ValueError("Group VIP <EU> is disabled"),
     )
     await error_handler.handle_exception(event, state=None)
-    assert callback.answer.await_args.args[0] == "❌ Error: Group VIP <EU> is disabled"  # alerts are plain text
+    assert callback.answer.await_args.args[0] == "❌ Error: Group VIP <EU> is disabled"

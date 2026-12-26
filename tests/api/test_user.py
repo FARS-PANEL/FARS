@@ -1371,8 +1371,8 @@ def test_user_subscription_body_start_placement_moves_headers_into_body(access_t
     assert update_response.status_code == status.HTTP_200_OK
     assert update_response.json()["subscription"]["header_placement"] == "body_start"
 
-    # tests/api mocks app.settings.get_settings to a static snapshot (see conftest.mock_settings),
-    # so runtime subscription generation doesn't observe the PUT above; mirror it in the snapshot.
+
+
     original_header_placement = mock_settings["subscription"].get("header_placement", "header")
     mock_settings["subscription"]["header_placement"] = "body_start"
 
@@ -1572,7 +1572,7 @@ def test_xray_subscription_includes_wireguard_outbound(access_token):
 
 
 def test_xray_subscription_uses_host_specific_template_override(access_token):
-    # Use a unique inbound tag so other tests' hosts can't affect config count.
+
     unique_inbound = unique_name("xray_override_inbound")
     core = create_core(
         access_token,
@@ -1644,7 +1644,7 @@ def test_xray_subscription_uses_host_specific_template_override(access_token):
 
 
 def test_xray_subscription_template_override_isolated_per_host(access_token):
-    # Use a unique inbound tag so other tests' hosts can't affect config count.
+
     unique_inbound = unique_name("xray_isolated_inbound")
     core = create_core(
         access_token,
@@ -1895,11 +1895,11 @@ def test_user_can_be_assigned_to_multiple_wireguard_interfaces(access_token):
     user = create_user(access_token, group_ids=[group["id"]], payload={"username": unique_name("wg_multi_user")})
 
     try:
-        # One allocation per subnet: a distinct peer address on each WG interface
+
         peer_ips = user["proxy_settings"]["wireguard"]["peer_ips"]
 
         assert isinstance(peer_ips, list)
-        # .1 is the server on both interfaces, so the first user gets .2 in each subnet
+
         assert sorted(peer_ips) == ["10.30.10.2/32", "10.40.10.2/32"]
 
         links_response = client.get(f"{user['subscription_url']}/links")
@@ -1912,7 +1912,7 @@ def test_user_can_be_assigned_to_multiple_wireguard_interfaces(access_token):
             parsed = urlsplit(line.strip())
             links_by_endpoint[f"{parsed.hostname}:{parsed.port}"] = parse_qs(parsed.query)
 
-        # each interface's config only carries the peer IP from its own subnet
+
         assert links_by_endpoint[f"{first_endpoint}:51820"]["address"] == ["10.30.10.2/32"]
         assert links_by_endpoint[f"{second_endpoint}:51821"]["address"] == ["10.40.10.2/32"]
 
@@ -1933,7 +1933,7 @@ def test_user_can_be_assigned_to_multiple_wireguard_interfaces(access_token):
                     actual_endpoints.add(endpoint)
         assert actual_endpoints == expected_endpoints
 
-        # Test no-op update preserves allocated peer_ips
+
         update_response = client.put(
             f"/api/user/{user['username']}",
             headers=auth_headers(access_token),
@@ -2153,8 +2153,8 @@ def test_user_put_back_on_hold_ignores_earlier_traffic(access_token):
                 },
             )
             try:
-                # It connected while on hold and was disabled before the review activated it. Whole seconds, a few
-                # seconds back: MySQL DATETIME drops fractions, and the later edit must still land after it.
+
+
                 seen_at = (datetime.now(UTC) - timedelta(seconds=3)).replace(microsecond=0)
                 set_user_online_at(user["username"], seen_at)
                 response = client.put(
@@ -2166,8 +2166,8 @@ def test_user_put_back_on_hold_ignores_earlier_traffic(access_token):
 
                 data = _put_user_back_on_hold(access_token, user, how)
                 assert data["status"] == "on_hold", how
-                # The last-online time is kept, but going back on hold counts as an edit, so only traffic
-                # after it may start the user's period or stop the on-hold timeout.
+
+
                 assert datetime.fromisoformat(data["online_at"]) == seen_at, how
                 assert data["edit_at"] is not None and datetime.fromisoformat(data["edit_at"]) > seen_at, how
             finally:
@@ -2233,7 +2233,7 @@ def test_reset_user_usage_only_cleans_chart_data_when_enabled(access_token, monk
             )
             await session.commit()
 
-    # API tests serve the cached settings getters from a fixed row, so the setting is served from memory here
+
     def set_clean_chart_data(value: bool) -> None:
         general = General(usage=UsageSettings(reset_usage_clean_chart_data=value))
 
@@ -2567,7 +2567,7 @@ def test_parallel_creates_respect_role_max_users(access_token, mode):
         url, limit_error = "/api/users/bulk/from_template", "Bulk create would exceed user limit (1)"
         payloads = [{"count": 1, "strategy": "random", "user_template_id": template["id"]} for _ in range(8)]
 
-    # Independent connections, so the requests really race on the quota check.
+
     racing_engine = create_async_engine(
         DATABASE_URL, poolclass=NullPool, connect_args={"timeout": 30} if IS_SQLITE else {}
     )
@@ -2688,7 +2688,7 @@ def test_role_allowed_group_ids_blocks_assigning_unknown_group_by_id(access_toke
         assert modify_forbidden.status_code == status.HTTP_404_NOT_FOUND
         assert modify_forbidden.json()["detail"] == "Group not found"
 
-        # Owner-created user may already have a forbidden group; admin can keep it, but not add another.
+
         mixed_user = create_user(
             access_token,
             group_ids=[allowed_group["id"], forbidden_group["id"]],
@@ -3197,7 +3197,7 @@ def test_bulk_apply_template_resets_usage_of_every_user(access_token):
             return (await session.execute(select(func.coalesce(func.max(UserUsageResetLogs.id), 0)))).scalar_one()
 
     async def _reset_logs(after_id: int):
-        # SQLite reuses user ids and keeps reset logs of deleted users, so only look at logs this request wrote
+
         async with TestSession() as session:
             rows = await session.execute(
                 select(UserUsageResetLogs.user_id, UserUsageResetLogs.used_traffic_at_reset).where(
@@ -3230,7 +3230,7 @@ def test_bulk_apply_template_resets_usage_of_every_user(access_token):
         cleanup_groups(access_token, core, groups)
 
 
-# Tests for /api/users/simple endpoint
+
 
 
 def test_get_users_simple_basic(access_token):
@@ -3238,28 +3238,28 @@ def test_get_users_simple_basic(access_token):
     core, groups = setup_groups(access_token, 1)
     created_usernames = []
     try:
-        # Create 3 users
+
         for i in range(3):
             user = create_user(access_token, username=unique_name(f"user_{i}"))
             created_usernames.append(user["username"])
 
-        # Execute
+
         response = client.get(
             "/api/users/simple",
             headers={"Authorization": f"Bearer {access_token}"},
         )
 
-        # Assert
+
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
         assert "users" in data
         assert "total" in data
 
-        # Check that each user has only id and username
+
         for user in data["users"]:
             assert set(user.keys()) == {"id", "username"}
 
-        # Check all created usernames are present
+
         response_usernames = [u["username"] for u in data["users"]]
         for username in created_usernames:
             assert username in response_usernames
@@ -3274,20 +3274,20 @@ def test_get_users_simple_search(access_token):
     core, groups = setup_groups(access_token, 1)
     created_usernames = []
     try:
-        # Create 3 users with specific names
+
         user1 = create_user(access_token, username="test_search_alice")
         user2 = create_user(access_token, username="test_search_bob")
         user3 = create_user(access_token, username="test_search_CHARLIE")
         created_usernames = [user1["username"], user2["username"], user3["username"]]
 
-        # Execute search for "alice"
+
         response = client.get(
             "/api/users/simple",
             headers={"Authorization": f"Bearer {access_token}"},
             params={"search": "alice"},
         )
 
-        # Assert
+
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
         assert len(data["users"]) >= 1
@@ -3303,23 +3303,23 @@ def test_get_users_simple_sort_ascending(access_token):
     core, groups = setup_groups(access_token, 1)
     created_usernames = []
     try:
-        # Create 3 users with specific names for ordering
+
         user1 = create_user(access_token, username="user_c_sort")
         user2 = create_user(access_token, username="user_a_sort")
         user3 = create_user(access_token, username="user_b_sort")
         created_usernames = [user1["username"], user2["username"], user3["username"]]
 
-        # Execute with ascending sort
+
         response = client.get(
             "/api/users/simple",
             headers={"Authorization": f"Bearer {access_token}"},
             params={"sort": "username"},
         )
 
-        # Assert
+
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
-        # Find our created users in the response
+
         our_users = [u for u in data["users"] if u["username"] in created_usernames]
         our_usernames = [u["username"] for u in our_users]
         assert our_usernames == sorted(created_usernames)
@@ -3334,23 +3334,23 @@ def test_get_users_simple_sort_descending(access_token):
     core, groups = setup_groups(access_token, 1)
     created_usernames = []
     try:
-        # Create 3 users with specific names for ordering
+
         user1 = create_user(access_token, username="user_a_desc")
         user2 = create_user(access_token, username="user_b_desc")
         user3 = create_user(access_token, username="user_c_desc")
         created_usernames = [user1["username"], user2["username"], user3["username"]]
 
-        # Execute with descending sort
+
         response = client.get(
             "/api/users/simple",
             headers={"Authorization": f"Bearer {access_token}"},
             params={"sort": "-username"},
         )
 
-        # Assert
+
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
-        # Find our created users in the response
+
         our_users = [u for u in data["users"] if u["username"] in created_usernames]
         our_usernames = [u["username"] for u in our_users]
         assert our_usernames == sorted(created_usernames, reverse=True)
@@ -3365,26 +3365,26 @@ def test_get_users_simple_pagination(access_token):
     core, groups = setup_groups(access_token, 1)
     created_usernames = []
     try:
-        # Create 5 users
+
         for i in range(5):
             user = create_user(access_token, username=unique_name(f"user_pag_{i}"))
             created_usernames.append(user["username"])
 
-        # Execute first request
+
         response1 = client.get(
             "/api/users/simple",
             headers={"Authorization": f"Bearer {access_token}"},
             params={"offset": 0, "limit": 2},
         )
 
-        # Execute second request
+
         response2 = client.get(
             "/api/users/simple",
             headers={"Authorization": f"Bearer {access_token}"},
             params={"offset": 2, "limit": 2},
         )
 
-        # Assert
+
         assert response1.status_code == status.HTTP_200_OK
         assert response2.status_code == status.HTTP_200_OK
         data1 = response1.json()
@@ -3393,7 +3393,7 @@ def test_get_users_simple_pagination(access_token):
         assert len(data1["users"]) == 2
         assert len(data2["users"]) == 2
 
-        # Check no overlap
+
         usernames1 = {u["username"] for u in data1["users"]}
         usernames2 = {u["username"] for u in data2["users"]}
         assert len(usernames1 & usernames2) == 0
@@ -3408,19 +3408,19 @@ def test_get_users_simple_skip_pagination(access_token):
     core, groups = setup_groups(access_token, 1)
     created_usernames = []
     try:
-        # Create 10 users
+
         for i in range(10):
             user = create_user(access_token, username=unique_name(f"user_all_{i}"))
             created_usernames.append(user["username"])
 
-        # Execute with all=true
+
         response = client.get(
             "/api/users/simple",
             headers={"Authorization": f"Bearer {access_token}"},
             params={"all": "true"},
         )
 
-        # Assert
+
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
         assert "users" in data
@@ -3437,19 +3437,19 @@ def test_get_users_simple_empty_search(access_token):
     core, groups = setup_groups(access_token, 1)
     created_usernames = []
     try:
-        # Create 2 users
+
         user1 = create_user(access_token, username="known_user_1")
         user2 = create_user(access_token, username="known_user_2")
         created_usernames = [user1["username"], user2["username"]]
 
-        # Execute search for non-existent user
+
         response = client.get(
             "/api/users/simple",
             headers={"Authorization": f"Bearer {access_token}"},
             params={"search": "nonexistent_xyz_12345"},
         )
 
-        # Assert
+
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
         assert data["total"] == 0
@@ -3462,14 +3462,14 @@ def test_get_users_simple_empty_search(access_token):
 
 def test_get_users_simple_invalid_sort(access_token):
     """Test error handling for invalid sort parameter."""
-    # Execute with invalid sort
+
     response = client.get(
         "/api/users/simple",
         headers={"Authorization": f"Bearer {access_token}"},
         params={"sort": "invalid_field_xyz"},
     )
 
-    # Assert
+
     assert response.status_code == status.HTTP_400_BAD_REQUEST
 
 
@@ -3478,7 +3478,7 @@ def test_get_users_simple_search_and_sort(access_token):
     _core, _groups = setup_groups(access_token, 1)
     created_usernames = []
     try:
-        # Create 4 users
+
         user1 = create_user(access_token, username="apple_user_combo")
         user2 = create_user(access_token, username="banana_user_combo")
         user3 = create_user(access_token, username="cherry_user_combo")
@@ -3490,22 +3490,22 @@ def test_get_users_simple_search_and_sort(access_token):
             user4["username"],
         ]
 
-        # Execute with search and sort
+
         response = client.get(
             "/api/users/simple",
             headers={"Authorization": f"Bearer {access_token}"},
             params={"search": "_user_combo", "sort": "-username"},
         )
 
-        # Assert
+
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
 
-        # Should return 3 users (those with _user_combo)
+
         matching_users = [u for u in data["users"] if "_user_combo" in u["username"]]
         assert len(matching_users) >= 3
 
-        # Check they're sorted descending
+
         matching_usernames = [u["username"] for u in matching_users]
         assert matching_usernames == sorted(matching_usernames, reverse=True)
     finally:
@@ -3576,7 +3576,7 @@ def test_wireguard_pool_allocation_ignores_manual_input(access_token):
 
     user1 = user2 = user3 = None
     try:
-        # manual peer_ips (even outside the pool) are ignored; .1 is the server, so .2 is first
+
         user1 = create_user(
             access_token,
             group_ids=[group["id"]],
@@ -3598,19 +3598,19 @@ def test_wireguard_pool_allocation_ignores_manual_input(access_token):
 
         usage = _subnet_usage(access_token, "10.88.0.0/24")
         assert usage["interface_tags"] == [interface_name]
-        assert usage["capacity"] == 253  # 254 hosts minus the server IP
+        assert usage["capacity"] == 253
         assert usage["used"] == 2
         assert usage["free"] == 251
         assert "10.88.0.2" not in usage["free_ips"]
 
-        # deleting a user frees its IP immediately...
+
         delete_user(access_token, user1["username"])
         user1 = None
         usage = _subnet_usage(access_token, "10.88.0.0/24")
         assert usage["used"] == 1
         assert "10.88.0.2" in usage["free_ips"]
 
-        # ...and the freed IP is handed out again
+
         user3 = create_user(access_token, group_ids=[group["id"]], payload={"username": unique_name("wg_pool_user3")})
         assert user3["proxy_settings"]["wireguard"]["peer_ips"] == ["10.88.0.2/32"]
     finally:
@@ -3630,7 +3630,7 @@ def test_wireguard_core_subnet_validation(access_token):
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     assert "IPv4 or IPv6" in response.json()["detail"]
 
-    # outside the old global pool is fine now
+
     outside = _create_wg_core(access_token, unique_name("wg_outside"), ["192.168.5.1/24"])
 
     core = _create_wg_core(access_token, unique_name("wg_base"), ["10.77.0.1/24"])
@@ -3640,13 +3640,13 @@ def test_wireguard_core_subnet_validation(access_token):
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert "overlaps" in response.json()["detail"]
 
-        # same base with another prefix also overlaps and is rejected
+
         sibling = _wg_core_payload(unique_name("wg_sibling"), ["10.77.0.5/23"])
         response = client.post("/api/core", headers=auth_headers(access_token), json=sibling)
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert "overlaps" in response.json()["detail"]
 
-        # identical CIDR is allowed (shared namespace)
+
         twin = _create_wg_core(access_token, unique_name("wg_twin"), ["10.77.0.5/24"], listen_port=51822)
         delete_core(access_token, twin["id"])
     finally:
@@ -3668,7 +3668,7 @@ def test_wireguard_shared_subnet_cores_share_allocation(access_token):
     user = None
     try:
         user = create_user(access_token, group_ids=[group["id"]], payload={"username": unique_name("wg_share_user")})
-        # one namespace, one IP; .1 and .5 are both servers and reserved
+
         assert user["proxy_settings"]["wireguard"]["peer_ips"] == ["10.55.0.2/32"]
 
         links_response = client.get(f"{user['subscription_url']}/links")
@@ -3718,22 +3718,22 @@ def test_wireguard_subnet_resize_and_release(access_token):
         assert get_peer_ips(user1["username"]) == ["10.99.0.2/32"]
         assert get_peer_ips(user2["username"]) == ["10.99.0.3/32"]
 
-        # grow /25 -> /24: nothing moves
+
         modify_core_address("10.99.0.1/24")
         assert get_peer_ips(user1["username"]) == ["10.99.0.2/32"]
         assert get_peer_ips(user2["username"]) == ["10.99.0.3/32"]
 
-        # shrink to /30: only offset 2 remains usable; user2 no longer fits
+
         modify_core_address("10.99.0.1/30")
         assert get_peer_ips(user1["username"]) == ["10.99.0.2/32"]
-        assert get_peer_ips(user2["username"]) == []  # subnet exhausted for user2
+        assert get_peer_ips(user2["username"]) == []
 
-        # grow back: user2 gets an address again
+
         modify_core_address("10.99.0.1/24")
         assert get_peer_ips(user1["username"]) == ["10.99.0.2/32"]
         assert get_peer_ips(user2["username"]) == ["10.99.0.3/32"]
 
-        # losing WG access releases the IP...
+
         other_core = create_core(access_token)
         other_groups = [
             create_group(access_token, name=unique_name("wg_rs_other"), inbound_tags=["VLESS WebSocket TEST"])
@@ -3749,7 +3749,7 @@ def test_wireguard_subnet_resize_and_release(access_token):
             usage = _subnet_usage(access_token, "10.99.0.0/24")
             assert "10.99.0.3" in usage["free_ips"]
 
-            # ...and coming back reuses the freed address
+
             response = client.put(
                 f"/api/user/{user2['username']}",
                 headers=auth_headers(access_token),
@@ -3777,7 +3777,7 @@ def test_wireguard_subnet_exhaustion_returns_400(access_token):
     group = create_group(access_token, name=unique_name("wg_tiny_group"), inbound_tags=[interface_name])
     user1 = None
     try:
-        # /30: .0 network, .1 server, .3 broadcast -> only .2 is usable
+
         user1 = create_user(access_token, group_ids=[group["id"]], payload={"username": unique_name("wg_tiny_u1")})
         assert user1["proxy_settings"]["wireguard"]["peer_ips"] == ["10.44.0.2/32"]
 
@@ -3801,7 +3801,7 @@ def test_group_edit_that_exhausts_wireguard_subnet_changes_nothing(access_token,
     """A group edit that runs out of WireGuard addresses is rolled back; a fitting one is saved and synced."""
     xray_core = create_core(access_token)
     interface_name = unique_name("wg_tiny")
-    wg_core = _create_wg_core(access_token, interface_name, ["10.46.0.1/30"])  # one usable peer address
+    wg_core = _create_wg_core(access_token, interface_name, ["10.46.0.1/30"])
     xray_tag = next(tag for tag in get_inbounds(access_token) if tag != interface_name)
     plain = create_group(access_token, name=unique_name("plain"), inbound_tags=[xray_tag])
     wg_group = create_group(access_token, name=unique_name("wg"), inbound_tags=[interface_name])
@@ -3868,9 +3868,9 @@ def test_group_edit_that_exhausts_wireguard_subnet_changes_nothing(access_token,
         delete_core(access_token, xray_core["id"])
 
 
-# ---------------------------------------------------------------------------
-# RBAC scope tests for user operation functions
-# ---------------------------------------------------------------------------
+
+
+
 
 
 def _login(username: str, password: str) -> str:
@@ -3888,9 +3888,9 @@ def test_get_users_scope_own_filters_to_own_users(access_token):
     operator = create_admin(access_token, role_id=3)
     try:
         op_token = _login(operator["username"], operator["password"])
-        # Create a user owned by the operator
+
         own_user = create_user(op_token, payload={"username": unique_name("scope_own_user")})
-        # Create a user owned by the owner (testadmin)
+
         other_user = create_user(access_token, payload={"username": unique_name("scope_other_user")})
         try:
             response = client.get("/api/users", headers=auth_headers(op_token))
@@ -3930,14 +3930,14 @@ def test_get_users_count_metric_node_scope_stripped_for_operator(access_token):
     operator = create_admin(access_token, role_id=3)
     try:
         op_token = _login(operator["username"], operator["password"])
-        # node_id=999 would fail validate_user_count_metric_scope if passed through,
-        # but operator lacks nodes.stats so node_id is stripped → valid request
+
+
         response = client.get(
             "/api/users/counts/expired",
             headers=auth_headers(op_token),
             params={"period": "day", "node_id": "999"},
         )
-        # Should succeed (node_id stripped) rather than 400
+
         assert response.status_code == status.HTTP_200_OK
     finally:
         delete_admin(access_token, operator["username"])
@@ -4005,12 +4005,12 @@ def test_get_users_returns_and_sorts_by_hwid_count(access_token):
             )
             assert response.status_code == status.HTTP_200_OK, response.text
             body = response.json()
-            # The count expression must not change the total
+
             assert body["total"] == 3
             assert [user["hwid_count"] for user in body["users"]] == expected
     finally:
         for user in users:
-            # SQLite keeps a deleted user's devices and can hand its id to a later test's user
+
             set_user_hwids(user["id"], 0)
             delete_user(access_token, user["username"])
 

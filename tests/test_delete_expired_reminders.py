@@ -22,7 +22,7 @@ async def session_factory(monkeypatch: pytest.MonkeyPatch):
     async with engine.begin() as conn:
         await conn.run_sync(base.Base.metadata.create_all)
     factory = async_sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)
-    # GetDB opens its sessions from base.SessionLocal and never commits on its own.
+
     monkeypatch.setattr(base, "SessionLocal", factory)
     yield factory
     await engine.dispose()

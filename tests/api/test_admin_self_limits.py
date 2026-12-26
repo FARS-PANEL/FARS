@@ -5,7 +5,7 @@ from fastapi import status
 from tests.api import client
 from tests.api.helpers import auth_headers, create_admin, create_user, delete_admin, delete_user, unique_name
 
-# What the dashboard admin dialog sends on save when the admin has no overrides.
+
 DASHBOARD_EMPTY_OVERRIDES = {
     "max_users": None,
     "data_limit_min": None,

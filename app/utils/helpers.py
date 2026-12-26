@@ -30,18 +30,18 @@ def readable_datetime(date_time: dt | int | None, include_date: bool = True, inc
 
 def fix_datetime_timezone(value: dt | int | str):
     if isinstance(value, dt):
-        # If datetime is naive (no timezone), assume it's UTC
+
         if value.tzinfo is None:
             return value.replace(tzinfo=UTC)
-        return value  # Already has timezone info
+        return value
     elif isinstance(value, int):
-        # Timestamp will be assume it's UTC
+
         try:
             return dt.fromtimestamp(value, tz=UTC)
         except OverflowError, OSError, ValueError:
             raise ValueError("timestamp is out of range")
     elif isinstance(value, str):
-        # SQLite strftime returns naive ISO strings; treat them as UTC.
+
         parsed = dt.fromisoformat(value)
         if parsed.tzinfo is None:
             return parsed.replace(tzinfo=UTC)
@@ -62,16 +62,16 @@ def ensure_datetime_timezone(value: dt | int | str, default_tz: tz = UTC) -> dt:
         Timezone-aware datetime preserving original timezone
     """
     if isinstance(value, dt):
-        # If datetime is naive, add default timezone
+
         if value.tzinfo is None:
             return value.replace(tzinfo=default_tz)
-        # If datetime has timezone, KEEP IT (don't convert to UTC)
+
         return value
     elif isinstance(value, int):
-        # Timestamp assumed to be UTC
+
         return dt.fromtimestamp(value, tz=default_tz)
     elif isinstance(value, str):
-        # Parse ISO string
+
         parsed = dt.fromisoformat(value)
         if parsed.tzinfo is None:
             return parsed.replace(tzinfo=default_tz)
@@ -161,9 +161,9 @@ def escape_tg_html(list: tuple[str]) -> tuple[str]:
 
 def escape_ds_markdown(text: str) -> str:
     """Escapes markdown special characters for Discord."""
-    # Other characters like >, |, [, ], (, ) are often handled by Discord's parser
-    # or are part of specific markdown constructs (e.g., links, blockquotes)
-    # that might not need general escaping.
+
+
+
     escape_chars = r"[*_`~]"
     return re.sub(escape_chars, r"\\\g<0>", text)
 
@@ -173,8 +173,8 @@ def escape_ds_markdown_list(list: tuple[str]) -> tuple[str]:
     return tuple(escape_ds_markdown(text) for text in list)
 
 
-# None of these belongs in a host address or URL prefix, and subscription pages print those values
-# inside HTML attributes and scripts, where any of them could break out of the markup.
+
+
 _MARKUP_UNSAFE_CHARS = frozenset("<>\"'`\\")
 
 
@@ -183,8 +183,8 @@ def has_markup_unsafe_chars(value: str) -> bool:
     return any(char in _MARKUP_UNSAFE_CHARS or char.isspace() or not char.isprintable() for char in value)
 
 
-# Largest width or precision a host format field may use. str.format_map builds the padded result before anything
-# can check its size, so "{USERNAME:>1000000000}" would allocate a gigabyte on save and on every subscription render.
+
+
 MAX_FORMAT_SPEC_NUMBER = 256
 
 
@@ -194,7 +194,7 @@ def has_oversized_format_spec(value: str) -> bool:
     try:
         specs = [spec for _, field, spec, _ in Formatter().parse(value) if field is not None and spec]
     except ValueError:
-        # Unbalanced braces: str.format_map rejects the value before it formats anything
+
         return False
     for spec in specs:
         if "{" in spec:

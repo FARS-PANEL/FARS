@@ -29,7 +29,7 @@ async def send_pending_notifications_before_shutdown():
     await process_all_notification_queues()
 
 
-# Schedule the job to run at the same interval as webhook notifications
+
 if runtime_settings.role.runs_scheduler:
     scheduler.add_job(
         process_all_notification_queues,
@@ -42,4 +42,4 @@ if runtime_settings.role.runs_scheduler:
     )
 
     on_shutdown(send_pending_notifications_before_shutdown)
-    on_shutdown(shutdown_queues)  # Must run after flush to keep consumer alive
+    on_shutdown(shutdown_queues)

@@ -199,19 +199,19 @@ class ClientTemplateOperation(BaseOperation):
         db_templates = list(db_templates_list)
         templates_by_type = {}
 
-        # Validate all templates can be deleted
+
         for db_template in db_templates:
             template_type = ClientTemplateType(db_template.template_type)
 
             if db_template.is_system:
                 await self.raise_error(message=f"Cannot delete system template {db_template.name}", code=403)
 
-            # Group templates by type for efficient counting
+
             if template_type not in templates_by_type:
                 templates_by_type[template_type] = []
             templates_by_type[template_type].append(db_template)
 
-        # Validate we won't leave any type without templates
+
         for template_type, templates_of_type in templates_by_type.items():
             total_count = await count_client_templates_by_type(db, template_type)
             if total_count <= len(templates_of_type):
@@ -219,7 +219,7 @@ class ClientTemplateOperation(BaseOperation):
                     message=f"Cannot delete the last template for type {template_type.value}", code=403
                 )
 
-        # Handle default template replacements
+
         for template_type, templates_of_type in templates_by_type.items():
             defaults_to_replace = [t for t in templates_of_type if t.is_default]
             if defaults_to_replace:
@@ -228,14 +228,14 @@ class ClientTemplateOperation(BaseOperation):
                 if replacement:
                     await set_default_template(db, replacement)
 
-        # Batch delete using CRUD function (single query)
+
         template_ids = [t.id for t in db_templates]
         template_names = [t.name for t in db_templates]
 
         cleared_hosts = await clear_host_subscription_template_overrides(db, template_ids)
         await remove_client_templates(db, template_ids)
 
-        # Sync cache and log
+
         await self._sync_client_template_cache()
         for db_template in db_templates:
             template_type = ClientTemplateType(db_template.template_type)

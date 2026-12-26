@@ -693,7 +693,7 @@ async def get_v2ray_links(
     if not links or not links.strip():
         return await event.answer(Texts.v2ray_links_unavailable, show_alert=True)
 
-    max_message_length = 4085  # Telegram message limit (including formatting)
+    max_message_length = 4085
     if len(links) < max_message_length:
         await event.message.answer(Texts.client_user_details(user))
         await event.message.answer(f"<pre>{escape(links)}</pre>")
@@ -734,9 +734,9 @@ async def get_user(event: Message | CallbackQuery, admin: AdminDetails, db: Asyn
 @router.inline_query()
 async def search_user(event: InlineQuery, admin: AdminDetails, db: AsyncSession):
     query = UserListQuery(search=event.query.strip(), limit=50)
-    # The bot's error handler does not cover inline queries, which fire on every keystroke. A
-    # HasPermission filter would leave them unanswered (and logged as unhandled), so let
-    # get_users refuse (no users.read) and answer "not found" instead.
+
+
+
     try:
         users = (await user_operations.get_users(db, admin, query)).users
     except ValueError:
@@ -761,7 +761,7 @@ async def search_user(event: InlineQuery, admin: AdminDetails, db: AsyncSession)
         ]
     try:
         await event.answer(result, cache_time=5)
-    except TelegramBadRequest:  # in case of query too old
+    except TelegramBadRequest:
         pass
 
 

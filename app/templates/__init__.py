@@ -9,10 +9,10 @@ from .filters import CUSTOM_FILTERS
 
 template_directories = ["app/templates"]
 if template_settings.custom_templates_directory:
-    # User's templates have priority over default templates
+
     template_directories.insert(0, template_settings.custom_templates_directory)
 
-# Everything rendered here is served as an HTML page, custom templates included.
+
 env = Environment(loader=FileSystemLoader(template_directories), autoescape=True)
 env.filters.update(CUSTOM_FILTERS)
 env.globals["now"] = lambda: dt.now(UTC)

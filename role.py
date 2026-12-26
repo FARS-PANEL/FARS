@@ -2,9 +2,9 @@ from enum import Enum
 
 
 class Role(str, Enum):
-    BACKEND = "backend"  # deprecated: remove in 7.0.0
-    NODE = "node"  # deprecated: remove in 7.0.0
-    SCHEDULER = "scheduler"  # deprecated: remove in 7.0.0
+    BACKEND = "backend"
+    NODE = "node"
+    SCHEDULER = "scheduler"
     ALL_IN_ONE = "all-in-one"
 
     @property

@@ -30,11 +30,11 @@ class ClashConfiguration(BaseSubscription):
         self.data = {
             "proxies": [],
             "proxy-groups": [],
-            # Some clients rely on "rules" option and will fail without it.
+
             "rules": [],
         }
 
-        # Registry for transport config builders
+
         self.transport_handlers = {
             "http": self._transport_http,
             "h2": self._transport_h2,
@@ -48,7 +48,7 @@ class ClashConfiguration(BaseSubscription):
             "splithttp": self._transport_xhttp,
         }
 
-        # Registry for protocol builders
+
         self.protocol_handlers = {
             "vmess": self._build_vmess,
             "trojan": self._build_trojan,
@@ -90,7 +90,7 @@ class ClashConfiguration(BaseSubscription):
         """Build WebSocket/HTTPUpgrade transport config"""
         host = config.host if isinstance(config.host, str) else ""
 
-        # Parse early data from path
+
         max_early_data = None
         early_data_header_name = ""
         if "?ed=" in path:
@@ -303,7 +303,7 @@ class ClashConfiguration(BaseSubscription):
             node["client-fingerprint"] = self._mihomo_client_fingerprint(tls_config.fingerprint)
 
         if tls_config.tls == "reality" and tls_config.reality_public_key:
-            # Do not map mldsa65Verify → support-x25519mlkem768; those are different PQ features.
+
             node["reality-opts"] = {
                 "public-key": tls_config.reality_public_key,
                 "short-id": tls_config.reality_short_id or "",
@@ -409,11 +409,11 @@ class ClashConfiguration(BaseSubscription):
         """Apply transport settings using registry"""
         network = inbound.network
 
-        # Normalize legacy splithttp -> xhttp
+
         if network == "splithttp":
             network = "xhttp"
 
-        # Normalize network type for clash
+
         if network in ("http", "h2", "h3"):
             network = "h2"
         elif (
@@ -429,13 +429,13 @@ class ClashConfiguration(BaseSubscription):
 
         node["network"] = network
 
-        # Get transport handler
+
         handler = self.transport_handlers.get(network)
         if not handler:
             node[f"{network}-opts"] = {}
             return
 
-        # Build transport config
+
         if network == "ws":
             net_opts = handler(inbound.transport_config, path, is_httpupgrade, random_user_agent)
         elif network == "http" or network == "xhttp":
@@ -572,13 +572,13 @@ class ClashConfiguration(BaseSubscription):
         return port
 
     def add(self, remark: str, address: str, inbound: SubscriptionInboundData, settings: dict):
-        # not supported by clash
+
         if inbound.network in ("kcp", "splithttp", "xhttp"):
             return
 
         proxy_remark = self._remark_validation(remark)
 
-        # Use registry to build node
+
         handler = self.protocol_handlers.get(inbound.protocol)
         if not handler:
             return
@@ -601,7 +601,7 @@ class ClashMetaConfiguration(ClashConfiguration):
             user_agent_template_content=user_agent_template_content,
             grpc_user_agent_template_content=grpc_user_agent_template_content,
         )
-        # Override protocol handlers to include vless
+
         self.protocol_handlers = {
             "vmess": self._build_vmess,
             "vless": self._build_vless,
@@ -616,16 +616,16 @@ class ClashMetaConfiguration(ClashConfiguration):
         if not tls_config.tls:
             return
 
-        # Apply base TLS
+
         super()._apply_tls(node, tls_config, protocol)
 
-        # Add fingerprint
+
         if tls_config.fingerprint:
             node["client-fingerprint"] = self._mihomo_client_fingerprint(tls_config.fingerprint)
 
-        # Add Reality opts
+
         if tls_config.tls == "reality" and tls_config.reality_public_key:
-            # Do not map mldsa65Verify → support-x25519mlkem768; those are different PQ features.
+
             node["reality-opts"] = {
                 "public-key": tls_config.reality_public_key,
                 "short-id": tls_config.reality_short_id or "",
@@ -635,7 +635,7 @@ class ClashMetaConfiguration(ClashConfiguration):
 
     def _build_vless(self, remark: str, address: str, inbound: SubscriptionInboundData, settings: dict) -> dict:
         """Build VLESS node (Clash Meta only)"""
-        # Handle vless-route if needed (only affects ID)
+
         id = settings["id"]
         if inbound.vless_route:
             id = self.vless_route(id, inbound.vless_route)
@@ -759,13 +759,13 @@ class ClashMetaConfiguration(ClashConfiguration):
         return reserved
 
     def add(self, remark: str, address: str, inbound: SubscriptionInboundData, settings: dict):
-        # not supported by clash-meta
+
         if inbound.network == "kcp":
             return
         if inbound.network in ("splithttp", "xhttp") and inbound.protocol != "vless":
             return
 
-        # QUIC with header not supported
+
         if (
             inbound.network == "quic"
             and hasattr(inbound.transport_config, "header_type")
@@ -775,7 +775,7 @@ class ClashMetaConfiguration(ClashConfiguration):
 
         proxy_remark = self._remark_validation(remark)
 
-        # Use registry to build node
+
         handler = self.protocol_handlers.get(inbound.protocol)
         if not handler:
             return

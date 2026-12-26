@@ -37,8 +37,8 @@ class KvKeyIndex:
                 return dict(await list_entries(prefix))
             return dict.fromkeys(await kv_list_keys(self._kv, prefix), 0)
         if self._task is None:
-            # No await between checking and setting: all node callers share one
-            # watcher per process, including concurrent first-time callers.
+
+
             self._task = asyncio.create_task(self._run(), name="node-sync-key-index")
         while not self._ready.is_set():
             revision = self._last_revision
@@ -46,8 +46,8 @@ class KvKeyIndex:
                 async with asyncio.timeout(self.SNAPSHOT_STALL_TIMEOUT):
                     await self._ready.wait()
             except TimeoutError:
-                # Large snapshots can take longer than one timeout interval.
-                # Fail only when replay has stopped making progress.
+
+
                 if self._last_revision <= revision:
                     raise
         if self._closed:
@@ -102,8 +102,8 @@ class KvKeyIndex:
             self._local_puts.clear()
             self._last_revision = 0
             try:
-                # Replay once, then consume changes. Do not ignore deletes:
-                # removing them from the index bounds memory by live work.
+
+
                 watcher = await watch_kv(self._kv, ">", inactive_threshold=30)
                 async for entry in watcher:
                     if entry is None:

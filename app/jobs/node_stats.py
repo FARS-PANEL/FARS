@@ -34,7 +34,7 @@ async def get_stat(id: int, node: PasarGuardNode) -> NodeStat:
 
 
 async def gather_nodes_stats():
-    # Node stats are stored on PostgreSQL only
+
     if not database_settings.is_postgresql or not (await general_settings()).usage.record_node_stats:
         return
 

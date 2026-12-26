@@ -138,7 +138,7 @@ def is_scope_all(admin: AdminDetails, resource: str, action: str) -> bool:
         return False
     scope = _resolve_scope(action_perm)
     if scope is None:
-        # True = allowed with no scope restriction = effectively all
+
         return action_perm is True
     return scope is PermissionScope.ALL
 

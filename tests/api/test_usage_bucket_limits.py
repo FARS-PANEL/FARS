@@ -14,7 +14,7 @@ from app.models.stats import (
 from tests.api import client
 from tests.api.helpers import auth_headers, create_admin, create_user, delete_admin, delete_user
 
-# A window far from the rows other tests write, so the passing requests stay cheap
+
 END = datetime(2032, 6, 1, tzinfo=UTC)
 TOO_LONG = {"period": "minute", "start": (END - timedelta(days=60)).isoformat(), "end": END.isoformat()}
 NORMAL = {"period": "hour", "start": (END - timedelta(days=7)).isoformat(), "end": END.isoformat()}
@@ -32,7 +32,7 @@ def test_count_period_buckets_uses_wider_of_period_and_granularity():
 
 def test_count_period_buckets_limit_edge():
     start = datetime(2026, 1, 1, tzinfo=UTC)
-    # 10 minute usage rows: 5000 buckets is a little under 35 days
+
     assert count_period_buckets(start, start + timedelta(days=34), Period.minute, USAGE_RECORD_GRANULARITY) <= (
         MAX_USAGE_BUCKETS
     )
@@ -42,14 +42,14 @@ def test_count_period_buckets_limit_edge():
 
 
 def test_day_and_month_buckets_are_not_limited(access_token):
-    # The dashboard's "all time" range starts in 2000 and uses day buckets
+
     all_time = {"start": datetime(2000, 1, 1, tzinfo=UTC).isoformat(), "end": END.isoformat()}
     for period in ("day", "month"):
         response = client.get(
             "/api/node/usage", headers=auth_headers(access_token), params={**all_time, "period": period}
         )
         assert response.status_code == status.HTTP_200_OK, response.text
-    # Hour buckets over the same range are rejected
+
     response = client.get("/api/node/usage", headers=auth_headers(access_token), params={**all_time, "period": "hour"})
     assert response.status_code == status.HTTP_400_BAD_REQUEST, response.text
 
@@ -84,8 +84,8 @@ def test_stats_endpoint_accepts_normal_range(access_token, path):
 
 
 def test_minute_buckets_on_raw_rows_use_one_minute_width(access_token):
-    # Node system stats are stored every few seconds, so a week of minute buckets is too many,
-    # while usage history (10 minute rows) allows it
+
+
     week_of_minutes = {"period": "minute", "start": (END - timedelta(days=7)).isoformat(), "end": END.isoformat()}
     _assert_rejected(client.get("/api/node/999999/stats", headers=auth_headers(access_token), params=week_of_minutes))
     response = client.get("/api/node/usage", headers=auth_headers(access_token), params=week_of_minutes)

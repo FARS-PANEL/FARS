@@ -23,7 +23,7 @@ async def get_or_create_kv_bucket(js: JetStreamContext, bucket_name: str) -> Key
     try:
         return await js.create_key_value(bucket=bucket_name)
     except Exception:
-        # Bucket already exists
+
         return await js.key_value(bucket=bucket_name)
 
 

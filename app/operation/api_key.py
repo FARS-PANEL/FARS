@@ -64,13 +64,13 @@ def _check_permissions_not_exceed_admin(admin: AdminDetails, requested: RolePerm
                 raise ValueError(f"You don't have the '{action}' permission on '{resource_name}'")
             if isinstance(value, dict) and admin_action is False:
                 raise ValueError(f"You don't have the '{action}' permission on '{resource_name}'")
-            # True means unrestricted — cannot grant if admin only has scoped access
+
             if value is True and admin_action is not True:
                 raise ValueError(
                     f"Cannot grant '{resource_name}.{action}=True': "
                     f"your own access is scoped (scope={admin_action.get('scope', 0) if isinstance(admin_action, dict) else admin_action})"
                 )
-            # If both sides have a scope dict, key scope must not exceed admin scope
+
             if isinstance(value, dict) and isinstance(admin_action, dict):
                 key_scope = value.get("scope", 0)
                 admin_scope = admin_action.get("scope", 0)
@@ -102,8 +102,8 @@ class APIKeyOperation(BaseOperation):
 
         target_admin = build_admin_details(target_db_admin)
 
-        # An inheriting key carries the admin's whole role, so a key with narrower custom permissions
-        # must not be able to mint one.
+
+
         if model.inherit_permissions and admin.custom_api_key_id is not None:
             await self.raise_error(message=_CUSTOM_KEY_INHERIT_DENIED, code=403)
 
@@ -178,9 +178,9 @@ class APIKeyOperation(BaseOperation):
         if target_admin_id != db_key.admin_id and not admin.is_owner:
             await self.raise_error(message="Only the owner can assign API keys to another admin", code=403)
 
-        # Validate the key's resulting state, not just the fields in this request: permissions sent
-        # while the key inherits, or a later switch to custom permissions without new ones, must not
-        # leave the key with more than the caller and the target admin have.
+
+
+
         final_inherit = db_key.inherit_permissions if model.inherit_permissions is None else model.inherit_permissions
         permissions_changed = (
             model.permissions is not None or model.inherit_permissions is not None or target_admin_id != db_key.admin_id
@@ -221,12 +221,12 @@ class APIKeyOperation(BaseOperation):
         if update_data.get("admin_id") is None:
             update_data.pop("admin_id", None)
         if model.permissions is None:
-            # An explicit null means "unchanged", like an omitted field; the column must never become NULL.
+
             update_data.pop("permissions", None)
         elif "permissions" in update_data:
             update_data["permissions"] = model.permissions.model_dump(exclude_none=True)
         if final_inherit:
-            # An inheriting key never keeps a stored snapshot (see the validation note above).
+
             update_data["permissions"] = {}
 
         db_key = await update_api_key(db, db_key, update_data)
@@ -246,8 +246,8 @@ class APIKeyOperation(BaseOperation):
         if not admin.is_owner and db_key.admin_id != admin.id:
             await self.raise_error(message="Permission denied", code=403)
 
-        # Rotating returns the key's new secret, so a custom-permission key may only rotate itself or
-        # keys that stay within its own permissions.
+
+
         if admin.custom_api_key_id is not None and db_key.id != admin.custom_api_key_id:
             if db_key.inherit_permissions:
                 await self.raise_error(message=_CUSTOM_KEY_INHERIT_DENIED, code=403)

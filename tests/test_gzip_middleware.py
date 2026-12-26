@@ -40,7 +40,7 @@ def _app(monkeypatch, enabled: bool = True, minimum_size: int = 1000, file_path=
 
 
 def _raw_get(client: TestClient, path: str, accept_encoding: str = "gzip", **headers: str):
-    # Read the raw stream so httpx does not decode the body for us.
+
     with client.stream("GET", path, headers={"Accept-Encoding": accept_encoding, **headers}) as response:
         return response, b"".join(response.iter_raw())
 

@@ -54,12 +54,12 @@ test('TUN inbound validates tunMtu and tunUserLevel', () => {
   assert.deepEqual(issuePaths({ ...tunBase, tunUserLevel: '' }), [])
   assert.deepEqual(issuePaths({ ...tunBase, tunUserLevel: '1' }), [])
 
-  // Invalid userLevel: negative or decimal or non-numeric
+
   for (const bad of ['-1', '1.5', 'abc']) {
     assert.deepEqual(messagesAt('tunUserLevel', { ...tunBase, tunUserLevel: bad }), ['User level must be a non-negative whole number.'], bad)
   }
 
-  // Invalid tunMtu: zero or negative or decimal or non-numeric
+
   for (const bad of ['0', '-1500', '1500.5', 'abc']) {
     assert.deepEqual(messagesAt('tunMtu', { ...tunBase, tunMtu: bad }), ['MTU must be a positive whole number.'], bad)
   }

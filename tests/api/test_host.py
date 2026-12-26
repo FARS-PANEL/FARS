@@ -30,7 +30,7 @@ def test_host_create(access_token):
                 "sni": [f"test_sni_{idx}.com"],
                 "inbound_tag": inbound,
                 "priority": idx + 1,
-                "vless_route": "6967" if idx == 0 else None,  # Only test vless_route on the first host
+                "vless_route": "6967" if idx == 0 else None,
             }
             response = client.post(
                 "/api/host",
@@ -249,7 +249,7 @@ def test_host_subscription_templates_create_and_update(access_token):
         delete_core(access_token, core["id"])
 
 
-# Tests for /api/hosts/simple endpoint
+
 
 
 def create_simple_host(access_token: str, inbound_tag: str, *, remark: str, priority: int) -> int:

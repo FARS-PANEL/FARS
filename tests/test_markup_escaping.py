@@ -183,7 +183,7 @@ async def test_telegram_group_messages_escape_fallback_inbound_tags(monkeypatch)
     from app.notification.telegram import group as telegram_group
 
     sent = _capture_telegram(monkeypatch, telegram_group)
-    # XRayConfig names fallback inbounds "<inbound><=><fallback>".
+
     group = GroupResponse(id=1, name="all", inbound_tags=["VLESS TCP", "VLESS TCP<=>VLESS WS"])
     await telegram_group.create_group(group, "owner")
     await telegram_group.modify_group(group, "owner")

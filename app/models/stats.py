@@ -14,16 +14,16 @@ class Period(str, Enum):
     month = "month"
 
 
-# Upper limit for the number of period buckets one stats request may ask for.
-# The dashboard stays far below it (about 500 per series); it only stops
-# requests like a year of minute buckets.
+
+
+
 MAX_USAGE_BUCKETS = 5000
 
-# Periods the limit applies to. Day and month are not limited: "all time" asks for
-# day buckets since 2000, and they can never outnumber the days of stored history.
+
+
 BUCKET_LIMITED_PERIODS = frozenset({Period.minute, Period.hour})
 
-# Shortest width of each period. Month uses 28 days so the count is an upper bound.
+
 PERIOD_WIDTHS: dict[Period, timedelta] = {
     Period.minute: timedelta(minutes=1),
     Period.hour: timedelta(hours=1),
@@ -31,9 +31,9 @@ PERIOD_WIDTHS: dict[Period, timedelta] = {
     Period.month: timedelta(days=28),
 }
 
-# Usage history rows (node usages, node user usages) are written in 10 minute
-# buckets (see _get_time_bucket in app/jobs/record_usages.py), so a minute query
-# on them returns at most one row per 10 minutes.
+
+
+
 USAGE_RECORD_GRANULARITY = timedelta(minutes=10)
 
 

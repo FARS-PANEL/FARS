@@ -48,7 +48,7 @@ def test_clash_subscriptions_match_pure_yaml_dumper(access_token, monkeypatch):
             for dumper in (fast_dumper, None):
                 monkeypatch.setattr(filters, "_FastDumper", dumper)
                 config_cache.clear_sub_config_cache()
-                # Reality short ids are picked at random per render
+
                 random.seed(1052)
                 response = client.get(f"{user['subscription_url']}/{client_type}")
                 assert response.status_code == 200

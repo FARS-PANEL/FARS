@@ -25,11 +25,11 @@ logger = get_logger("node-heartbeat")
 
 MIN_INTERVAL = 5.0
 MAX_INTERVAL = 15.0
-# Two beats in a row may be lost: the third starts three intervals after the last
-# success and may take its whole timeout (one interval) to finish.
+
+
 SAFE_BEATS = 4
-# With several workers only the job leader beats. When it dies, nobody beats until its
-# lease runs out and another worker takes it over on its next try.
+
+
 LEADER_HANDOVER = DEFAULT_LEASE_SECONDS + LEADER_RETRY_SECONDS
 _TICK_SECONDS = 1.0
 
@@ -42,8 +42,8 @@ def _longest_silence(keep_alive: int) -> float:
     interval = heartbeat_interval(keep_alive)
     silence = SAFE_BEATS * interval
     if needs_job_leader():
-        # The leader dies just before a beat, and the new leader's first beat may
-        # take its whole timeout.
+
+
         silence = max(silence, 2 * interval + LEADER_HANDOVER)
     return silence
 
@@ -53,7 +53,7 @@ def keep_alive_too_short(keep_alive: int) -> bool:
 
 
 def shortest_safe_keep_alive() -> int:
-    # Ends: the silence stops growing once the interval reaches MAX_INTERVAL.
+
     return next(value for value in itertools.count(1) if not keep_alive_too_short(value))
 
 
@@ -93,7 +93,7 @@ class NodeHeartbeat:
             await asyncio.sleep(_TICK_SECONDS)
 
     async def tick(self) -> None:
-        # Any worker's request refreshes the node, and the job leader owns node health.
+
         if needs_job_leader() and not is_job_leader():
             return
 
@@ -119,14 +119,14 @@ class NodeHeartbeat:
         if await node.get_health() is Health.INVALID:
             return
         try:
-            # GetBaseInfo does not touch the core: the cheapest request that succeeds,
-            # and so refreshes keep-alive, on pg-node v0.5.4 and later. Its timeout
-            # keeps a slow node to one beat in flight.
+
+
+
             await node.info(timeout=interval)
         except Exception as exc:
             logger.debug("[%s] Keep-alive heartbeat failed: %s", node.name, exc)
             return
-        # The health check reads this to stop backing off a node it could not reach.
+
         self._answers[node_id] = (node, time.monotonic())
 
 

@@ -71,7 +71,7 @@ def xdrive_user(access_token):
     for kind, tag in (("xdrive", xdrive_tag), ("tcp", tcp_tag)):
         host = {"remark": remarks[kind], "address": ["198.51.100.30"], "inbound_tag": tag, "priority": 1}
         if kind == "xdrive":
-            # use_sni_as_host fills the transport's host; XDrive must still not emit it.
+
             host.update({"security": "tls", "sni": ["sni.example"], "use_sni_as_host": True})
         response = client.post("/api/host", headers=headers, json=host)
         assert response.status_code == 201, response.text
@@ -99,7 +99,7 @@ def test_xray_subscription_carries_xdrive_settings(xdrive_user):
     ]
     xdrive_streams = [stream for stream in streams if stream.get("network") == "xdrive"]
     assert len(xdrive_streams) == 1
-    # Only XDrive's own keys: the inherited empty path and host are not emitted.
+
     assert xdrive_streams[0]["xdriveSettings"] == XDRIVE_SETTINGS
     assert any(stream.get("network") in ("tcp", "raw") for stream in streams)
 
@@ -119,7 +119,7 @@ def test_formats_without_xdrive_skip_only_the_xdrive_host(xdrive_user, client_ty
 
 @pytest.mark.parametrize("client_type", ["clash", "outline"])
 def test_formats_without_vless_still_render(xdrive_user, client_type):
-    # Neither format carries VLESS, so only the request succeeding is checked.
+
     user, remarks = xdrive_user
     response = client.get(f"{user['subscription_url']}/{client_type}")
     assert response.status_code == 200, response.text
@@ -149,8 +149,8 @@ def test_host_cache_round_trip_keeps_transport_type(transport_config):
         tls_config=TLSConfig(),
         transport_config=transport_config,
     )
-    # The host cache stores plain model_dump() output; dropping None or default fields there
-    # would let the union pick the wrong transport model.
+
+
     restored = SubscriptionInboundData.model_validate(json.loads(json.dumps(data.model_dump(mode="json"))))
     assert type(restored.transport_config) is type(transport_config)
     assert restored.transport_config == transport_config

@@ -22,9 +22,9 @@ class _CapturingSession:
 
 @pytest.mark.asyncio
 async def test_allowlist_strip_locks_and_reloads_role_rows():
-    # Two concurrent deletes must not both read the same allowlist: the later write would restore the id the
-    # earlier one removed. The roles are read with FOR UPDATE and reloaded, so the second delete waits and sees
-    # the first one's result.
+
+
+
     db = _CapturingSession()
 
     await admin_role.remove_ids_from_role_access(db, "allowed_group_ids", [7])

@@ -403,7 +403,7 @@ def test_custom_key_cannot_mint_or_become_inheriting_key():
         )
         assert response.status_code == status.HTTP_403_FORBIDDEN
 
-        # A narrower custom key it minted itself cannot be switched to inheriting either.
+
         minted = _create_key(restricted_headers, permissions={"users": {"read": {"scope": 2}}})
         response = client.patch(
             f"/api/api_key/{minted['id']}", headers=restricted_headers, json={"inherit_permissions": True}
@@ -427,7 +427,7 @@ def test_custom_key_cannot_rotate_broader_key():
             response = client.post(f"/api/api_key/{target['id']}/revoke", headers=restricted_headers)
             assert response.status_code == status.HTTP_403_FORBIDDEN
             assert "api_key" not in response.json()
-        # the rejected rotations left both keys working
+
         assert client.get("/api/admin-roles", headers=_key_headers(inheriting["api_key"])).status_code == 200
         assert client.get("/api/admins", headers=_key_headers(broader["api_key"])).status_code == 200
     finally:
@@ -463,7 +463,7 @@ def test_session_and_keys_still_manage_keys_within_their_permissions(access_toke
     narrow = {"api_keys": _KEY_ADMIN_PERMISSIONS}
     try:
         session_headers = auth_headers(_login(admin["username"], admin["password"]))
-        # sessions and inheriting keys keep minting, editing and rotating inheriting keys
+
         inheriting = _create_key(session_headers)
         inheriting_headers = _key_headers(inheriting["api_key"])
         second = _create_key(inheriting_headers)
@@ -473,7 +473,7 @@ def test_session_and_keys_still_manage_keys_within_their_permissions(access_toke
         assert response.status_code == status.HTTP_200_OK
         assert client.get("/api/api_keys", headers=_key_headers(response.json()["api_key"])).status_code == 200
 
-        # custom keys keep minting, editing and rotating custom keys within their own permissions
+
         custom = _create_key(inheriting_headers, permissions=narrow)
         custom_headers = _key_headers(custom["api_key"])
         sibling = _create_key(custom_headers, permissions=narrow)

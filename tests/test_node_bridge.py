@@ -200,8 +200,8 @@ async def test_update_that_races_the_idle_exit_restarts_delivery(monkeypatch):
         nonlocal calls
         calls += 1
         if calls == 1:
-            # Simulate the idle timeout firing just as an update arrives: the
-            # base loop returns while the wake signal is already set again.
+
+
             await self.update_user(User(email="late"))
             assert self._sync_worker_task is not None and not self._sync_worker_task.done()
             return
@@ -256,7 +256,7 @@ async def test_worker_backs_off_then_recovers_from_store_errors_without_an_exter
         await wait_until(lambda: "u" in state.users, timeout=10)
         assert failures == 3
         gaps = [later - earlier for earlier, later in itertools.pairwise(timeline)]
-        assert gaps[0] < gaps[1] < gaps[2]  # exponential backoff between re-entries
+        assert gaps[0] < gaps[1] < gaps[2]
     finally:
         await close_node(node)
 
@@ -281,7 +281,7 @@ async def test_transient_store_error_during_claim_does_not_strand_pending_work(m
     kv.update = flaky_update
     try:
         await store.enqueue_users(node.node_id, [User(email="u")])
-        await node.connect("0.5.4", "26.3.27")  # the connect wake is the only wake this work ever gets
+        await node.connect("0.5.4", "26.3.27")
         await wait_until(lambda: "u" in state.users, timeout=10)
         assert injected == 1
         await asyncio.wait_for(node._sync_worker_task, 10)
@@ -302,14 +302,14 @@ async def test_disconnect_keeps_queued_work_for_the_next_attachment(monkeypatch)
         await node.update_user(User(email="in-flight"))
         await asyncio.wait_for(state.delta_started.wait(), 2)
         await store.enqueue_users(node.node_id, [User(email="queued")])
-        await node.disconnect()  # cancels the worker mid-delivery; nothing is cleared
+        await node.disconnect()
         state.gate.set()
-        # The newer bridge releases its cancelled in-flight claim immediately.
+
         assert {item.user.email for item in await store.claim_users(node.node_id, "inspector", 10, 0)} == {
             "in-flight",
             "queued",
         }
-        await asyncio.sleep(0.35)  # the cancelled delivery's claim and the inspector's claim expire
+        await asyncio.sleep(0.35)
         await node.connect("0.5.4", "26.3.27")
         await wait_until(lambda: {"in-flight", "queued"} <= set(state.users))
     finally:
@@ -333,13 +333,13 @@ async def test_delta_delivered_across_a_full_snapshot_is_reapplied_from_current_
     try:
         await node.connect("0.5.4", "26.3.27")
         await node.update_user(User(email="u", inbounds=["delta"]))
-        await asyncio.wait_for(state.delta_started.wait(), 2)  # claimed at generation 0, send in flight
+        await asyncio.wait_for(state.delta_started.wait(), 2)
         token = await store.begin_full_sync(node.node_id, "other-worker", 120)
-        assert (await store.capture_queued(node.node_id))[1] == 1  # the in-flight claim is visible
-        # The other worker's snapshot was read before the delta existed and lands first.
+        assert (await store.capture_queued(node.node_id))[1] == 1
+
         await state.apply_snapshot([User(email="u", inbounds=["snapshot-old"])])
         await store.end_full_sync(node.node_id, token)
-        state.gate.set()  # the delta lands after the snapshot; its ack sees a newer generation
+        state.gate.set()
         await wait_until(lambda: state.users.get("u") == ["db"])
         assert len(state.deltas) == 2
         await asyncio.wait_for(node._sync_worker_task, 5)
@@ -384,12 +384,12 @@ async def test_unconfirmed_ack_leaves_a_marker_resolved_from_the_source_of_truth
         await node.connect("0.5.4", "26.3.27")
         await node.update_user(User(email="u", inbounds=["old"]))
         await asyncio.wait_for(state.delta_started.wait(), 2)
-        # A newer state is queued while ours is in flight; it keeps our claim visible.
+
         await store.enqueue_users(node.node_id, [User(email="u", inbounds=["newer"])])
         assert await store.claim_users(node.node_id, "other", 10, 30) == []
-        # The entry vanishes underneath our acknowledgement (delivered elsewhere / drained).
+
         await kv.delete(store._pending_key(node.node_id, "u"))
-        state.gate.set()  # our old payload lands last
+        state.gate.set()
         await wait_until(lambda: state.users.get("u") == ["db"])
         await asyncio.wait_for(node._sync_worker_task, 5)
     finally:
@@ -421,8 +421,8 @@ async def test_sync_full_covers_users_created_after_the_snapshot_was_requested(m
     created = User(email="created-later", inbounds=["in"])
 
     async def load_users():
-        # The database read happens inside the fence; a user created right now
-        # is either in this snapshot or still queued behind the fence.
+
+
         await node.update_user(created)
         return [User(email="existing", inbounds=["in"])]
 
@@ -430,11 +430,11 @@ async def test_sync_full_covers_users_created_after_the_snapshot_was_requested(m
         await store.enqueue_users(node.node_id, [User(email="queued-before", inbounds=["in"])])
         await manager.sync_full(1, load_users, flush_pending=flush)
         assert state.snapshots == [["existing"]]
-        assert "created-later" not in state.users  # queued behind the fence, not lost
+        assert "created-later" not in state.users
         await node.connect("0.5.4", "26.3.27")
         await wait_until(lambda: "created-later" in state.users)
         if flush:
-            assert "queued-before" not in state.users  # retired: the snapshot's database read covered it
+            assert "queued-before" not in state.users
         else:
             await wait_until(lambda: "queued-before" in state.users)
         await asyncio.wait_for(node._sync_worker_task, 5)
@@ -498,7 +498,7 @@ async def test_full_sync_waits_for_in_flight_delivery_before_reading_the_snapsho
         await asyncio.wait_for(state.delta_started.wait(), 2)
         sync = asyncio.create_task(manager.sync_full(1, load_users, flush_pending=True))
         await asyncio.sleep(0.1)
-        assert order == []  # blocked on the in-flight claim
+        assert order == []
         state.gate.set()
         await sync
         assert order == ["snapshot-read"] and state.deltas == [["slow"]]
@@ -543,7 +543,7 @@ async def test_full_sync_that_loses_its_fence_lease_sends_and_retires_nothing(mo
 
     async def slow_loader():
         if loss == "stolen":
-            # The lease lapses (clock skew / stalled renewal) and another worker takes the fence.
+
             doc, rev = await kv_get_json(kv, store._fence_key(node.node_id))
             doc["until"] = 0
             await kv.update(store._fence_key(node.node_id), json.dumps(doc).encode(), last=rev)
@@ -556,8 +556,8 @@ async def test_full_sync_that_loses_its_fence_lease_sends_and_retires_nothing(mo
         with pytest.raises(NodeAPIError) as info:
             await manager.sync_full(1, slow_loader, flush_pending=True)
         assert info.value.code == 409
-        assert state.snapshots == []  # nothing was sent on a fence we no longer own
-        assert len([key for key in kv._data if key.startswith(f"p.{node.node_id}.")]) == 1  # nothing retired
+        assert state.snapshots == []
+        assert len([key for key in kv._data if key.startswith(f"p.{node.node_id}.")]) == 1
     finally:
         await close_node(node)
         await store.close()
@@ -575,7 +575,7 @@ async def test_full_sync_fails_closed_when_deliveries_never_quiesce(monkeypatch)
     loaded = []
     try:
         await store.enqueue_users(node.node_id, [User(email="u", inbounds=["in"])])
-        # Another worker's claim keeps getting refreshed (its lease never lapses).
+
         claimed = await other.claim_users(node.node_id, "other", 10, 60)
         assert len(claimed) == 1
         with pytest.raises(NodeAPIError) as info:
@@ -597,7 +597,7 @@ async def test_fence_hold_reports_expiry_even_before_the_renewal_task_notices():
     try:
         async with node.full_sync_fence(lease_seconds=60) as held:
             held.check()
-            held.until = 0  # the lease deadline passed while a renewal was still in flight
+            held.until = 0
             with pytest.raises(NodeAPIError):
                 held.check()
     finally:
@@ -617,16 +617,16 @@ async def test_delivery_blocked_past_its_claim_lease_is_never_sent(monkeypatch, 
     state = attach_fake_transport(monkeypatch, node, FakeNodeState())
     legacy = node_version == "0.1.0"
     if legacy:
-        state.gate = asyncio.Event()  # the per-user stream stalls inside the transport
+        state.gate = asyncio.Event()
     try:
         await node.connect(node_version, "26.3.27")
-        block = contextlib.nullcontext() if legacy else node._node_lock  # a Start/full-sync RPC holds the node lock
+        block = contextlib.nullcontext() if legacy else node._node_lock
         async with block:
             await node.update_user(User(email="u", inbounds=["old"]))
-            await asyncio.sleep(0.3)  # claimed; the send is now blocked
-            # A sibling's full snapshot begins: no further claims by this worker until it ends.
+            await asyncio.sleep(0.3)
+
             token = await other.begin_full_sync(node.node_id, "other", 120)
-            await asyncio.sleep(2.2)  # the lease is over; the blocked send was cancelled before that
+            await asyncio.sleep(2.2)
             if superseded_by == "full_sync_retirement":
                 captured, active = await other.capture_queued(node.node_id)
                 assert active == 0 and len(captured) == 1
@@ -645,7 +645,7 @@ async def test_delivery_blocked_past_its_claim_lease_is_never_sent(monkeypatch, 
         await asyncio.sleep(0.3)
         await other.end_full_sync(node.node_id, token)
         await asyncio.sleep(0.5)
-        assert state.deltas == []  # the stale payload was never sent, before or after unblocking
+        assert state.deltas == []
         assert state.users["u"] == expected
         assert not any(key.startswith(f"p.{node.node_id}.") for key in kv._data)
     finally:
@@ -661,16 +661,16 @@ async def test_slow_send_is_cut_before_its_claim_lease_expires(monkeypatch):
     store = NatsUserSyncStore(MemoryCasKv())
     node = make_node("grpc", store, sync_lease_seconds=2.0)
     state = attach_fake_transport(monkeypatch, node, FakeNodeState())
-    state.gate = asyncio.Event()  # the stream never completes
+    state.gate = asyncio.Event()
     try:
         await node.connect("0.5.4", "26.3.27")
         await node.update_user(User(email="u"))
         await asyncio.wait_for(state.delta_started.wait(), 2)
         deadline = node._delivery_deadline
         assert node._delivery_budget() > 0
-        await asyncio.sleep(1.6)  # past the budget (lease minus margin), before the lease itself
+        await asyncio.sleep(1.6)
         assert time.time() < deadline
-        # The send was cancelled by the deadline and the payload is queued again, unsent.
+
         assert state.deltas == []
         captured, active = await store.capture_queued(node.node_id)
         assert len(captured) + active == 1
@@ -726,7 +726,7 @@ async def test_bulk_updates_use_the_fenced_durable_queue(monkeypatch):
         token = await store.begin_full_sync(node.node_id, "other", 120)
         await manager._sync_users_to_node(1, node, [User(email=f"bulk-{n}", inbounds=["in"]) for n in range(150)])
         await asyncio.sleep(0.2)
-        assert state.deltas == []  # recorded durably, held behind the fence
+        assert state.deltas == []
         captured, _ = await store.capture_queued(node.node_id)
         assert len(captured) == 150
         await store.end_full_sync(node.node_id, token)
@@ -753,13 +753,13 @@ async def test_bulk_state_committed_after_an_older_queued_payload_wins(monkeypat
         nonlocal attempts
         attempts += 1
         if attempts == 1:
-            return list(users)  # first delivery fails outright
+            return list(users)
         return await original_delta(users)
 
     state.apply_delta = flaky_delta
     try:
         await store.enqueue_users(node.node_id, [User(email="u", inbounds=["enabled-v1"])])
-        await manager._sync_users_to_node(1, node, [User(email="u", inbounds=[])])  # disabled-v2
+        await manager._sync_users_to_node(1, node, [User(email="u", inbounds=[])])
         await node.connect("0.5.4", "26.3.27")
         await wait_until(lambda: "u" in state.users, timeout=10)
         assert state.users["u"] == [] and attempts == 2
@@ -785,7 +785,7 @@ async def test_refresh_request_never_displaces_a_queued_payload_or_an_active_cla
         assert [item.user.email for item in claimed] == ["claimed"]
         await store.enqueue_users(node.node_id, [User(email="queued", inbounds=["payload"])])
         await node.request_refresh([User(email="queued"), User(email="claimed"), User(email="fresh")])
-        # Raw queue invariants: the queued payload and the sibling's claim are untouched, only "fresh" got a marker.
+
         docs = {
             json.loads(v)["email"]: json.loads(v)
             for k, (v, _) in kv._data.items()
@@ -795,12 +795,12 @@ async def test_refresh_request_never_displaces_a_queued_payload_or_an_active_cla
         assert docs["claimed"]["claim"]["worker"] == "other" and "user" in docs["claimed"]
         assert docs["fresh"] == {"email": "fresh", "refresh": True}
         _, active = await store.capture_queued(node.node_id)
-        assert active == 1  # the sibling's in-flight claim is still visible
+        assert active == 1
         await node.connect("0.5.4", "26.3.27")
         await wait_until(lambda: {"queued", "fresh"} <= set(state.users))
-        # Delivery itself always sends the state read from the source of truth at send time.
+
         assert state.users["queued"] == ["db"] and state.users["fresh"] == ["db"]
-        assert "claimed" not in state.users  # owned by the other worker
+        assert "claimed" not in state.users
         await other.ack_users(node.node_id, [item.token for item in claimed])
     finally:
         register_refresh_handler(None)
@@ -816,17 +816,17 @@ async def test_edits_queued_in_reverse_commit_order_converge_to_the_database_sta
     store = NatsUserSyncStore(MemoryCasKv()) if shared_store else None
     node = make_node("grpc", store)
     state = attach_fake_transport(monkeypatch, node, FakeNodeState())
-    database = {"u": ["v2"]}  # final committed state is B's
+    database = {"u": ["v2"]}
     register_refresh_handler(
         AsyncMock(side_effect=lambda node_id, emails: [User(email=e, inbounds=database.get(e, [])) for e in emails])
     )
     try:
         await node.connect("0.5.4", "26.3.27")
-        await node.update_user(User(email="u", inbounds=["v2"]))  # B's serialization, enqueued first
-        await node.update_user(User(email="u", inbounds=[]))  # A's older serialization, enqueued last
+        await node.update_user(User(email="u", inbounds=["v2"]))
+        await node.update_user(User(email="u", inbounds=[]))
         await wait_until(lambda: state.users.get("u") == ["v2"], timeout=10)
         await asyncio.wait_for(node._sync_worker_task, 10)
-        assert state.users["u"] == ["v2"]  # never regressed to A's state
+        assert state.users["u"] == ["v2"]
     finally:
         register_refresh_handler(None)
         await close_node(node)
@@ -847,7 +847,7 @@ async def test_stale_single_update_after_a_bulk_update_converges(monkeypatch):
     )
     try:
         await manager._sync_users_to_node(1, node, [User(email=f"u{n}", inbounds=["bulk-v2"]) for n in range(5)])
-        await store.enqueue_users(node.node_id, [User(email="u2", inbounds=["single-v1"])])  # older edit, later enqueue
+        await store.enqueue_users(node.node_id, [User(email="u2", inbounds=["single-v1"])])
         await node.connect("0.5.4", "26.3.27")
         await wait_until(lambda: len(state.users) == 5, timeout=10)
         await asyncio.wait_for(node._sync_worker_task, 10)
@@ -877,7 +877,7 @@ async def test_failed_current_state_read_requeues_the_batch_and_never_acknowledg
         await node.connect("0.5.4", "26.3.27")
         await node.update_user(User(email="u", inbounds=["queued"]))
         await wait_until(lambda: state.users.get("u") == ["db"], timeout=10)
-        assert attempts == 2 and state.deltas == [["u"]]  # nothing was sent while the read was failing
+        assert attempts == 2 and state.deltas == [["u"]]
         await asyncio.wait_for(node._sync_worker_task, 10)
         assert (await store.capture_queued(node.node_id)) == ({}, 0)
     finally:

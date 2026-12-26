@@ -43,7 +43,7 @@ async def setup_test_data(session, test_suffix=""):
         session: SQLAlchemy async session
         test_suffix: Optional suffix to make usernames unique across tests
     """
-    # Generate unique identifiers to avoid UNIQUE constraint violations
+
     unique_id = str(uuid4())[:8]
     if test_suffix:
         unique_id = f"{test_suffix}_{unique_id}"
@@ -92,21 +92,21 @@ class TestGetNodesUsageTimezone:
         async with TestSession() as session:
             _admin_id, _user_id, node_id = await setup_test_data(session)
 
-            # Inject 10 data points: 3 before, 6 in range, 1 after
-            # Tehran timezone is UTC+03:30
-            # Request range: 2026-02-10 00:00:00+03:30 to 03:00:00+03:30
-            # Which equals: 2026-02-09 20:30:00 UTC to 2026-02-09 23:30:00 UTC
+
+
+
+
             timestamps_utc = [
-                datetime(2026, 2, 9, 19, 45, 0, tzinfo=UTC),  # 23:15 Tehran - BEFORE
-                datetime(2026, 2, 9, 20, 0, 0, tzinfo=UTC),  # 23:30 Tehran - BEFORE
-                datetime(2026, 2, 9, 20, 15, 0, tzinfo=UTC),  # 23:45 Tehran - BEFORE
-                datetime(2026, 2, 9, 20, 30, 0, tzinfo=UTC),  # 00:00 Tehran - IN RANGE ✓
-                datetime(2026, 2, 9, 20, 45, 0, tzinfo=UTC),  # 00:15 Tehran - IN RANGE ✓
-                datetime(2026, 2, 9, 21, 0, 0, tzinfo=UTC),  # 00:30 Tehran - IN RANGE ✓
-                datetime(2026, 2, 9, 21, 30, 0, tzinfo=UTC),  # 01:00 Tehran - IN RANGE ✓
-                datetime(2026, 2, 9, 22, 30, 0, tzinfo=UTC),  # 02:00 Tehran - IN RANGE ✓
-                datetime(2026, 2, 9, 23, 15, 0, tzinfo=UTC),  # 02:45 Tehran - IN RANGE ✓
-                datetime(2026, 2, 10, 0, 0, 0, tzinfo=UTC),  # 03:30 Tehran - AFTER
+                datetime(2026, 2, 9, 19, 45, 0, tzinfo=UTC),
+                datetime(2026, 2, 9, 20, 0, 0, tzinfo=UTC),
+                datetime(2026, 2, 9, 20, 15, 0, tzinfo=UTC),
+                datetime(2026, 2, 9, 20, 30, 0, tzinfo=UTC),
+                datetime(2026, 2, 9, 20, 45, 0, tzinfo=UTC),
+                datetime(2026, 2, 9, 21, 0, 0, tzinfo=UTC),
+                datetime(2026, 2, 9, 21, 30, 0, tzinfo=UTC),
+                datetime(2026, 2, 9, 22, 30, 0, tzinfo=UTC),
+                datetime(2026, 2, 9, 23, 15, 0, tzinfo=UTC),
+                datetime(2026, 2, 10, 0, 0, 0, tzinfo=UTC),
             ]
 
             for idx, ts in enumerate(timestamps_utc):
@@ -119,7 +119,7 @@ class TestGetNodesUsageTimezone:
                 session.add(record)
             await session.commit()
 
-            # Call function with Tehran timezone
+
             tehran_tz = timezone(timedelta(hours=3, minutes=30))
             start = datetime(2026, 2, 10, 0, 0, 0, tzinfo=tehran_tz)
             end = datetime(2026, 2, 10, 3, 0, 0, tzinfo=tehran_tz)
@@ -132,26 +132,26 @@ class TestGetNodesUsageTimezone:
                 node_id=node_id,
             )
 
-            # Strict validations
+
             assert isinstance(result, NodeUsageStatsList)
             assert result.stats is not None
             assert node_id in result.stats, f"Node {node_id} not in stats"
 
             stats = result.stats[node_id]
 
-            # Should have exactly 3 periods for hour-level grouping in 3-hour range
+
             assert len(stats) == 3, f"Expected 3 periods, got {len(stats)}"
 
-            # Expected values: 6 in-range records (idx 3-8) with uplinks 1000003-1000008, downlinks 10000003-10000008
-            # Hour 1: idx 3-4 (20:30, 20:45 UTC) → 00:00-00:59 Tehran
-            # Hour 2: idx 5-6 (21:00, 21:30 UTC) → 01:00-01:59 Tehran
-            # Hour 3: idx 7-8 (22:30, 23:15 UTC) → 02:00-02:59 Tehran
-            expected_hour1_uplink = 1000003 + 1000004 + 1000005  # 3000012
-            expected_hour1_downlink = 10000003 + 10000004 + 10000005  # 30000012
-            expected_hour2_uplink = 1000006  # 1000006
-            expected_hour2_downlink = 10000006  # 10000006
-            expected_hour3_uplink = 1000007 + 1000008  # 2000015
-            expected_hour3_downlink = 10000007 + 10000008  # 20000015
+
+
+
+
+            expected_hour1_uplink = 1000003 + 1000004 + 1000005
+            expected_hour1_downlink = 10000003 + 10000004 + 10000005
+            expected_hour2_uplink = 1000006
+            expected_hour2_downlink = 10000006
+            expected_hour3_uplink = 1000007 + 1000008
+            expected_hour3_downlink = 10000007 + 10000008
 
             expected_values = [
                 (expected_hour1_uplink, expected_hour1_downlink),
@@ -159,14 +159,14 @@ class TestGetNodesUsageTimezone:
                 (expected_hour3_uplink, expected_hour3_downlink),
             ]
 
-            # Validate each period has exact expected values
+
             for i, stat in enumerate(stats):
                 assert stat.period_start >= start, (
                     f"Period {i}: period_start {stat.period_start} is before start {start}"
                 )
                 assert stat.period_start < end, f"Period {i}: period_start {stat.period_start} is at or after end {end}"
 
-                # STRICT: Check exact values
+
                 expected_uplink, expected_downlink = expected_values[i]
                 assert stat.uplink == expected_uplink, (
                     f"Period {i}: Expected uplink={expected_uplink}, got {stat.uplink}"
@@ -175,7 +175,7 @@ class TestGetNodesUsageTimezone:
                     f"Period {i}: Expected downlink={expected_downlink}, got {stat.downlink}"
                 )
 
-            # Verify stats are in chronological order
+
             for i in range(len(stats) - 1):
                 assert stats[i].period_start < stats[i + 1].period_start
 
@@ -189,17 +189,17 @@ class TestGetNodesUsageTimezone:
         async with TestSession() as session:
             _admin_id, _user_id, node_id = await setup_test_data(session)
 
-            # New York timezone is UTC-05:00
-            # Request: 2026-03-10 00:00:00-05:00 = 2026-03-10 05:00:00 UTC
+
+
             timestamps_utc = [
-                datetime(2026, 3, 10, 4, 0, 0, tzinfo=UTC),  # BEFORE
-                datetime(2026, 3, 10, 4, 30, 0, tzinfo=UTC),  # BEFORE
-                datetime(2026, 3, 10, 5, 15, 0, tzinfo=UTC),  # IN RANGE (00:15 NY)
-                datetime(2026, 3, 10, 6, 15, 0, tzinfo=UTC),  # IN RANGE (01:15 NY)
-                datetime(2026, 3, 10, 7, 15, 0, tzinfo=UTC),  # IN RANGE (02:15 NY)
-                datetime(2026, 3, 10, 8, 0, 0, tzinfo=UTC),  # IN RANGE (03:00 NY boundary)
-                datetime(2026, 3, 10, 8, 30, 0, tzinfo=UTC),  # AFTER
-                datetime(2026, 3, 10, 9, 0, 0, tzinfo=UTC),  # AFTER
+                datetime(2026, 3, 10, 4, 0, 0, tzinfo=UTC),
+                datetime(2026, 3, 10, 4, 30, 0, tzinfo=UTC),
+                datetime(2026, 3, 10, 5, 15, 0, tzinfo=UTC),
+                datetime(2026, 3, 10, 6, 15, 0, tzinfo=UTC),
+                datetime(2026, 3, 10, 7, 15, 0, tzinfo=UTC),
+                datetime(2026, 3, 10, 8, 0, 0, tzinfo=UTC),
+                datetime(2026, 3, 10, 8, 30, 0, tzinfo=UTC),
+                datetime(2026, 3, 10, 9, 0, 0, tzinfo=UTC),
             ]
 
             for ts in timestamps_utc:
@@ -223,26 +223,26 @@ class TestGetNodesUsageTimezone:
             assert node_id in result.stats
             stats = result.stats[node_id]
 
-            # Should have exactly 3 periods for 3-hour range
+
             assert len(stats) == 3, f"Expected 3 periods, got {len(stats)}"
 
-            # Expected: 3 in-range records (00:15, 01:15, 02:15 NY), each with
-            # uplink=1000000 and downlink=10000000. The 03:00 boundary row is
-            # excluded because end is exclusive.
-            expected_uplink_sum = 3 * 1000000  # 3000000
-            expected_downlink_sum = 3 * 10000000  # 30000000
 
-            # All periods should be >= start
+
+
+            expected_uplink_sum = 3 * 1000000
+            expected_downlink_sum = 3 * 10000000
+
+
             total_uplink = sum(s.uplink for s in stats)
             total_downlink = sum(s.downlink for s in stats)
 
             for stat in stats:
                 assert stat.period_start >= start, f"Period {stat.period_start} is before start {start}"
-                # Validate non-zero traffic from in-range records
+
                 assert stat.uplink > 0, f"Uplink should be > 0, got {stat.uplink}"
                 assert stat.downlink > 0, f"Downlink should be > 0, got {stat.downlink}"
 
-            # STRICT: Total traffic must match expected sum from in-range records
+
             assert total_uplink == expected_uplink_sum, (
                 f"Expected total_uplink={expected_uplink_sum}, got {total_uplink}"
             )
@@ -266,7 +266,7 @@ class TestGetNodesUsageTimezone:
             end = datetime(2026, 4, 10, 23, 59, 59, tzinfo=tehran_tz)
 
             local_timestamps = [
-                datetime(2026, 4, 3, 12, 0, 0, tzinfo=tehran_tz),  # before range
+                datetime(2026, 4, 3, 12, 0, 0, tzinfo=tehran_tz),
                 datetime(2026, 4, 4, 12, 0, 0, tzinfo=tehran_tz),
                 datetime(2026, 4, 5, 12, 0, 0, tzinfo=tehran_tz),
                 datetime(2026, 4, 6, 12, 0, 0, tzinfo=tehran_tz),
@@ -315,7 +315,7 @@ class TestGetNodesUsageTimezone:
             end = datetime(2026, 5, 9, 18, 0, 0, tzinfo=tehran_tz)
 
             local_timestamps = [
-                datetime(2026, 5, 9, 14, 10, 0, tzinfo=tehran_tz),  # same hour as start (partial bucket)
+                datetime(2026, 5, 9, 14, 10, 0, tzinfo=tehran_tz),
                 datetime(2026, 5, 9, 15, 10, 0, tzinfo=tehran_tz),
                 datetime(2026, 5, 9, 16, 10, 0, tzinfo=tehran_tz),
             ]
@@ -359,17 +359,17 @@ class TestGetNodesUsageTimezone:
         async with TestSession() as session:
             _admin_id, _user_id, node_id = await setup_test_data(session)
 
-            # UTC timestamps spanning a range
+
             start_utc = datetime(2026, 6, 10, 0, 0, 0, tzinfo=UTC)
             end_utc = datetime(2026, 6, 11, 0, 0, 0, tzinfo=UTC)
 
-            # Inject data BEFORE the range (this is what was being returned before the fix)
+
             before_timestamps = [
                 datetime(2026, 6, 9, 20, 0, 0, tzinfo=UTC),
                 datetime(2026, 6, 9, 22, 0, 0, tzinfo=UTC),
             ]
 
-            # Inject data IN the range
+
             in_range_timestamps = [
                 datetime(2026, 6, 10, 6, 0, 0, tzinfo=UTC),
                 datetime(2026, 6, 10, 12, 0, 0, tzinfo=UTC),
@@ -394,34 +394,34 @@ class TestGetNodesUsageTimezone:
             assert node_id in result.stats
             stats = result.stats[node_id]
 
-            # Expected: Only 3 in-range records (indices 2-4) with uplinks 1000002-1000004
-            in_range_uplinks = [1000002 + idx for idx in range(3)]  # 1000002, 1000003, 1000004
-            in_range_downlinks = [10000002 + idx for idx in range(3)]  # 10000002, 10000003, 10000004
-            expected_uplink_sum = sum(in_range_uplinks)  # 3000009
-            expected_downlink_sum = sum(in_range_downlinks)  # 30000009
+
+            in_range_uplinks = [1000002 + idx for idx in range(3)]
+            in_range_downlinks = [10000002 + idx for idx in range(3)]
+            expected_uplink_sum = sum(in_range_uplinks)
+            expected_downlink_sum = sum(in_range_downlinks)
 
             total_uplink = 0
             total_downlink = 0
 
-            # Core validation: NO data from before start should be included
+
             for stat in stats:
                 assert stat.period_start >= start_utc, (
                     f"BUG: Got data from before start! period_start {stat.period_start} < start {start_utc}"
                 )
 
-                # Validate traffic values - should be from in-range only
+
                 assert stat.uplink > 0, f"Uplink should be > 0, got {stat.uplink}"
                 assert stat.downlink > 0, f"Downlink should be > 0, got {stat.downlink}"
 
-                # STRICT: Verify NOT from pre-range records (which would have specific values)
-                # Pre-range uplinks are 1000000, 1000001 (sum=2000001)
+
+
                 assert stat.uplink != 1000000, "ERROR: Got pre-range record with uplink=1000000"
                 assert stat.uplink != 1000001, "ERROR: Got pre-range record with uplink=1000001"
 
                 total_uplink += stat.uplink
                 total_downlink += stat.downlink
 
-            # STRICT: Total must match exactly in-range sum
+
             assert total_uplink == expected_uplink_sum, (
                 f"Expected total_uplink={expected_uplink_sum}, got {total_uplink}"
             )
@@ -443,16 +443,16 @@ class TestGetUserUsagesTimezone:
         async with TestSession() as session:
             _admin_id, user_id, node_id = await setup_test_data(session)
 
-            # Inject 8 data points: 2 before, 5 in range, 1 after
+
             timestamps_utc = [
-                datetime(2026, 7, 9, 20, 0, 0, tzinfo=UTC),  # BEFORE
-                datetime(2026, 7, 9, 20, 15, 0, tzinfo=UTC),  # BEFORE
-                datetime(2026, 7, 9, 20, 30, 0, tzinfo=UTC),  # IN RANGE ✓
-                datetime(2026, 7, 9, 20, 45, 0, tzinfo=UTC),  # IN RANGE ✓
-                datetime(2026, 7, 9, 21, 30, 0, tzinfo=UTC),  # IN RANGE ✓
-                datetime(2026, 7, 9, 22, 15, 0, tzinfo=UTC),  # IN RANGE ✓
-                datetime(2026, 7, 9, 23, 15, 0, tzinfo=UTC),  # IN RANGE ✓
-                datetime(2026, 7, 10, 0, 0, 0, tzinfo=UTC),  # AFTER
+                datetime(2026, 7, 9, 20, 0, 0, tzinfo=UTC),
+                datetime(2026, 7, 9, 20, 15, 0, tzinfo=UTC),
+                datetime(2026, 7, 9, 20, 30, 0, tzinfo=UTC),
+                datetime(2026, 7, 9, 20, 45, 0, tzinfo=UTC),
+                datetime(2026, 7, 9, 21, 30, 0, tzinfo=UTC),
+                datetime(2026, 7, 9, 22, 15, 0, tzinfo=UTC),
+                datetime(2026, 7, 9, 23, 15, 0, tzinfo=UTC),
+                datetime(2026, 7, 10, 0, 0, 0, tzinfo=UTC),
             ]
 
             for ts in timestamps_utc:
@@ -482,28 +482,28 @@ class TestGetUserUsagesTimezone:
             assert -1 in result.stats
             stats = result.stats[-1]
 
-            # Should have exactly 3 periods (not 8, not more)
+
             assert len(stats) == 3, f"Expected 3 periods, got {len(stats)}"
 
-            # Expected: 5 in-range records with used_traffic=5000000 each.
-            # Bucket totals in Tehran are [10000000, 10000000, 5000000].
+
+
             expected_bucket_totals = [10000000, 10000000, 5000000]
-            expected_total_traffic = sum(expected_bucket_totals)  # 25000000
+            expected_total_traffic = sum(expected_bucket_totals)
 
             total_traffic = 0
 
-            # All periods should be within requested range
+
             for i, stat in enumerate(stats):
                 assert stat.period_start >= start
                 assert stat.period_start < end
 
-                # STRICT: Validate exact per-bucket traffic
+
                 assert stat.total_traffic == expected_bucket_totals[i], (
                     f"Period {i}: expected total_traffic={expected_bucket_totals[i]}, got {stat.total_traffic}"
                 )
                 total_traffic += stat.total_traffic
 
-            # STRICT: Total must match exactly all in-range records
+
             assert total_traffic == expected_total_traffic, (
                 f"Expected total_traffic={expected_total_traffic}, got {total_traffic}"
             )
@@ -517,11 +517,11 @@ class TestGetUserUsagesTimezone:
         async with TestSession() as session:
             _admin_id, user_id, node_id = await setup_test_data(session)
 
-            # Create data spanning 3 months
+
             start_utc = datetime(2026, 8, 1, 0, 0, 0, tzinfo=UTC)
             end_utc = datetime(2026, 11, 1, 0, 0, 0, tzinfo=UTC)
 
-            # Add records at various points
+
             current = start_utc
             while current < end_utc:
                 record = NodeUserUsage(
@@ -546,24 +546,24 @@ class TestGetUserUsagesTimezone:
             assert -1 in result.stats
             stats = result.stats[-1]
 
-            # Expected: Records added every 5 days starting from Feb 1
-            # In the Feb 1 - May 1 range, we should have multiple records
-            # Each record has 5000000 traffic
+
+
+
             total_traffic = 0
 
-            # All stats must be within range
+
             for stat in stats:
                 assert stat.period_start >= start_utc
                 assert stat.period_start < end_utc
 
-                # STRICT: Validate traffic is exactly from our records
+
                 assert stat.total_traffic > 0, "Total traffic should be > 0"
-                # Each record injected has 5000000, so totals must be multiples of that
+
                 assert stat.total_traffic % 5000000 == 0, f"Traffic {stat.total_traffic} is not a multiple of 5000000"
                 total_traffic += stat.total_traffic
 
-            # STRICT: Total traffic should be sum of all records
-            # 73 days / 5 = ~14-15 records * 5000000
+
+
             assert total_traffic > 0, "Should have non-zero total traffic"
             assert total_traffic % 5000000 == 0, "Total traffic must be multiple of 5000000"
 
@@ -579,7 +579,7 @@ class TestGetAllUsersUsagesTimezone:
         async with TestSession() as session:
             admin_id, user_id, node_id = await setup_test_data(session)
 
-            # Inject data with mixture of before and in-range records
+
             before_timestamps = [
                 datetime(2026, 9, 9, 20, 0, 0, tzinfo=UTC),
                 datetime(2026, 9, 9, 20, 30, 0, tzinfo=UTC),
@@ -616,22 +616,22 @@ class TestGetAllUsersUsagesTimezone:
 
             assert result.stats is not None
 
-            # Expected rows in [start, end): 20:30, 20:45, 21:30, 22:15 UTC.
-            expected_total_traffic = 4 * 5000000  # 20000000
+
+            expected_total_traffic = 4 * 5000000
 
             total_traffic = 0
 
-            # Validate all stats are within range - no data before start
-            # get_all_users_usages returns dict[user_id, list[UserUsageStat]] or dict[user_id, dict[node_id, list]]
+
+
             for user_stats in result.stats.values():
-                # Handle both structures: list or dict
+
                 if isinstance(user_stats, dict):
                     for stats_list in user_stats.values():
                         for stat in stats_list:
                             assert stat.period_start >= start, (
                                 f"BUG: Got data from before start! period_start {stat.period_start} < start {start}"
                             )
-                            # STRICT: Validate traffic
+
                             assert stat.total_traffic > 0, f"Traffic should be > 0, got {stat.total_traffic}"
                             total_traffic += stat.total_traffic
                 elif isinstance(user_stats, list):
@@ -639,11 +639,11 @@ class TestGetAllUsersUsagesTimezone:
                         assert stat.period_start >= start, (
                             f"BUG: Got data from before start! period_start {stat.period_start} < start {start}"
                         )
-                        # STRICT: Validate traffic
+
                         assert stat.total_traffic > 0, f"Traffic should be > 0, got {stat.total_traffic}"
                         total_traffic += stat.total_traffic
 
-            # STRICT: Total must match in-range records
+
             assert total_traffic == expected_total_traffic, (
                 f"Expected total_traffic={expected_total_traffic}, got {total_traffic}"
             )
@@ -723,7 +723,7 @@ class TestGetAdminUsagesTimezone:
         async with TestSession() as session:
             admin_id, user_id, node_id = await setup_test_data(session)
 
-            # Create second user under same admin with unique username
+
             from uuid import uuid4
 
             unique_id = str(uuid4())[:8]
@@ -733,20 +733,20 @@ class TestGetAdminUsagesTimezone:
             session.add(user2)
             await session.flush()
 
-            # Inject 8 data points for each user
+
             timestamps_utc = [
-                datetime(2026, 10, 9, 20, 0, 0, tzinfo=UTC),  # BEFORE
-                datetime(2026, 10, 9, 20, 15, 0, tzinfo=UTC),  # BEFORE
-                datetime(2026, 10, 9, 20, 30, 0, tzinfo=UTC),  # IN RANGE
-                datetime(2026, 10, 9, 20, 45, 0, tzinfo=UTC),  # IN RANGE
-                datetime(2026, 10, 9, 21, 30, 0, tzinfo=UTC),  # IN RANGE
-                datetime(2026, 10, 9, 22, 15, 0, tzinfo=UTC),  # IN RANGE
-                datetime(2026, 10, 9, 23, 15, 0, tzinfo=UTC),  # IN RANGE
-                datetime(2026, 10, 10, 0, 0, 0, tzinfo=UTC),  # AFTER
+                datetime(2026, 10, 9, 20, 0, 0, tzinfo=UTC),
+                datetime(2026, 10, 9, 20, 15, 0, tzinfo=UTC),
+                datetime(2026, 10, 9, 20, 30, 0, tzinfo=UTC),
+                datetime(2026, 10, 9, 20, 45, 0, tzinfo=UTC),
+                datetime(2026, 10, 9, 21, 30, 0, tzinfo=UTC),
+                datetime(2026, 10, 9, 22, 15, 0, tzinfo=UTC),
+                datetime(2026, 10, 9, 23, 15, 0, tzinfo=UTC),
+                datetime(2026, 10, 10, 0, 0, 0, tzinfo=UTC),
             ]
 
             for ts in timestamps_utc:
-                # User 1
+
                 record1 = NodeUserUsage(
                     created_at=ts,
                     user_id=user_id,
@@ -755,7 +755,7 @@ class TestGetAdminUsagesTimezone:
                 )
                 session.add(record1)
 
-                # User 2
+
                 record2 = NodeUserUsage(
                     created_at=ts,
                     user_id=user2.id,
@@ -778,32 +778,32 @@ class TestGetAdminUsagesTimezone:
             )
 
             assert result.stats is not None
-            assert -1 in result.stats  # Default node_id when not grouped by node
+            assert -1 in result.stats
             stats = result.stats[-1]
 
-            # Should have exactly 3 periods for hour-level grouping in 3-hour range
+
             assert len(stats) == 3, f"Expected 3 periods, got {len(stats)}"
 
-            # Expected: 5 in-range rows per user in [start, end), for two users:
-            # user1: 5 * 5000000 = 25000000
-            # user2: 5 * 3000000 = 15000000
-            # total: 40000000
+
+
+
+
             expected_bucket_totals = [16000000, 16000000, 8000000]
-            expected_total_traffic = sum(expected_bucket_totals)  # 40000000
+            expected_total_traffic = sum(expected_bucket_totals)
             total_traffic = 0
 
-            # All periods should be within range
+
             for i, stat in enumerate(stats):
                 assert stat.period_start >= start
                 assert stat.period_start < end
 
-                # STRICT: Validate exact per-bucket traffic
+
                 assert stat.total_traffic == expected_bucket_totals[i], (
                     f"Period {i}: expected total_traffic={expected_bucket_totals[i]}, got {stat.total_traffic}"
                 )
                 total_traffic += stat.total_traffic
 
-            # STRICT: Total must match exactly all in-range records
+
             assert total_traffic == expected_total_traffic, (
                 f"Expected total_traffic={expected_total_traffic}, got {total_traffic}"
             )
@@ -820,7 +820,7 @@ class TestGetAdminUsagesTimezone:
             start_utc = datetime(2026, 11, 1, 0, 0, 0, tzinfo=UTC)
             end_utc = datetime(2026, 11, 15, 0, 0, 0, tzinfo=UTC)
 
-            # Create records spanning the range
+
             current = start_utc
             while current < end_utc:
                 record = NodeUserUsage(
@@ -845,23 +845,23 @@ class TestGetAdminUsagesTimezone:
             assert -1 in result.stats
             stats = result.stats[-1]
 
-            # Expected: Records added every 6 hours from Feb 1 - Feb 15
-            # Feb 1-15 is 14 days = 336 hours / 6 hours = 56 records
-            # Each record has 5000000 traffic
+
+
+
             total_traffic = 0
 
-            # All periods must be within range
+
             for stat in stats:
                 assert stat.period_start >= start_utc
                 assert stat.period_start < end_utc
 
-                # STRICT: Validate traffic is from records
+
                 assert stat.total_traffic > 0, f"Traffic should be > 0, got {stat.total_traffic}"
-                # Each record is 5000000, so totals must be multiples
+
                 assert stat.total_traffic % 5000000 == 0, f"Traffic {stat.total_traffic} is not a multiple of 5000000"
                 total_traffic += stat.total_traffic
 
-            # STRICT: Total traffic should be from all records
+
             assert total_traffic > 0, "Should have non-zero total traffic"
             assert total_traffic % 5000000 == 0, "Total traffic must be multiple of 5000000"
 
@@ -1182,13 +1182,13 @@ class TestGetNodesOutboundUsage:
         async with TestSession() as session:
             _, _, node_a = await setup_test_data(session, "outbound_a")
             _, _, node_b = await setup_test_data(session, "outbound_b")
-            # A window of its own, far from the rows other tests write
+
             rows = [
                 (datetime(2032, 5, 1, 10, 0, tzinfo=UTC), node_a, "direct", 1, 10),
                 (datetime(2032, 5, 1, 10, 10, tzinfo=UTC), node_b, "direct", 2, 20),
                 (datetime(2032, 5, 1, 10, 20, tzinfo=UTC), node_a, "warp", 4, 40),
                 (datetime(2032, 5, 1, 11, 0, tzinfo=UTC), node_a, "direct", 8, 80),
-                (datetime(2032, 5, 1, 12, 0, tzinfo=UTC), node_a, "direct", 100, 100),  # at end, excluded
+                (datetime(2032, 5, 1, 12, 0, tzinfo=UTC), node_a, "direct", 100, 100),
             ]
             for created_at, node_id, tag, up, down in rows:
                 session.add(
@@ -1214,7 +1214,7 @@ class TestGetNodesOutboundUsage:
                 "direct": [(2, 20)]
             }
 
-            # Tehran start at 13:32 local = 10:02 UTC: the partial 10:00 UTC hour is not a complete local hour
+
             tehran = timezone(timedelta(hours=3, minutes=30))
             shifted = await get_nodes_outbound_usage(
                 session,
@@ -1222,7 +1222,7 @@ class TestGetNodesOutboundUsage:
                 end=end,
                 period=Period.hour,
             )
-            # 10:10 and 10:20 UTC fall in the partial 13:00 local hour; only 11:00 UTC (14:30 local) is complete
+
             assert {
                 tag: [(stat.period_start, stat.uplink, stat.downlink) for stat in stats]
                 for tag, stats in shifted.stats.items()

@@ -155,20 +155,20 @@ async def get_nodes(
             like_expression = f"%{search_value}%"
             stmt = stmt.where(or_(Node.name.ilike(like_expression), Node.api_key.ilike(like_expression)))
 
-    # Get count before applying offset/limit
+
     count_query = select(func.count()).select_from(stmt.subquery())
     count = (await db.execute(count_query)).scalar_one()
 
-    # Apply the user-defined order before pagination so every page is stable.
+
     stmt = stmt.order_by(Node.sort_order.asc(), Node.id.asc())
 
-    # Apply pagination
+
     if params.offset:
         stmt = stmt.offset(params.offset)
     if params.limit:
         stmt = stmt.limit(params.limit)
 
-    # Load either full reset history or only the aggregate fields needed by list responses.
+
     if load_usage_logs:
         stmt = stmt.options(selectinload(Node.usage_logs))
     if load_lifetime_usage:
@@ -213,20 +213,20 @@ async def get_nodes_simple(
     else:
         stmt = stmt.order_by(Node.sort_order.asc(), Node.id.asc())
 
-    # Get count BEFORE pagination (always)
+
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total = (await db.execute(count_stmt)).scalar()
 
-    # Apply pagination or safety limit
+
     if not query.all:
         if query.offset:
             stmt = stmt.offset(query.offset)
         if query.limit:
             stmt = stmt.limit(query.limit)
     else:
-        stmt = stmt.limit(10000)  # Safety limit when all=true
+        stmt = stmt.limit(10000)
 
-    # Execute and return
+
     result = await db.execute(stmt)
     rows = result.all()
 
@@ -256,24 +256,24 @@ async def get_limited_nodes(db: AsyncSession) -> list[Node]:
 
 def _exclude_partial_first_bucket(stmt, trunc_expr, start: datetime, period: Period, dialect: str):
     """Add a HAVING clause that drops the partial first bucket of a timezone-aware range."""
-    # Only needed if start has timezone (which means we did timezone-aware grouping)
+
     if not start.tzinfo:
         return stmt
 
-    # Get the first COMPLETE bucket boundary
-    # Example: if start is 14:02:37, first_complete_bucket is 15:00:00
+
+
     first_complete_bucket = _get_next_period_boundary(start, period)
 
-    # Convert to naive for comparison (represents wall-clock time in target timezone)
+
     boundary_value = first_complete_bucket.replace(tzinfo=None)
 
-    # Add HAVING clause with appropriate comparison based on dialect
+
     if dialect == "postgresql":
-        # PostgreSQL: trunc_expr returns timestamp, compare to timestamp
+
         return stmt.having(trunc_expr >= boundary_value)
     if dialect in ("mysql", "sqlite"):
-        # MySQL/SQLite: Use the alias 'period_start' in HAVING
-        # The column is already formatted as a string in the SELECT list
+
+
         format_str = MYSQL_FORMATS[period] if dialect == "mysql" else SQLITE_FORMATS[period]
         boundary_str = boundary_value.strftime(format_str.replace("%i", "%M"))
         return stmt.having(literal_column("period_start") >= boundary_str)
@@ -307,13 +307,13 @@ async def get_nodes_usage(
     Returns:
         NodeUsageStatsList: A NodeUsageStatsList contain list of NodeUsageResponse objects containing usage data.
     """
-    # Get database dialect for later use
+
     dialect = db.bind.dialect.name
 
-    # Build truncation expression with timezone support
+
     trunc_expr = _build_trunc_expression(db, period, NodeUsage.created_at, start)
 
-    # Filter using UTC timestamps (DB stores naive UTC)
+
     start_utc = to_utc_for_filter(start)
     end_utc = to_utc_for_filter(end)
     conditions = [NodeUsage.created_at >= start_utc, NodeUsage.created_at < end_utc]
@@ -321,7 +321,7 @@ async def get_nodes_usage(
     if node_id is not None:
         conditions.append(NodeUsage.node_id == node_id)
     else:
-        node_id = -1  # Default value for node_id when not specified
+        node_id = -1
 
     if group_by_node:
         stmt = (
@@ -356,7 +356,7 @@ async def get_nodes_usage(
         row_dict = dict(row)
         node_id_val = row_dict.pop("node_id", node_id)
 
-        # Attach timezone info to period_start
+
         attach_timezone_to_period_start(row_dict, start.tzinfo, dialect)
 
         if node_id_val not in stats:
@@ -410,10 +410,10 @@ async def get_nodes_outbound_usage(
 async def get_node_stats(
     db: AsyncSession, node_id: int, start: datetime, end: datetime, period: Period
 ) -> NodeStatsList:
-    # Build truncation expression with timezone support
+
     trunc_expr = _build_trunc_expression(db, period, NodeStat.created_at, start)
 
-    # Filter using UTC timestamps (DB stores naive UTC)
+
     start_utc = to_utc_for_filter(start)
     end_utc = to_utc_for_filter(end)
     conditions = [
@@ -427,7 +427,7 @@ async def get_node_stats(
         select(
             trunc_expr.label("period_start"),
             func.avg(NodeStat.mem_used / NodeStat.mem_total * 100).label("mem_usage_percentage"),
-            func.avg(NodeStat.cpu_usage).label("cpu_usage_percentage"),  # CPU usage is already in percentage
+            func.avg(NodeStat.cpu_usage).label("cpu_usage_percentage"),
             func.avg(NodeStat.incoming_bandwidth_speed).label("incoming_bandwidth_speed"),
             func.avg(NodeStat.outgoing_bandwidth_speed).label("outgoing_bandwidth_speed"),
         )
@@ -440,11 +440,11 @@ async def get_node_stats(
 
     result = await db.execute(stmt)
 
-    # Convert period_start to target timezone if specified
+
     stats = []
     for row in result.mappings():
         row_dict = dict(row)
-        # Attach timezone info to period_start
+
         attach_timezone_to_period_start(row_dict, start.tzinfo, dialect)
 
         stats.append(NodeStats(**row_dict))
@@ -510,7 +510,7 @@ async def remove_node(db: AsyncSession, db_node: Node) -> None:
     """
     node_id = db_node.id
 
-    # Remove dependent rows explicitly to avoid ORM cascading overhead on large tables.
+
     await db.execute(delete(NodeUserUsage).where(NodeUserUsage.node_id == node_id))
     await db.execute(delete(NodeUsage).where(NodeUsage.node_id == node_id))
     await db.execute(delete(NodeOutboundUsage).where(NodeOutboundUsage.node_id == node_id))
@@ -597,10 +597,10 @@ async def update_node_status(
         return None
 
     try:
-        # Prefer refreshing the existing instance to keep relationships loaded
+
         await db.refresh(db_node)
     except InvalidRequestError:
-        # If the instance was detached (e.g., used across sessions), re-fetch it
+
         db_node = (await db.execute(select(Node).where(Node.id == db_node.id))).scalar_one()
 
     return db_node
@@ -652,12 +652,12 @@ async def bulk_update_node_status(
         )
     )
 
-    # Add timestamp to each update
+
     now = datetime.now(UTC)
     for upd in updates:
         upd["now"] = now
 
-    # Execute using connection-level execute (bypasses ORM, allows bindparam with WHERE)
+
     conn = await db.connection()
     await conn.execute(stmt, updates)
     await db.commit()
@@ -697,7 +697,7 @@ async def get_nodes_to_reset_usage(db: AsyncSession) -> list[Node]:
 
     last_reset_time = coalesce(last_reset_subq.c.last_reset_at, Node.created_at)
 
-    # For reset_time == -1: interval-based reset (similar to users)
+
     reset_strategy_to_days = {
         DataLimitResetStrategy.day: 1,
         DataLimitResetStrategy.week: 7,
@@ -710,9 +710,9 @@ async def get_nodes_to_reset_usage(db: AsyncSession) -> list[Node]:
         else_=None,
     )
 
-    # For reset_time >= 0: time-based reset
-    # This will be evaluated in Python after fetching candidates
-    # because the calculation is complex (encoded time values)
+
+
+
 
     stmt = (
         select(Node, last_reset_time.label("last_reset_at"))
@@ -720,43 +720,43 @@ async def get_nodes_to_reset_usage(db: AsyncSession) -> list[Node]:
         .where(
             Node.status.in_([NodeStatus.connected, NodeStatus.limited, NodeStatus.error, NodeStatus.connecting]),
             Node.data_limit_reset_strategy != DataLimitResetStrategy.no_reset,
-            # For interval-based (-1), check if enough days have passed
-            # For time-based (>=0), we'll filter in Python
+
+
             case(
                 (Node.reset_time == -1, DateDiff(func.now(), last_reset_time) >= num_days_to_reset_case),
-                else_=True,  # For time-based, fetch all candidates and filter in Python
+                else_=True,
             ),
         )
     )
 
     nodes = (await db.execute(stmt)).unique().all()
 
-    # For nodes with reset_time >= 0, filter based on absolute time
+
 
     filtered_nodes = []
     for node, last_reset in nodes:
         if node.reset_time == -1:
-            # Already filtered by SQL query
+
             filtered_nodes.append(node)
         else:
-            # Time-based reset: check if current time matches the schedule
+
             now = datetime.now(UTC)
 
             should_reset = False
 
             if node.data_limit_reset_strategy == DataLimitResetStrategy.day:
-                # reset_time is seconds of day (0-86400)
+
                 current_seconds = now.hour * 3600 + now.minute * 60 + now.second
                 last_reset_seconds = last_reset.hour * 3600 + last_reset.minute * 60 + last_reset.second
 
-                # Reset if we've passed the reset_time today and last reset was before today's reset time
+
                 if current_seconds >= node.reset_time and (
                     now.date() > last_reset.date() or last_reset_seconds < node.reset_time
                 ):
                     should_reset = True
 
             elif node.data_limit_reset_strategy == DataLimitResetStrategy.week:
-                # reset_time is day_of_week * 86400 + seconds (0-604800)
+
                 target_day = node.reset_time // 86400
                 target_seconds = node.reset_time % 86400
 
@@ -768,7 +768,7 @@ async def get_nodes_to_reset_usage(db: AsyncSession) -> list[Node]:
                 last_reset_seconds = last_reset.hour * 3600 + last_reset.minute * 60 + last_reset.second
                 last_reset_week_seconds = last_reset_day * 86400 + last_reset_seconds
 
-                # Check if enough time has passed (at least 7 days) and we're past the target time
+
                 days_diff = (now.date() - last_reset.date()).days
                 if (
                     days_diff >= 7
@@ -778,15 +778,15 @@ async def get_nodes_to_reset_usage(db: AsyncSession) -> list[Node]:
                     should_reset = True
 
             elif node.data_limit_reset_strategy == DataLimitResetStrategy.month:
-                # reset_time is day_of_month * 86400 + seconds
-                target_day = min(node.reset_time // 86400, 28)  # Max day 28 to handle all months
+
+                target_day = min(node.reset_time // 86400, 28)
                 target_seconds = node.reset_time % 86400
 
                 current_day = now.day
                 current_seconds = now.hour * 3600 + now.minute * 60 + now.second
 
-                # Check if we're past the target day and time in current month
-                # and last reset was before this month's target time
+
+
                 if (current_day > target_day or (current_day == target_day and current_seconds >= target_seconds)) and (
                     now.year > last_reset.year
                     or now.month > last_reset.month
@@ -804,7 +804,7 @@ async def get_nodes_to_reset_usage(db: AsyncSession) -> list[Node]:
                     should_reset = True
 
             elif node.data_limit_reset_strategy == DataLimitResetStrategy.year:
-                # reset_time is day_of_year * 86400 + seconds
+
                 target_day_of_year = node.reset_time // 86400
                 target_seconds = node.reset_time % 86400
 
@@ -813,8 +813,8 @@ async def get_nodes_to_reset_usage(db: AsyncSession) -> list[Node]:
 
                 last_reset_day_of_year = last_reset.timetuple().tm_yday
 
-                # Check if we're past the target day in current year
-                # and last reset was before this year's target time
+
+
                 if (
                     current_day_of_year > target_day_of_year
                     or (current_day_of_year == target_day_of_year and current_seconds >= target_seconds)
@@ -841,7 +841,7 @@ async def reset_node_usage(db: AsyncSession, db_node: Node) -> Node:
     Returns:
         Node: The updated node object.
     """
-    # Create usage log entry with current uplink and downlink
+
     usage_log = NodeUsageResetLogs(
         node_id=db_node.id,
         uplink=db_node.uplink,
@@ -849,7 +849,7 @@ async def reset_node_usage(db: AsyncSession, db_node: Node) -> Node:
     )
     db.add(usage_log)
 
-    # Reset node usage to zero
+
     db_node.uplink = 0
     db_node.downlink = 0
 
@@ -874,7 +874,7 @@ async def bulk_reset_node_usage(db: AsyncSession, nodes: list[Node]) -> list[Nod
         list[Node]: The updated list of node objects.
     """
     for db_node in nodes:
-        # Create usage log entry
+
         usage_log = NodeUsageResetLogs(
             node_id=db_node.id,
             uplink=db_node.uplink,
@@ -882,18 +882,18 @@ async def bulk_reset_node_usage(db: AsyncSession, nodes: list[Node]) -> list[Nod
         )
         db.add(usage_log)
 
-        # Reset usage to zero
+
         db_node.uplink = 0
         db_node.downlink = 0
 
-        # Update status if was limited
+
         if db_node.status == NodeStatus.limited:
             db_node.status = NodeStatus.connecting
 
     await db.commit()
 
-    # Refresh both existing history and new log timestamps from the database so
-    # notification consumers can compare timestamps consistently (including SQLite).
+
+
     node_ids = [node.id for node in nodes]
     refreshed = (
         (
@@ -908,7 +908,7 @@ async def bulk_reset_node_usage(db: AsyncSession, nodes: list[Node]) -> list[Nod
         .scalars()
         .all()
     )
-    # Preserve input order
+
     refreshed_by_id = {n.id: n for n in refreshed}
     return [refreshed_by_id[nid] for nid in node_ids if nid in refreshed_by_id]
 

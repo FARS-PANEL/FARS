@@ -38,9 +38,9 @@ RETRY_STREAM = f"{STREAM}_RETRY_STATE"
 CHECKPOINT_1 = f"{SUBJECT}.retry_state.1"
 
 
-# ---------------------------------------------------------------------------
-# Fakes and helpers
-# ---------------------------------------------------------------------------
+
+
+
 
 
 @pytest.fixture
@@ -176,7 +176,7 @@ class FakeConsumer:
         seq = message.metadata.sequence.stream
         self.in_flight.discard(seq)
         if delay is None:
-            self.js.streams[STREAM].msgs.pop(seq, None)  # WorkQueue retention
+            self.js.streams[STREAM].msgs.pop(seq, None)
             self.js.events.append(("ack", seq))
         else:
             self.available_at[seq] = self.clock.monotonic() + delay
@@ -268,9 +268,9 @@ def webhook_queue(request, clock, monkeypatch: pytest.MonkeyPatch):
     return queue
 
 
-# ---------------------------------------------------------------------------
-# Webhook pipeline, on both queue backends
-# ---------------------------------------------------------------------------
+
+
+
 
 
 async def test_webhook_batches_are_capped_at_50(webhook_queue, monkeypatch):
@@ -307,17 +307,17 @@ async def test_partial_failure_retries_only_the_failed_destination(webhook_queue
             await queue_manager.enqueue_webhook({"id": i})
 
         await webhook_job.send_notifications()
-        # The first two batches failed at "flaky" only; the healthy endpoint got everything once.
+
         assert sorted(receiver.delivered("ok")) == list(range(120))
         assert sorted(receiver.delivered("flaky")) == list(range(100, 120))
 
-        await webhook_job.send_notifications()  # retries wait for the configured timeout
+        await webhook_job.send_notifications()
         assert len(receiver.requests["flaky"]) == 3
 
         clock.offset += 6
         await webhook_job.send_notifications()
 
-    assert receiver.batch_sizes("ok") == [50, 50, 20]  # no duplicates at the healthy endpoint
+    assert receiver.batch_sizes("ok") == [50, 50, 20]
     assert sorted(receiver.delivered("ok")) == list(range(120))
     assert receiver.batch_sizes("flaky") == [50, 50, 20, 50, 50]
     assert sorted(receiver.delivered("flaky")) == list(range(120))
@@ -371,9 +371,9 @@ async def test_removed_destination_is_not_retried(webhook_queue, clock, monkeypa
     assert_drained(webhook_queue)
 
 
-# ---------------------------------------------------------------------------
-# JetStream settlement and retry checkpoints
-# ---------------------------------------------------------------------------
+
+
+
 
 
 async def test_nats_message_is_acked_only_after_the_webhook_accepted_it(clock, monkeypatch):
@@ -437,11 +437,11 @@ async def test_nats_retry_checkpoint_is_written_and_read_back_on_redelivery(cloc
     checkpoints = list(queue._js.streams[RETRY_STREAM].msgs.values())
     assert [checkpoint.subject for checkpoint in checkpoints] == [CHECKPOINT_1]
     assert json.loads(checkpoints[0].data) == {"data": {"id": 1, "tries": 1, "pending": ["b"]}, "completed": False}
-    # Records are fixed size, so a retry never needs more journal capacity.
+
     sizes = {len(event[2]) for event in queue._js.events if event[:2] == ("publish", CHECKPOINT_1)}
     assert len(sizes) == 1
 
-    assert await queue.dequeue(timeout=0.01) is None  # NAK delay not elapsed
+    assert await queue.dequeue(timeout=0.01) is None
     clock.offset += 6
     redelivered = await queue.dequeue(timeout=0.01)
     assert redelivered.data == {"id": 1, "tries": 1, "pending": ["b"]}
@@ -452,7 +452,7 @@ async def test_nats_retry_checkpoint_is_written_and_read_back_on_redelivery(cloc
     events = queue._js.events
     before_ack = events[events.index(("ack", 1)) - 1]
     assert before_ack[:2] == ("publish", CHECKPOINT_1)
-    assert json.loads(before_ack[2])["completed"] is True  # completion recorded before the ack
+    assert json.loads(before_ack[2])["completed"] is True
     assert_drained(queue)
 
 
@@ -490,9 +490,9 @@ async def test_nats_malformed_message_is_discarded(clock):
     assert_drained(queue)
 
 
-# ---------------------------------------------------------------------------
-# Stricter JetStream startup checks
-# ---------------------------------------------------------------------------
+
+
+
 
 
 def _stream_info(config: StreamConfig, *, consumer_count=0, messages=0, bytes_=0):
@@ -590,16 +590,16 @@ async def test_startup_fails_without_retry_headroom():
     js.add_consumer.assert_not_awaited()
 
 
-# ---------------------------------------------------------------------------
-# Discord / Telegram dispatcher
-# ---------------------------------------------------------------------------
+
+
+
 
 
 @asynccontextmanager
 async def discord_setup(monkeypatch, max_retries: int):
     queue = InMemoryNotificationQueue()
     monkeypatch.setattr(queue_manager, "queue_instance", queue)
-    # The settings validator requires a real Discord URL; the queued item carries the local one.
+
     settings = NotificationSettings.model_construct(notify_discord=True, max_retries=max_retries)
     monkeypatch.setattr(notification_client, "notification_settings", AsyncMock(return_value=settings))
     monkeypatch.setattr(notification_client, "_rate_limits", {})
@@ -643,7 +643,7 @@ class FakeResponse:
             yield self.body[start : start + size]
 
     async def __aenter__(self):
-        await asyncio.sleep(0)  # a request in flight lets other consumers run
+        await asyncio.sleep(0)
         return self
 
     async def __aexit__(self, *_):
@@ -704,11 +704,11 @@ async def test_discord_rate_limit_becomes_a_queue_delay(clock, monkeypatch):
         await queue_manager.enqueue_discord({"content": "hello"}, receiver.url("discord"))
 
         assert await _process_one(queue)
-        assert not await _process_one(queue)  # waiting for retry_after, the worker is free
+        assert not await _process_one(queue)
 
         clock.offset += 31
         retried = await queue.dequeue(timeout=0.01)
-        assert retried.data["tries"] == 0  # a rate limit is not a failed attempt
+        assert retried.data["tries"] == 0
         await notification_client.process_notification(retried)
 
     assert [status for status, _ in receiver.requests["discord"]] == [429, 200]
@@ -716,7 +716,7 @@ async def test_discord_rate_limit_becomes_a_queue_delay(clock, monkeypatch):
 
 
 async def test_telegram_burst_to_one_chat_is_delayed_not_dropped(notification_queue, clock, monkeypatch):
-    # A group chat takes 20 messages a minute; a bulk action can queue far more for it.
+
     api = use_telegram(monkeypatch, clock, max_retries=3, per_minute=20)
     for i in range(200):
         await queue_manager.enqueue_telegram(f"msg {i}", chat_id=-100123)
@@ -724,7 +724,7 @@ async def test_telegram_burst_to_one_chat_is_delayed_not_dropped(notification_qu
     await _drain(notification_queue, clock)
 
     assert api.texts(-100123) == [f"msg {i}" for i in range(200)]
-    # Only the first message of the chat's schedule is sent into a flood wait, not the whole backlog.
+
     assert api.rate_limited <= 20
     assert_drained(notification_queue)
 
@@ -739,13 +739,13 @@ async def test_rate_limited_chat_does_not_hold_up_other_chats(notification_queue
     while await _process_one(notification_queue, timeout=0):
         pass
     assert api.texts(-100222) == ["b0", "b1", "b2"]
-    assert api.texts(-100111) == []  # the chat's later messages wait behind its rate-limited one
+    assert api.texts(-100111) == []
 
     clock.offset += 31
     await queue_manager.enqueue_telegram("a3", chat_id=-100111)
     await _drain(notification_queue, clock)
 
-    assert api.texts(-100111) == ["a0", "a1", "a2", "a3"]  # in order, and two 429s did not use up both tries
+    assert api.texts(-100111) == ["a0", "a1", "a2", "a3"]
     assert api.requests[-100111] == 6
     assert_drained(notification_queue)
 
@@ -763,7 +763,7 @@ async def test_discord_notification_is_dropped_after_max_retries(clock, monkeypa
 
 
 async def test_concurrent_consumers_keep_the_order_of_a_rate_limited_chat(notification_queue, clock, monkeypatch):
-    # The dispatcher and the scheduled flush job dequeue from the same queue at the same time.
+
     api = use_telegram(monkeypatch, clock, max_retries=3)
     api.floods[-100111] = [30]
     await queue_manager.enqueue_telegram("a0", chat_id=-100111)
@@ -773,7 +773,7 @@ async def test_concurrent_consumers_keep_the_order_of_a_rate_limited_chat(notifi
     await asyncio.gather(
         notification_client.process_notification(first), notification_client.process_notification(second)
     )
-    assert api.texts(-100111) == []  # a1 waited for a0's answer instead of overtaking it
+    assert api.texts(-100111) == []
 
     clock.offset += 31
     await _drain(notification_queue, clock)

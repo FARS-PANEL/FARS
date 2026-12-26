@@ -40,7 +40,7 @@ from app.operation.user import UserOperation
 
 @pytest.fixture(autouse=True)
 def _default_general_settings(monkeypatch):
-    # The jobs read panel settings; without this they would hit the app database (empty in unit tests)
+
     async def general_settings():
         return General()
 
@@ -474,7 +474,7 @@ async def test_on_hold_timeout_action_only_hits_users_whose_timeout_expired(db_s
         ),
         patch.object(review_users, "sync_users", AsyncMock()),
         patch.object(review_users, "sync_remove_user_awaited", AsyncMock()) as sync_remove,
-        # The post-commit removal re-queue (if present) would serialize the stub users below.
+
         patch.object(review_users, "sync_remove_user", AsyncMock(), create=True),
         patch.object(review_users.user_operator, "validate_user", side_effect=_validate),
         patch("app.jobs.review_users.notification.user_status_change", AsyncMock()),
@@ -485,7 +485,7 @@ async def test_on_hold_timeout_action_only_hits_users_whose_timeout_expired(db_s
     db_session.expire_all()
     rows = {user.id: user for user in (await db_session.execute(select(User))).scalars()}
 
-    # A user who started using the service is activated, whatever the timeout action is.
+
     assert connected_id in rows
     assert rows[connected_id].status == UserStatus.active
     assert rows[connected_id].expire is not None
@@ -510,7 +510,7 @@ async def test_user_put_back_on_hold_by_activate_all_gets_the_timeout_action(db_
     admin = Admin(username="re-hold-owner", hashed_password="x", role_id=role.id)
     db_session.add(admin)
     await db_session.flush()
-    # It connected while on hold and was disabled before the review activated it; its timeout has passed since.
+
     user = User(
         username="re-held",
         status=UserStatus.disabled,
@@ -550,16 +550,16 @@ async def test_user_put_back_on_hold_by_activate_all_gets_the_timeout_action(db_
 
     db_session.expire_all()
     stored = (await db_session.execute(select(User).where(User.id == user_id))).scalar_one()
-    # Traffic from before it was put back on hold does not start its period.
+
     assert stored.status == UserStatus.disabled
     assert stored.expire is None
-    # The last-online time is kept (the inactive-user cleanup reads it).
+
     assert stored.online_at.replace(tzinfo=UTC) == seen_at
 
 
 @pytest.mark.asyncio
 async def test_bad_next_plan_does_not_stall_other_next_plan_users(db_session):
-    # Rows stored before next_plan expire was bounded (SQLite keeps any int) make reset_user_by_next overflow.
+
     ids = {}
     for name, expire in (("plan-before", 86400), ("plan-bad", 10**13), ("plan-after", 86400)):
         user_id, *_ = await _seed_review_user(
@@ -574,7 +574,7 @@ async def test_bad_next_plan_does_not_stall_other_next_plan_users(db_session):
         yield db_session
 
     async def _validate(db_user, include_subscription_url=True):
-        # Touches the loaded relations, so a user left expired by a rollback fails here.
+
         return UserNotificationResponse.model_validate(db_user)
 
     with (
@@ -591,7 +591,7 @@ async def test_bad_next_plan_does_not_stall_other_next_plan_users(db_session):
     rows = {user.username: user for user in (await db_session.execute(select(User))).scalars()}
     assert rows["plan-before"].data_limit == 1000
     assert rows["plan-after"].data_limit == 1000
-    # The bad row is skipped untouched (and retried on the next run), not half-applied.
+
     assert rows["plan-bad"].data_limit == 100
     assert rows["plan-bad"].used_traffic == 200
     assert rows["plan-bad"].status == UserStatus.active

@@ -122,14 +122,14 @@ def test_ipv6_only_core_gets_namespace():
 def test_take_offset_skips_server_and_advances_high_water():
     ns = wg_namespaces([core("WG_1", ["10.0.0.1/24"])])["10.0.0.0/24"]
     row = pool_row()
-    assert _take_offset(ns, row) == 2  # .0 network, .1 server -> first user gets .2
+    assert _take_offset(ns, row) == 2
     assert _take_offset(ns, row) == 3
     assert row.next_offset == 4
 
 
 def test_take_offset_prefers_free_list():
     ns = wg_namespaces([core("WG_1", ["10.0.0.1/24"])])["10.0.0.0/24"]
-    row = pool_row(next_offset=50, free_offsets=[9, 4, 1])  # 1 is the server: invalid, skipped
+    row = pool_row(next_offset=50, free_offsets=[9, 4, 1])
     assert _take_offset(ns, row) == 4
     assert row.free_offsets == [9, 1]
     assert row.next_offset == 50
@@ -138,7 +138,7 @@ def test_take_offset_prefers_free_list():
 def test_take_offset_exhaustion():
     ns = wg_namespaces([core("WG_T", ["10.9.9.1/30"])])["10.9.9.0/30"]
     row = pool_row()
-    assert _take_offset(ns, row) == 2  # .1 server, .2 the only usable host
+    assert _take_offset(ns, row) == 2
     with pytest.raises(ValueError):
         _take_offset(ns, row)
 
@@ -151,17 +151,17 @@ def test_take_offset_ipv6():
 
 
 def test_grow_subnet_unblocks_exhausted_pool():
-    row = pool_row(next_offset=255)  # /24 fully handed out
+    row = pool_row(next_offset=255)
     ns24 = wg_namespaces([core("WG_1", ["10.0.0.1/24"])])["10.0.0.0/24"]
     with pytest.raises(ValueError):
         _take_offset(ns24, row)
     ns20 = wg_namespaces([core("WG_1", ["10.0.0.1/20"])])["10.0.0.0/20"]
-    assert _take_offset(ns20, row) == 255  # /24's broadcast offset is a normal host in /20
+    assert _take_offset(ns20, row) == 255
 
 
 def test_give_back_dedupes_and_bounds():
     row = pool_row(next_offset=10, free_offsets=[3])
-    _give_back(row, [3, 4, 0, 42])  # dup, valid, never-valid, beyond high-water
+    _give_back(row, [3, 4, 0, 42])
     assert row.free_offsets == [3, 4]
 
 

@@ -286,7 +286,7 @@ class AdminOperation(BaseOperation):
         elif modified_admin.data_limit is not None:
             await self._check_sub_admin_quota(db, target_id, modified_admin.data_limit, allocating=False)
 
-        # Owner can only be modified by themselves via normal routes.
+
         is_owner_target = self._is_owner_admin(db_admin)
         is_self = current_admin.id is not None and db_admin.id == current_admin.id
 
@@ -322,11 +322,11 @@ class AdminOperation(BaseOperation):
         ):
             await self.raise_error(message="You're not allowed to disable your own account.", code=403)
 
-        # A limited admin must not be able to lift its own quota or role limits.
+
         if not current_admin.is_owner and is_self:
             new_overrides = modified_admin.permission_overrides
-            # The dashboard always sends the overrides object, with nulls when none are set, while
-            # an admin without overrides has None: compare the values that are actually set.
+
+
             if new_overrides is not None and _set_limits(new_overrides) != _set_limits(
                 current_admin.permission_overrides
             ):
@@ -348,7 +348,7 @@ class AdminOperation(BaseOperation):
         old_users_sync_blocked = await admin_users_sync_blocked(db_admin)
         db_admin = await update_admin(db, db_admin, modified_admin)
 
-        # Sync users to nodes if this admin's role/status starts or stops blocking user sync.
+
         await sync_admin_users_for_block_transition(db, db_admin, old_users_sync_blocked)
 
         logger.info(f'Admin "{db_admin.username}" with id "{db_admin.id}" modified by admin "{current_admin.username}"')
@@ -538,7 +538,7 @@ class AdminOperation(BaseOperation):
         old_status = db_admin.status
         db_admin = await reset_admin_usage(db, db_admin=db_admin)
 
-        # If admin was limited and is now active, re-sync all users to nodes
+
         if old_status == AdminStatus.limited and db_admin.status == AdminStatus.active:
             await sync_admin_users_for_block_transition(db, db_admin, was_blocked=True)
 
@@ -589,13 +589,13 @@ class AdminOperation(BaseOperation):
 
         is_self = db_admin.username == admin.username
         if not is_self:
-            # Non-self access requires admins.read permission
+
             try:
                 enforce_permission(admin, "admins", "read", allow_admin_delegation=True)
             except PermissionDenied:
                 await self.raise_error(message="You're not allowed", code=403)
         else:
-            # Self-access: restrict to own data only (no cross-node filtering)
+
             node_id = None
             group_by_node = False
 
@@ -665,7 +665,7 @@ class AdminOperation(BaseOperation):
 
         admins = await get_admins(db, AdminListQuery(ids=ids_list, limit=len(ids_list)))
 
-        # Verify every requested ID was found (mirrors the 404 in get_validated_admin_by_id)
+
         found_ids = {a.id for a in admins}
         missing = set(ids_list) - found_ids
         if missing:

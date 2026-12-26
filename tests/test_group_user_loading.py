@@ -72,7 +72,7 @@ async def db_session():
         rows += [{"user_id": uid, "groups_id": other.id} for uid in user_ids[::2]]
         await session.execute(insert(users_groups_association), rows)
         await session.commit()
-        session.expunge_all()  # force fresh loads, like a new request
+        session.expunge_all()
         yield session
 
     await engine.dispose()
@@ -132,7 +132,7 @@ async def test_get_users_load_group_inbounds_avoids_per_user_inbound_queries(db_
     statements.clear()
     tags = [await user.inbounds() for user in users]
 
-    assert statements == []  # every group's inbounds were already loaded
+    assert statements == []
     assert all("in-a" in user_tags for user_tags in tags)
     assert sum("in-b" in user_tags for user_tags in tags) == (USERS + 1) // 2
 
@@ -149,7 +149,7 @@ def _record_bind_counts(session):
 
 @pytest.mark.asyncio
 async def test_get_users_accessible_tags_chunks_large_id_lists(db_session):
-    # asyncpg rejects statements with more than 32767 bind parameters.
+
     counts = _record_bind_counts(db_session)
 
     tags = await get_users_accessible_tags(db_session, list(range(1, 25_001)))
@@ -202,7 +202,7 @@ async def _add_big_group_members(session, count):
 
 @pytest.mark.asyncio
 async def test_bulk_add_and_remove_groups_chunk_ids_and_preload_inbounds(db_session):
-    # asyncpg rejects statements with more than 32767 bind parameters.
+
     await _add_big_group_members(db_session, 25_000)
     big_id, other_id = await _group_id(db_session, "big"), await _group_id(db_session, "other")
     bulk = BulkGroup(group_ids={other_id}, has_group_ids={big_id})
@@ -211,14 +211,14 @@ async def test_bulk_add_and_remove_groups_chunk_ids_and_preload_inbounds(db_sess
 
     users, effective = await add_groups_to_users(db_session, bulk)
 
-    # every in-scope user is in "big"; the 15 fixture users that already had "other" are not touched
+
     assert effective == 25_000 + USERS
     assert len(users) == 25_000 + USERS - (USERS + 1) // 2
     assert await _count_members(db_session, other_id) == 25_000 + USERS
     assert max(counts) <= 10_000
     statements.clear()
     assert all("in-b" in tags for tags in [await user.inbounds() for user in users])
-    assert statements == []  # groups' inbounds were preloaded
+    assert statements == []
 
     counts.clear()
     users, effective = await remove_groups_from_users(db_session, bulk)
@@ -258,12 +258,12 @@ async def test_remove_group_deletes_association_rows_in_bulk(db_session):
 
     await remove_group(db_session, group)
 
-    assert executemany == []  # no per-member DELETE
-    assert not any("FROM users " in s or "JOIN users " in s for s in statements[1:])  # members were never loaded
-    assert group.id == big_id and group.name == "big"  # callers still log/notify with the deleted group
+    assert executemany == []
+    assert not any("FROM users " in s or "JOIN users " in s for s in statements[1:])
+    assert group.id == big_id and group.name == "big"
     assert (await db_session.execute(select(Group.id).where(Group.id == big_id))).first() is None
     assert await _count_members(db_session, big_id) == 0
-    assert await _count_members(db_session, other_id) == (USERS + 1) // 2  # other groups keep their members
+    assert await _count_members(db_session, other_id) == (USERS + 1) // 2
     for table, column in (
         (template_group_association, template_group_association.c.group_id),
         (inbounds_groups_association, inbounds_groups_association.c.group_id),
@@ -279,7 +279,7 @@ async def test_get_group_usernames_is_distinct_and_chunks_large_id_lists(db_sess
     counts = _record_bind_counts(db_session)
     big_id, other_id = await _group_id(db_session, "big"), await _group_id(db_session, "other")
 
-    # every "other" member is also in "big": a user in several of the groups is returned once
+
     names = await get_group_usernames(db_session, [big_id, other_id] + list(range(1_000, 26_000)))
 
     assert sorted(names) == sorted(f"user{i}" for i in range(USERS))
@@ -322,8 +322,8 @@ async def test_group_removal_syncs_users_without_the_removed_groups_inbounds(db_
     assert len(synced) == USERS
     statements.clear()
     tags = [await user.inbounds() for user in synced]
-    assert statements == []  # the synced users carry their (post-removal) groups' inbounds
-    # "big" (in-a) is gone; only the odd users lose all inbounds, the rest keep "other" (in-b)
+    assert statements == []
+
     assert sorted(tags) == [[]] * (USERS // 2) + [["in-b"]] * ((USERS + 1) // 2)
 
 
@@ -334,7 +334,7 @@ async def test_bulk_remove_groups_by_id_syncs_each_member_once_without_any_remov
 
     await _remove_via_operation(db_session, "bulk_remove_groups_by_id", ["big", "other"])
 
-    assert len(synced) == USERS  # members of both groups are synced once
+    assert len(synced) == USERS
     statements.clear()
     assert [await user.inbounds() for user in synced] == [[]] * USERS
     assert statements == []
@@ -342,17 +342,17 @@ async def test_bulk_remove_groups_by_id_syncs_each_member_once_without_any_remov
 
 @pytest.mark.asyncio
 async def test_bulk_group_filter_with_40k_explicit_ids_binds_no_id_parameters(db_session):
-    # asyncpg rejects statements with more than 32767 bind parameters; the explicit ids are OR-combined with
-    # the other conditions, so they cannot be chunked.
+
+
     user_ids = (await db_session.execute(select(User.id).order_by(User.id))).scalars().all()
     other_id, empty_id = await _group_id(db_session, "other"), await _group_id(db_session, "empty")
-    explicit = set(user_ids[:5]) | set(range(100_000, 140_000))  # 5 members and 40k ids that match nothing
+    explicit = set(user_ids[:5]) | set(range(100_000, 140_000))
     bulk = BulkGroup(group_ids={empty_id}, has_group_ids={other_id}, users=explicit)
     counts = _record_bind_counts(db_session)
 
     users, effective = await add_groups_to_users(db_session, bulk)
 
-    # OR semantics: the 5 explicit users plus the 15 "other" members, where users 0, 2 and 4 are in both
+
     assert effective == 17
     assert sorted(user.id for user in users) == sorted(set(user_ids[:5]) | set(user_ids[::2]))
     assert await _count_members(db_session, empty_id) == 17
@@ -368,7 +368,7 @@ async def _prepare_explicit_users(session):
     )
     await session.commit()
     session.expunge_all()
-    return user_ids[:5], set(user_ids[:5]) | set(range(100_000, 140_000))  # 5 users and 40k ids that match nothing
+    return user_ids[:5], set(user_ids[:5]) | set(range(100_000, 140_000))
 
 
 @pytest.mark.asyncio
@@ -395,7 +395,7 @@ async def test_bulk_user_ops_with_40k_explicit_ids_and_preloaded_inbounds(db_ses
     assert max(counts) <= 10_000
     statements.clear()
     assert all("in-a" in tags for tags in [await user.inbounds() for user in users])
-    assert statements == []  # the node sync reads inbounds from the preloaded groups
+    assert statements == []
 
 
 @pytest.mark.asyncio
@@ -408,7 +408,7 @@ async def test_reset_all_users_data_usage_binds_no_user_ids(db_session):
     await db_session.commit()
     counts = _record_bind_counts(db_session)
 
-    await reset_all_users_data_usage(db_session, SimpleNamespace(id=1))  # scoped to one admin's users
+    await reset_all_users_data_usage(db_session, SimpleNamespace(id=1))
 
     statuses = lambda: select(User.status, func.count()).group_by(User.status)
     assert dict((await db_session.execute(statuses())).all()) == {
@@ -463,8 +463,8 @@ async def test_admin_bulk_activate_and_disable_sync_users_without_usage_logs_or_
 
 @pytest.mark.asyncio
 async def test_by_id_user_loading_with_40k_ids_binds_no_id_parameters(db_session):
-    # The by-id bulk endpoints (disable, reset usage, revoke, apply template, ...) load the requested users with
-    # `ids` taken from the request body; asyncpg rejects statements with more than 32767 bind parameters.
+
+
     ids = list(range(1, 40_001))
     counts = _record_bind_counts(db_session)
 
@@ -498,4 +498,4 @@ async def test_by_id_bulk_sync_reload_preloads_group_inbounds(db_session):
     assert len(users) == USERS
     statements.clear()
     assert all("in-a" in tags for tags in [await user.inbounds() for user in users])
-    assert statements == []  # sync_users reads the inbounds from the preloaded groups
+    assert statements == []

@@ -49,7 +49,7 @@ def make_query_dependency(
         else:
             default = field_info.default
 
-        # Ensure everything is explicitly a Query parameter to prevent Orval body generation
+
         if not isinstance(default, (QueryParam, ParameterOverride)) and default is not Parameter.empty:
             default = Query(default)
 
@@ -93,7 +93,7 @@ def make_header_dependency(
         else:
             default = field_info.default
 
-        # Ensure everything is explicitly a Header parameter
+
         if not isinstance(default, (HeaderParam, ParameterOverride)):
             alias = field_info.alias if field_info.alias else field_name.replace("_", "-").title()
             if default is Parameter.empty:

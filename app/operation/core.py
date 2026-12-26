@@ -47,7 +47,7 @@ logger = get_logger("core-operation")
 
 class CoreModification(NamedTuple):
     core: CoreResponse
-    # Nodes can apply the edit to the running Xray without a restart.
+
     live_on_nodes: bool
 
 
@@ -195,7 +195,7 @@ class CoreOperation(BaseOperation):
                     message="Only the panel owner can set an inbound usage coefficient to zero", code=403, db=db
                 )
         was_wg = bool(wg_core_interfaces(db_core))
-        # What nodes run now, read before update_core replaces it.
+
         before = node_facing(await core_manager.get_core(db_core.id))
         try:
             validated_core = core_manager.validate_core(
@@ -266,10 +266,10 @@ class CoreOperation(BaseOperation):
         core_names = [c.name for c in db_cores_list]
         any_wg = any(wg_core_interfaces(c) for c in db_cores_list)
 
-        # Batch delete using CRUD function
+
         await remove_cores(db, core_ids)
 
-        # Remove from core manager and notify
+
         for core_id, core_name in zip(core_ids, core_names):
             await core_manager.remove_core(core_id)
             asyncio.create_task(notification.remove_core(core_id, admin.username))

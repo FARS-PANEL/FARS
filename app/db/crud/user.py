@@ -499,9 +499,9 @@ def _build_user_sort_clauses(sort_options: list[UserSortOption]) -> list[ColumnE
             clauses.append(clause)
 
     if sort_options:
-        # Keep offset pagination deterministic when multiple users share the
-        # same value for the requested sort field. Matching the last direction
-        # also lets the default created_at sort use (created_at, id) directly.
+
+
+
         last_sort_descending = sort_options[-1].value.startswith("-")
         clauses.append(User.id.desc() if last_sort_descending else User.id.asc())
 
@@ -691,20 +691,20 @@ async def get_users_simple(
                 sort_list.append(clause)
         stmt = stmt.order_by(*sort_list)
 
-    # Get count BEFORE pagination (always)
+
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total = (await db.execute(count_stmt)).scalar()
 
-    # Apply pagination or safety limit
+
     if not query.all:
         if query.offset:
             stmt = stmt.offset(query.offset)
         if query.limit:
             stmt = stmt.limit(query.limit)
     else:
-        stmt = stmt.limit(10000)  # Safety limit when all=true
+        stmt = stmt.limit(10000)
 
-    # Execute and return
+
     result = await db.execute(stmt)
     rows = result.all()
 
@@ -729,15 +729,15 @@ def _cleanup_target_user_conditions(
     target: Literal["expired", "limited", "on_hold", "disabled", "inactive"] = "expired",
 ):
     if target == "expired":
-        # Time-expired users: date range filters on the expiration date.
+
         conditions = [User.is_expired]
         if expired_after:
             conditions.append(User.expire >= expired_after)
         if expired_before:
             conditions.append(User.expire <= expired_before)
     elif target == "inactive":
-        # Fall back to account creation for users that have never connected,
-        # so newly created accounts are not treated as long-term inactive.
+
+
         last_activity = func.coalesce(User.online_at, User.created_at)
         conditions = []
         if expired_after:
@@ -745,8 +745,8 @@ def _cleanup_target_user_conditions(
         if expired_before:
             conditions.append(last_activity <= expired_before)
     else:
-        # For limited / on_hold / disabled: date range filters apply to
-        # last_status_change (i.e. when the user entered that status).
+
+
         status_map = {
             "limited": UserStatus.limited,
             "on_hold": UserStatus.on_hold,
@@ -807,7 +807,7 @@ async def iter_user_job_batches(
     """Page by primary key so changing the selected rows cannot skip subsequent users."""
     after_id = 0
     while users := await fetch_page(db, after_id=after_id, limit=batch_size):
-        # Processing can commit or roll back, expiring ORM attributes.
+
         after_id = users[-1].id
         yield users
 
@@ -892,7 +892,7 @@ async def get_usage_percentage_reached_users(db: AsyncSession, percentage: int) 
     Get active users who have reached or exceeded the specified usage percentage threshold
     and don't have an existing notification reminder for this threshold.
     """
-    # Subquery to check for existing notification reminders
+
     existing_reminder_subq = (
         select(NotificationReminder.user_id)
         .where(
@@ -908,7 +908,7 @@ async def get_usage_percentage_reached_users(db: AsyncSession, percentage: int) 
         .options(joinedload(User.notification_reminders))
         .where(User.status == UserStatus.active)
         .where(User.usage_percentage >= percentage)
-        .where(not_(existing_reminder_subq))  # Only users without existing reminders
+        .where(not_(existing_reminder_subq))
     )
 
     return list((await db.execute(stmt)).unique().scalars().all())
@@ -919,7 +919,7 @@ async def get_days_left_reached_users(db: AsyncSession, days: int) -> list[User]
     Get active users who have reached or exceeded the specified days left threshold
     and don't have an existing notification reminder for this threshold.
     """
-    # Subquery to check for existing notification reminders
+
     existing_reminder_subq = (
         select(NotificationReminder.user_id)
         .where(
@@ -936,7 +936,7 @@ async def get_days_left_reached_users(db: AsyncSession, days: int) -> list[User]
         .where(User.status == UserStatus.active)
         .where(User.expire.isnot(None))
         .where(User.days_left == days)
-        .where(not_(existing_reminder_subq))  # Only users without existing reminders
+        .where(not_(existing_reminder_subq))
     )
 
     return list((await db.execute(stmt)).unique().scalars().all())
@@ -955,10 +955,10 @@ async def get_user_usages(
     Retrieves user usages within a specified date range.
     Groups data by periods in the timezone of the start/end parameters.
     """
-    # Build the appropriate truncation expression
+
     trunc_expr = _build_trunc_expression(db, period, NodeUserUsage.created_at, start)
 
-    # Filter using UTC timestamps (DB stores naive UTC) from first complete bucket
+
     start_utc = get_complete_period_start_for_filter(start, period)
     end_utc = to_utc_for_filter(end)
     conditions = [
@@ -1000,7 +1000,7 @@ async def get_user_usages(
         row_dict = dict(row)
         node_id_val = row_dict.pop("node_id", node_id)
 
-        # Attach timezone info to period_start
+
         attach_timezone_to_period_start(row_dict, start.tzinfo, dialect)
 
         if node_id_val not in stats:
@@ -1039,9 +1039,9 @@ async def lock_admin_quota_row(db: AsyncSession, admin_id: int) -> None:
         return
 
     if dialect in ("mysql", "mariadb") and db.in_transaction():
-        # REPEATABLE READ keeps the snapshot of the transaction's first read (authentication,
-        # validation), so a count after the lock would miss users committed while waiting for it.
-        # Nothing is written yet, so end that read-only transaction and let the count take a new one.
+
+
+
         await db.commit()
     await db.execute(select(Admin.id).where(Admin.id == admin_id).with_for_update())
 
@@ -1278,9 +1278,9 @@ async def _delete_user_dependencies(db: AsyncSession, user_ids: list[int]):
         users_groups_association.delete().where(_explicit_ids(users_groups_association.c.user_id, user_ids))
     )
 
-    # PostgreSQL and MySQL cascade these through the foreign keys. The panel's SQLite connections do not enforce
-    # foreign keys, so the rows would stay, and a new user that gets the same id (SQLite reuses the highest id)
-    # would inherit them.
+
+
+
     if db.bind.dialect.name == "sqlite":
         for model in _USER_DEPENDENT_MODELS:
             await db.execute(delete(model).where(_explicit_ids(model.user_id, user_ids)))
@@ -1511,7 +1511,7 @@ async def reset_user_data_usage(
         await db.commit()
         await refresh_and_load_user(db, db_user)
     else:
-        # The reset ran in SQL: reload what it changed so the caller keeps editing an up-to-date user
+
         await db.refresh(db_user, attribute_names=["used_traffic", "status", "next_plan"])
     return db_user
 
@@ -1536,7 +1536,7 @@ async def bulk_reset_user_data_usage(
     await _reset_users_traffic_and_log(db, user_ids, clean_chart_data=clean_chart_data)
     if commit:
         await db.commit()
-    # One reload for all users (with the node-sync relations), without materializing their reset history
+
     return await get_users_by_ids(
         db,
         user_ids,
@@ -1596,7 +1596,7 @@ async def reset_user_by_next(db: AsyncSession, db_user: User, *, clean_chart_dat
                 if db_user.next_plan.user_template.on_hold_timeout
                 else None
             )
-            # Only connections after renewal may start this plan.
+
             db_user.online_at = None
             db_user.expire = None
         else:
@@ -1672,9 +1672,9 @@ async def bulk_revoke_user_sub(
 async def _subscription_update_read_session(db: AsyncSession) -> AsyncIterator[AsyncSession]:
     """Read committed updates without reusing the caller's pre-flush snapshot."""
     await flush_user_sub_updates()
-    # MySQL/MariaDB REPEATABLE READ may already have a snapshot from the
-    # authorization/user lookup. A separate session sees the flushed rows
-    # without committing or rolling back any work owned by the caller.
+
+
+
     async with AsyncSession(bind=db.bind, expire_on_commit=False) as read_db:
         yield read_db
 
@@ -1732,8 +1732,8 @@ def _subscription_update_from_clause(
         from_clause = UserSubscriptionUpdate.__table__.join(User, UserSubscriptionUpdate.user_id == User.id)
         conditions.append(User.admin_id == admin_id)
     else:
-        # The owner-wide chart does not read any users columns. Keeping this
-        # history-only lets the created_at index drive the global time range.
+
+
         from_clause = UserSubscriptionUpdate.__table__
     return from_clause, conditions
 
@@ -1850,13 +1850,13 @@ async def autodelete_expired_users(
     auto_delete = func.coalesce(User.auto_delete_in_days, literal(fallback_days))
 
     eligibility_conditions = (
-        auto_delete >= 0,  # Negative values prevent auto-deletion
+        auto_delete >= 0,
         User.status.in_(target_status),
         User.last_status_change.isnot(None),
-        # Compare with the app's UTC time: NOW() on MySQL is the session time zone. The bind is time zone aware
-        # so PostgreSQL does not read it in the session time zone either.
+
+
         ElapsedSeconds(literal(datetime.now(UTC), DateTime(timezone=True)), User.last_status_change)
-        # 36,500 days in seconds does not fit a 32-bit integer
+
         >= cast(auto_delete, BigInteger) * 86_400,
     )
     candidate_query = select(User.id, User.proxy_settings).where(*eligibility_conditions).order_by(User.id)
@@ -1870,11 +1870,11 @@ async def autodelete_expired_users(
             break
         candidate_ids = [candidate.id for candidate in candidates]
         prelocked = {candidate.id: _wireguard_settings(candidate.proxy_settings) for candidate in candidates}
-        # remove_users releases WireGuard peer IPs, which locks subnet rows: take them before the user rows
+
         await lock_users_subnets(db, [candidate.proxy_settings for candidate in candidates])
 
-        # Revalidate after candidate selection, then hold row locks until remove_users commits.
-        # This prevents a concurrent status or retention-policy update from racing the delete.
+
+
         locked_query = (
             select(User)
             .where(User.id.in_(candidate_ids), *eligibility_conditions)
@@ -1886,7 +1886,7 @@ async def autodelete_expired_users(
         if not expired_users:
             break
         if any(_wireguard_settings(user.proxy_settings) != prelocked[user.id] for user in expired_users):
-            # A peer IP moved after the candidates were read, so its subnet row is not locked yet: start the batch over
+
             await db.rollback()
             retries += 1
             if retries > AUTODELETE_MAX_RETRIES:
@@ -1937,10 +1937,10 @@ async def get_all_users_usages(
     """
     admins_filter = admins or None
 
-    # Build the appropriate truncation expression
+
     trunc_expr = _build_trunc_expression(db, period, NodeUserUsage.created_at, start)
 
-    # Filter using UTC timestamps (DB stores naive UTC) from first complete bucket
+
     start_utc = get_complete_period_start_for_filter(start, period)
     end_utc = to_utc_for_filter(end)
     conditions = [
@@ -2004,10 +2004,10 @@ async def get_all_users_usages(
     for row in result.mappings():
         row_dict = dict(row)
         node_id_val = row_dict.pop("node_id", node_id)
-        # Stats are keyed by admin id instead of node id when grouped by admin
+
         stats_key = row_dict.pop("admin_id", node_id_val)
 
-        # Attach timezone info to period_start
+
         attach_timezone_to_period_start(row_dict, start.tzinfo, dialect)
 
         if stats_key not in stats:
@@ -2018,8 +2018,8 @@ async def get_all_users_usages(
 
 
 def _usage_history_needs_users_join(dialect: str, admins_filter: Sequence[str] | None, group_by_admin: bool) -> bool:
-    # PostgreSQL, MySQL and MariaDB delete a user's history rows through ON DELETE CASCADE, so joining every row to
-    # users only matters for admin scoping. SQLite does not enforce foreign keys and keeps orphan rows to filter out.
+
+
     return bool(admins_filter) or group_by_admin or dialect == "sqlite"
 
 
@@ -2041,7 +2041,7 @@ async def get_user_count_metric_stats(
     use_distinct_pairs = _user_count_buckets_from_distinct_pairs(query_parts["dialect"])
 
     if use_distinct_pairs:
-        # One pass over the history rows: the bucket counts and the period total both come from the pairs
+
         stmt = _build_user_count_buckets_from_distinct_pairs(query_parts, metric, group_by_node)
     elif group_by_node:
         stmt = (
@@ -2120,8 +2120,8 @@ def _build_user_count_query_parts(
     else:
         stats_key = -1
 
-    # Online counts only read node_user_usages. Avoid joining every history row
-    # to users unless a status metric or an admin scope actually needs it.
+
+
     from_clause = NodeUserUsage.__table__
     if metric != UserCountMetric.online or admins_filter:
         from_clause = from_clause.join(User, User.id == NodeUserUsage.user_id)
@@ -2153,8 +2153,8 @@ def _user_count_metric_user_id(metric: UserCountMetric):
 
 
 def _user_count_buckets_from_distinct_pairs(dialect: str) -> bool:
-    # PostgreSQL cannot hash count(DISTINCT ...), so a per-bucket count sorts every history row in range.
-    # MySQL and MariaDB are faster with plain count(DISTINCT ...).
+
+
     return dialect == "postgresql"
 
 
@@ -2223,8 +2223,8 @@ async def update_users_status(db: AsyncSession, users: list[User], status: UserS
     await db.execute(stmt)
     await db.commit()
 
-    # These users were eager-loaded by the scheduled status queries. Keep their
-    # relationships intact instead of refreshing every user after the bulk update.
+
+
     for user in users:
         user.status = status
         user.last_status_change = changed_at
@@ -2247,7 +2247,7 @@ async def set_owner(db: AsyncSession, db_user: User, admin: Admin) -> User:
     old_admin = db_user.admin
     db_user.admin = admin
 
-    # Update admin traffic counters
+
     if old_admin and old_admin.id != admin.id:
         old_admin.used_traffic -= db_user.used_traffic
         admin.used_traffic += db_user.used_traffic
@@ -2269,13 +2269,13 @@ async def bulk_set_owner(db: AsyncSession, users: list[User], admin: Admin) -> l
     Returns:
         list[User]: The refreshed users.
     """
-    # Group users by old admin to update traffic counters
+
     admin_traffic_changes = {}
     total_traffic_to_add = 0
 
     for user in users:
         old_admin = user.admin
-        # Only traffic that moves from another admin counts, like set_owner.
+
         if old_admin and old_admin.id != admin.id:
             if old_admin.id not in admin_traffic_changes:
                 admin_traffic_changes[old_admin.id] = 0
@@ -2283,13 +2283,13 @@ async def bulk_set_owner(db: AsyncSession, users: list[User], admin: Admin) -> l
             total_traffic_to_add += user.used_traffic
         user.admin = admin
 
-    # Update old admins' traffic
+
     for admin_id, traffic_change in admin_traffic_changes.items():
         await db.execute(
             update(Admin).where(Admin.id == admin_id).values(used_traffic=Admin.used_traffic + traffic_change)
         )
 
-    # Update new admin's traffic
+
     if total_traffic_to_add > 0:
         await db.execute(
             update(Admin).where(Admin.id == admin.id).values(used_traffic=Admin.used_traffic + total_traffic_to_add)
@@ -2317,8 +2317,8 @@ async def start_users_expire(db: AsyncSession, users: list[User]) -> list[User]:
 
     now = datetime.now(UTC)
     params = []
-    # Core UPDATE expires mapped state, including query_expression. Keep the
-    # already-loaded lifetime aggregate so later pydantic validation stays async-safe.
+
+
     reseted_usage = _snapshot_reseted_usage(users)
     for user in users:
         duration = _safe_on_hold_expire_duration(user.on_hold_expire_duration)

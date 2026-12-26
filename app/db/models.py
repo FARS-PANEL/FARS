@@ -92,9 +92,9 @@ def group_tags(user, group, inbounds):
     return [i.tag for i in inbounds if i.id == chosen]
 
 
-# The association primary keys are ordered from the owning entity to the group.
-# Reverse indexes keep group-centric joins, counts, and bulk deletes from scanning
-# every membership row on databases that do not auto-index foreign keys.
+
+
+
 Index(
     "ix_inbounds_groups_association_group_id_inbound_id",
     inbounds_groups_association.c.group_id,
@@ -423,7 +423,7 @@ class User(Base, CreatedAtUTCMixin):
             result = await session.execute(stmt)
             return list(result.scalars().all())
 
-        # Fallback for detached instances: use already-loaded attrs only.
+
         included_tags = set()
         for group in loaded_groups or []:
             if group.is_disabled:
@@ -479,7 +479,7 @@ class User(Base, CreatedAtUTCMixin):
         if self.came_online:
             return True
 
-        # Check if on_hold_timeout has passed without traffic since the last edit
+
         return bool(self.on_hold_timeout and self.on_hold_timeout.replace(tzinfo=UTC) <= dt.now(UTC))
 
     @become_online.expression
@@ -487,9 +487,9 @@ class User(Base, CreatedAtUTCMixin):
         now = func.current_timestamp()
 
         return or_(
-            # online_at condition
+
             cls.came_online,
-            # on_hold_timeout condition (only matters when no traffic since the last edit)
+
             and_(cls.on_hold_timeout.isnot(None), cls.on_hold_timeout <= now),
         )
 
@@ -561,8 +561,8 @@ template_group_association = Table(
 class NextPlan(Base, IdMixin):
     __tablename__ = "next_plans"
     __table_args__ = (
-        # user_id will already have an index from the FK
-        # Add if you frequently query by template
+
+
         Index("ix_next_plans_user_template_id", "user_template_id"),
     )
     user_id: Mapped[int] = fk_id_column("users.id", ondelete="CASCADE")
@@ -591,7 +591,7 @@ class UserTemplate(Base, IdMixin):
     groups: Mapped[list[Group]] = relationship(secondary=template_group_association, back_populates="templates")
     data_limit: Mapped[int] = mapped_column(BigInteger, default=0)
     hwid_limit: Mapped[int | None] = mapped_column(BigInteger, default=None)
-    expire_duration: Mapped[int] = mapped_column(BigInteger, default=0)  # in seconds
+    expire_duration: Mapped[int] = mapped_column(BigInteger, default=0)
     on_hold_timeout: Mapped[int | None] = mapped_column(default=None)
     status: Mapped[UserStatusCreate] = mapped_column(SQLEnum(UserStatusCreate), default=UserStatusCreate.active)
     reset_usages: Mapped[bool] = mapped_column(default=False, server_default="0")
@@ -610,7 +610,7 @@ class UserTemplate(Base, IdMixin):
 class UserUsageResetLogs(Base, IdMixin):
     __tablename__ = "user_usage_logs"
     __table_args__ = (
-        # Index for user-specific queries sorted by time
+
         Index("ix_user_usage_logs_user_id_reset_at", "user_id", "reset_at"),
     )
     user_id: Mapped[int | None] = fk_id_column("users.id", ondelete="CASCADE", nullable=True)
@@ -855,16 +855,16 @@ class NodeUserUsage(Base, IdMixin):
     __tablename__ = "node_user_usages"
     __table_args__ = (
         UniqueConstraint("created_at", "user_id", "node_id"),
-        # Indexes for common queries
+
         Index(
             "ix_node_user_usages_user_id_created_at", "user_id", "created_at"
-        ),  # User-specific queries with time range
+        ),
         Index(
             "ix_node_user_usages_node_id_created_at", "node_id", "created_at"
-        ),  # Node-specific queries with time range
-        Index("ix_node_user_usages_created_at", "created_at"),  # Time-based cleanup/aggregation
+        ),
+        Index("ix_node_user_usages_created_at", "created_at"),
     )
-    created_at: Mapped[dt] = mapped_column(DateTime(timezone=True), unique=False)  # 10 minute per record
+    created_at: Mapped[dt] = mapped_column(DateTime(timezone=True), unique=False)
     user_id: Mapped[int] = fk_id_column("users.id", ondelete="CASCADE")
     user: Mapped[User] = relationship(back_populates="node_usages", init=False)
     node_id: Mapped[int | None] = fk_id_column("nodes.id", ondelete="CASCADE")
@@ -876,11 +876,11 @@ class NodeUsage(Base, IdMixin):
     __tablename__ = "node_usages"
     __table_args__ = (
         UniqueConstraint("created_at", "node_id"),
-        # Index for time-based queries and cleanup
+
         Index("ix_node_usages_created_at", "created_at"),
-        # The unique constraint already creates an index on (created_at, node_id)
+
     )
-    created_at: Mapped[dt] = mapped_column(DateTime(timezone=True), unique=False)  # 10 minute per record
+    created_at: Mapped[dt] = mapped_column(DateTime(timezone=True), unique=False)
     node_id: Mapped[int | None] = fk_id_column("nodes.id", ondelete="CASCADE")
     node: Mapped[Node] = relationship(back_populates="usages", init=False)
     uplink: Mapped[int] = mapped_column(BigInteger, default=0)
@@ -891,12 +891,12 @@ class NodeOutboundUsage(Base, IdMixin):
     __tablename__ = "node_outbound_usages"
     __table_args__ = (
         UniqueConstraint("created_at", "node_id", "outbound_tag"),
-        # The unique constraint already serves created_at range scans
+
         Index("ix_node_outbound_usages_node_id_created_at", "node_id", "created_at"),
     )
-    created_at: Mapped[dt] = mapped_column(DateTime(timezone=True), unique=False)  # 10 minute per record
+    created_at: Mapped[dt] = mapped_column(DateTime(timezone=True), unique=False)
     node_id: Mapped[int] = fk_id_column("nodes.id", ondelete="CASCADE")
-    # Xray tags are case sensitive; MySQL's default collation is not
+
     outbound_tag: Mapped[str] = mapped_column(CaseSensitiveString(256))
     uplink: Mapped[int] = mapped_column(BigInteger, default=0)
     downlink: Mapped[int] = mapped_column(BigInteger, default=0)
@@ -905,7 +905,7 @@ class NodeOutboundUsage(Base, IdMixin):
 class NodeUsageResetLogs(Base, CreatedAtUTCMixin):
     __tablename__ = "node_usage_reset_logs"
     __table_args__ = (
-        # Index for node-specific queries sorted by time
+
         Index("ix_node_usage_reset_logs_node_id_created_at", "node_id", "created_at"),
     )
     node_id: Mapped[int] = fk_id_column("nodes.id", ondelete="CASCADE")
@@ -981,8 +981,8 @@ class Group(Base, IdMixin):
 
     @hybrid_property
     def total_users(self) -> int:
-        # Populated by a SQL COUNT (with_expression / load_group_attrs) so group
-        # summaries never have to hydrate every member.
+
+
         if self._total_users_query is not None:
             return int(self._total_users_query)
         return len(self.users)
@@ -1024,7 +1024,7 @@ class WireGuardSubnet(Base, IdMixin):
     """
 
     __tablename__ = "wireguard_subnets"
-    network: Mapped[str] = mapped_column(String(64), unique=True)  # canonical CIDR, e.g. 10.0.0.0/24 or fd00::/64
+    network: Mapped[str] = mapped_column(String(64), unique=True)
     next_offset: Mapped[int] = mapped_column(SqliteCompatibleBigInteger, default=1)
     free_offsets: Mapped[list] = mapped_column(JSON(True), default_factory=list)
 

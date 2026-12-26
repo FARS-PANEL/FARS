@@ -149,7 +149,7 @@ async def test_postgres_history_writes_the_first_sample_immediately(monkeypatch:
 
 @pytest.mark.asyncio
 async def test_postgres_history_coalesces_until_flush_interval(monkeypatch: pytest.MonkeyPatch):
-    # Steady state: the first sample was already written, so later samples are coalesced
+
     record_usages._user_usage_history_last_flush = 100.0
     bucket = datetime(2026, 8, 14, 18, 30, tzinfo=UTC)
     write_params = AsyncMock()
@@ -174,7 +174,7 @@ async def test_postgres_history_coalesces_until_flush_interval(monkeypatch: pyte
 
 @pytest.mark.asyncio
 async def test_postgres_history_flushes_old_bucket_before_rollover(monkeypatch: pytest.MonkeyPatch):
-    # Steady state: the first sample was already written, so later samples are coalesced
+
     record_usages._user_usage_history_last_flush = 100.0
     old_bucket = datetime(2026, 8, 14, 18, 30, tzinfo=UTC)
     new_bucket = old_bucket + timedelta(minutes=10)
@@ -200,7 +200,7 @@ async def test_postgres_history_flushes_old_bucket_before_rollover(monkeypatch: 
 
 @pytest.mark.asyncio
 async def test_postgres_history_retains_failed_flush_for_retry(monkeypatch: pytest.MonkeyPatch):
-    # Steady state: the first sample was already written, so later samples are coalesced
+
     record_usages._user_usage_history_last_flush = 100.0
     bucket = datetime(2026, 8, 14, 18, 30, tzinfo=UTC)
     write_params = AsyncMock(side_effect=[RuntimeError("database unavailable"), None])
@@ -248,14 +248,14 @@ async def test_history_write_drops_a_batch_the_database_rejects(monkeypatch: pyt
 
     await record_usages._write_node_user_usage_params("mysql", rows)
 
-    # The rejected batch is dropped with a log line and the next batch is still written
+
     assert len(executed) == 2
     assert "Dropped 1000 node user usage history rows" in caplog.text
 
 
 @pytest.mark.asyncio
 async def test_postgres_history_drops_rows_the_database_rejects(monkeypatch: pytest.MonkeyPatch, caplog):
-    # Steady state: the first sample was already written, so later samples are coalesced
+
     record_usages._user_usage_history_last_flush = 100.0
     bucket = datetime(2026, 8, 14, 18, 30, tzinfo=UTC)
     executed = []
@@ -274,7 +274,7 @@ async def test_postgres_history_drops_rows_the_database_rejects(monkeypatch: pyt
     caplog.set_level(logging.ERROR)
 
     await record_usages.record_user_stats({7: [{"uid": "11", "value": 5}]}, {7: 1})
-    # This flush is rejected: retrying the same rows could never succeed, so they are dropped
+
     await record_usages.record_user_stats({7: [{"uid": "11", "value": 7}]}, {7: 1})
     assert not record_usages._pending_user_usage_history
     assert "Dropped 1 node user usage history rows" in caplog.text
@@ -288,7 +288,7 @@ async def test_postgres_history_drops_rows_the_database_rejects(monkeypatch: pyt
 
 @pytest.mark.asyncio
 async def test_postgres_history_caps_buffered_buckets_after_failed_flushes(monkeypatch: pytest.MonkeyPatch, caplog):
-    # Steady state: the first sample was already written, so later samples are coalesced
+
     record_usages._user_usage_history_last_flush = 100.0
     first_bucket = datetime(2026, 8, 14, 18, 30, tzinfo=UTC)
     buckets = [first_bucket + timedelta(minutes=10 * index) for index in range(9)]
@@ -306,11 +306,11 @@ async def test_postgres_history_caps_buffered_buckets_after_failed_flushes(monke
 
     await record_usages.record_user_stats({7: [{"uid": "11", "value": 5}]}, {7: 1})
     for _ in buckets[1:]:
-        # Every bucket rollover tries to flush the older buckets and fails
+
         with pytest.raises(OperationalError):
             await record_usages.record_user_stats({7: [{"uid": "11", "value": 5}]}, {7: 1})
 
-    # Failed flushes keep at most an hour (6 buckets) of older history next to the current bucket
+
     pending_buckets = sorted({key[0] for key in record_usages._pending_user_usage_history})
     assert pending_buckets == buckets[2:]
     assert "Dropped 1 buffered node user usage history rows" in caplog.text
@@ -340,7 +340,7 @@ async def test_due_history_flushes_without_a_new_usage_sample(monkeypatch: pytes
 
 @pytest.mark.asyncio
 async def test_postgres_history_omits_cross_cycle_net_zero_values(monkeypatch: pytest.MonkeyPatch):
-    # Steady state: the first sample was already written, so later samples are coalesced
+
     record_usages._user_usage_history_last_flush = 100.0
     bucket = datetime(2026, 8, 14, 18, 30, tzinfo=UTC)
     write_params = AsyncMock()
@@ -423,16 +423,16 @@ def test_mysql_user_traffic_update_uses_one_case_statement():
     assert "UPDATE users" in sql
     assert "CASE users.id WHEN" in sql
     assert params is None
-    # Repeated users are summed: a CASE only uses the first matching WHEN
+
     assert list(compiled.params.values()) == [1, 40, 2, 20, 1, 2]
 
 
 def _get_test_database_url(tmp_path) -> str:
     test_from = os.getenv("TEST_FROM", "local").lower()
     if test_from == "local":
-        # A file database, not :memory: with one shared StaticPool connection: the usage
-        # jobs write from concurrent tasks, and on a shared connection one task's
-        # ROLLBACK or COMMIT ends the other tasks' transactions
+
+
+
         return f"sqlite+aiosqlite:///{tmp_path / 'record_usages.db'}"
     return database_settings.url
 
@@ -447,7 +447,7 @@ async def session_factory(monkeypatch: pytest.MonkeyPatch, tmp_path):
     if is_sqlite:
         connect_args["check_same_thread"] = False
 
-    # MySQL/MariaDB do not allow defaults on JSON columns; strip them temporarily
+
     proxy_default = None
     proxy_column = None
     needs_json_default_fix = database_url.startswith("mysql")
@@ -462,7 +462,7 @@ async def session_factory(monkeypatch: pytest.MonkeyPatch, tmp_path):
         await conn.run_sync(base.Base.metadata.drop_all)
         await conn.run_sync(base.Base.metadata.create_all)
 
-    # Seed the 3 default roles so FK constraints on admins.role_id are satisfied
+
     async with async_sessionmaker(bind=engine, expire_on_commit=False)() as seed_session:
         seed_session.add_all(
             [
@@ -493,7 +493,7 @@ async def session_factory(monkeypatch: pytest.MonkeyPatch, tmp_path):
 
     yield session_factory
 
-    # With TEST_FROM set this is the shared CI database, which later test files use too: leave every table, empty
+
     async with engine.begin() as conn:
         await conn.run_sync(base.Base.metadata.drop_all)
         await conn.run_sync(base.Base.metadata.create_all)
@@ -510,8 +510,8 @@ async def test_touch_users_online_at_throttles_indexed_timestamp_writes(session_
         await session.commit()
         user_id = user.id
 
-    # Whole seconds: MySQL stores DATETIME without fractions and rounds them, which would
-    # move the stored time past the 60 second cutoff the test checks
+
+
     first_seen = datetime.now(UTC).replace(microsecond=0)
     await record_usages.touch_users_online_at([user_id], first_seen)
 
@@ -785,7 +785,7 @@ async def test_usage_cycles_match_a_reference_model(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(record_usages, "get_outbounds_stats", fake_get_outbounds_stats)
     monkeypatch.setattr(record_usages, "_get_time_bucket", lambda: bucket)
     _patch_record_node_usage(monkeypatch, True)
-    # Flush buffered PostgreSQL history on every cycle
+
     monkeypatch.setattr(record_usages.usage_settings, "user_usage_history_flush_interval", 0)
 
     for cycle in range(2):
@@ -916,7 +916,7 @@ async def test_node_user_usage_history_skips_deleted_nodes(session_factory):
         user_id, deleted_node_id, kept_node_id = user.id, deleted_node.id, kept_node.id
         await session.commit()
 
-    # An admin deletes a node after its stats were read and before they are written
+
     async with session_factory() as session:
         await remove_node(session, await session.get(Node, deleted_node_id))
 
@@ -972,7 +972,7 @@ async def test_postgres_history_keeps_flushing_after_a_node_is_deleted(
     monkeypatch.setattr(record_usages.usage_settings, "user_usage_history_flush_interval", 60)
     coefficients = {node_a_id: 1.0, node_b_id: 1.0}
 
-    # The first sample is written at once, the next one is buffered
+
     await record_usages.record_user_stats(
         {node_a_id: [{"uid": user_id, "value": 100}], node_b_id: [{"uid": user_id, "value": 100}]}, coefficients
     )
@@ -981,7 +981,7 @@ async def test_postgres_history_keeps_flushing_after_a_node_is_deleted(
         {node_a_id: [{"uid": user_id, "value": 50}], node_b_id: [{"uid": user_id, "value": 50}]}, coefficients
     )
 
-    # Node A is deleted while its sample is still buffered
+
     async with session_factory() as session:
         await remove_node(session, await session.get(Node, node_a_id))
 
@@ -1017,7 +1017,7 @@ async def test_record_user_stats_batched_chunks_mysql_batches(monkeypatch: pytes
 
     await record_usages.record_user_stats_batched({1: params}, {1: 1})
 
-    # One executemany row list per 1000-row batch
+
     assert executed_param_sizes == [1_000, 1_000, 501]
 
 
@@ -1486,7 +1486,7 @@ async def test_record_node_usages_records_outbound_history(monkeypatch: pytest.M
             node_one_id: (24, 14),
             node_two_id: (2, 2),
         }
-        # Node history is on too, so both histories get rows
+
         assert await session.scalar(select(func.count()).select_from(NodeUsage)) > 0
 
 
@@ -1558,7 +1558,7 @@ async def test_settings_read_failure_keeps_node_totals(monkeypatch: pytest.Monke
     _patch_outbound_job(monkeypatch, [node_one_id, node_two_id], stats_map, enabled=True)
     monkeypatch.setattr(record_usages, "general_settings", AsyncMock(side_effect=OperationalError("x", {}, None)))
 
-    # History settings are read after the totals are written, so the error surfaces but totals stay
+
     with pytest.raises(OperationalError):
         await record_usages.record_node_usages()
 
@@ -1588,7 +1588,7 @@ async def test_node_and_outbound_history_share_one_bucket(monkeypatch: pytest.Mo
     node_one_id, node_two_id = await _seed_outbound_nodes(session_factory)
     stats_map = {node_one_id: [{"tag": "direct", "up": 5, "down": 6}], node_two_id: []}
     _patch_outbound_job(monkeypatch, [node_one_id, node_two_id], stats_map, enabled=True)
-    # A tick that crosses a 10-minute boundary would see a later bucket on its second read
+
     buckets = iter([datetime(2026, 10, 29, 12, 0, tzinfo=UTC), datetime(2026, 10, 29, 12, 10, tzinfo=UTC)])
     monkeypatch.setattr(record_usages, "_get_time_bucket", lambda now=None: next(buckets))
 

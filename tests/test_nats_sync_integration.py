@@ -241,7 +241,7 @@ async def test_restored_queue_retries_and_drains_after_attach(jetstream, monkeyp
                 await asyncio.sleep(0.02)
             await wait_for_keys(store, "p.91.", 0)
             await wait_for_keys(store, "c.91.", 0)
-        assert attempts == 13  # twelve bounded batches plus the failed first attempt
+        assert attempts == 13
         assert len(set(delivered)) == 1200
     finally:
         await node.disconnect()
@@ -356,8 +356,8 @@ async def test_snapshot_to_live_handoff_preserves_concurrent_changes(jetstream, 
             ("p.1.added", None),
             ("p.1.existing", "DEL"),
         ]
-        # A history-one bucket retains the final delete instead of the
-        # intermediate put. Both keys' latest state must reach the index.
+
+
         assert entries[0].revision == revisions["p.1.added"]
         assert entries[1].revision > revisions["p.1.existing"]
     finally:
@@ -396,7 +396,7 @@ async def test_stopping_partial_snapshot_removes_consumer(jetstream):
 async def test_idle_polls_do_not_create_consumers_or_send_requests(jetstream):
     stores = [NatsUserSyncStore(jetstream.kv) for _ in range(4)]
     try:
-        # Seed deletion markers for completed claims.
+
         for number in range(300):
             await jetstream.kv.put(f"c.{number % 8}.{number}", b"{}")
             await jetstream.kv.delete(f"c.{number % 8}.{number}")
@@ -514,7 +514,7 @@ async def test_live_enqueue_and_expired_claim_recovery(jetstream):
         await wait_for_keys(second, "p.1.", 1)
         claimed = await first.claim_users("1", "crashed", 10, 0)
         assert len(claimed) == 1
-        # The claim lives on the same entry; the other worker sees it as expired and takes it over.
+
         async with asyncio.timeout(10):
             while (await second._key_index.entries("p.1.")).get(first._pending_key("1", "recover")) is None:
                 await asyncio.sleep(0.005)
@@ -559,12 +559,12 @@ async def test_capture_sees_another_workers_claim_before_its_watch_event_arrives
     try:
         await other.enqueue_users("1", [User(email="u", inbounds=["in"])])
         await wait_for_keys(waiter, "p.1.", 1)
-        await wait_for_keys(other, "p.1.", 1)  # both live indexes are built while events still flow
+        await wait_for_keys(other, "p.1.", 1)
         assert await waiter.capture_queued("1") == (
             {waiter._pending_key("1", "u"): (await jetstream.kv.get(waiter._pending_key("1", "u"))).revision},
             0,
         )
-        gate.clear()  # the waiter's live index stops receiving events
+        gate.clear()
         claimed = await other.claim_users("1", "other", 10, 30)
         assert len(claimed) == 1
         captured, active = await waiter.capture_queued("1")
@@ -624,7 +624,7 @@ async def test_compaction_keeps_pending_and_concurrently_recreated_values(jetstr
     await kv.delete("p.1.race")
     await kv.put("c.1.completed", b"old claim")
     await kv.delete("c.1.completed")
-    assert await compact_deleted_keys(jetstream.js, jetstream.bucket) == 0  # grace period
+    assert await compact_deleted_keys(jetstream.js, jetstream.bucket) == 0
     original_purge = jetstream.js.purge_stream
 
     async def recreate_before_purge(stream, **kwargs):
@@ -722,7 +722,7 @@ async def test_watcher_resumes_after_network_disconnect(jetstream):
     store = NatsUserSyncStore(await nc.jetstream().key_value(jetstream.bucket))
     try:
         assert await store.claim_users("1", "reader", 10, 30) == []
-        # Drop only this client's TCP transport; the writer remains connected.
+
         nc._transport.close()
         await jetstream.kv.put("p.1.new", b'{"email":"new","user":"CgNuZXc="}')
         async with asyncio.timeout(10):
@@ -782,15 +782,15 @@ async def test_server_restart_preserves_pending_work_and_watch_updates(jetstream
         await store.enqueue_users("1", [User(email="before-restart")])
         await wait_for_keys(store, "p.1.", 1)
         await jetstream.restart()
-        # A separate store writes after reconnect so the reader must receive a
-        # watch notification, rather than using its own immediate-write hint.
+
+
         writer = NatsUserSyncStore(jetstream.kv)
         try:
             await writer.enqueue_users("1", [User(email="after-restart")])
         finally:
             await writer.close()
-        # nats-py checks heartbeat activity every 10 seconds and the first
-        # check clears the initial active flag. Allow two activity checks.
+
+
         await wait_for_keys(store, "p.1.", 2, timeout=30)
         claimed = await store.claim_users("1", "restarted", 10, 30)
         assert {item.user.email for item in claimed} == {"before-restart", "after-restart"}
@@ -818,8 +818,8 @@ async def test_repeated_sync_compaction_and_idle_keep_resources_bounded(jetstrea
             assert (await jetstream.js.stream_info(stream)).state.messages == 0
 
         sent = jetstream.nc.stats["out_msgs"]
-        # Longer than the live watcher's inactive threshold. It must remain
-        # live while unused, and short-lived compaction consumers must expire.
+
+
         await asyncio.sleep(35)
         assert await store.claim_users("1", "idle", 100, 30) == []
         assert jetstream.nc.stats["out_msgs"] == sent

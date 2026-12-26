@@ -11,7 +11,7 @@ from rich.table import Table
 from app.operation import OperatorType
 from app.operation.admin import AdminOperation
 
-# Initialize console for rich output
+
 console = Console()
 
 

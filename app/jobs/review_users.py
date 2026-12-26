@@ -73,7 +73,7 @@ async def apply_status_changes(db: AsyncSession, users: list[User], status: User
     if not next_plan_users:
         return
 
-    # Read ids up front: a rollback below expires every loaded user, primary keys included.
+
     user_ids = [db_user.id for db_user in next_plan_users]
     reset_ids: list[int] = []
     reset_users: list[User] = []
@@ -89,7 +89,7 @@ async def apply_status_changes(db: AsyncSession, users: list[User], status: User
             )
             reset_ids.append(user_ids[index])
         except Exception:
-            # One bad next plan must not stall every user after it: skip it, the next run retries it.
+
             logger.exception(f'Failed to activate next plan of user "{username}", skipped')
             await db.rollback()
             await reload_review_users(db, reset_ids + user_ids[index + 1 :])
@@ -113,22 +113,22 @@ async def limit_users_job():
 async def remove_on_hold_users(db: AsyncSession, db_users: list[User]):
     users = [await user_operator.validate_user(db_user, include_subscription_url=False) for db_user in db_users]
 
-    # Await node cleanup for every user before touching the database.
-    # If the node update fails (serialization error, NATS publish failure, etc.)
-    # an exception is raised here and remove_users is never called, leaving the
-    # rows intact so the next job cycle can retry.
+
+
+
+
     for user in users:
         await sync_remove_user_awaited(user)
 
-    # Node updates confirmed – now commit the database deletions atomically.
+
     await remove_users(db, db_users)
 
-    # A delivery re-reads the database, so one that ran before the commit sent
-    # these users as still on hold. Queue the removals again now that they are gone.
+
+
     for user in users:
         await sync_remove_user(user)
 
-    # Notifications and logging run after successful removal, same as before.
+
     for user in users:
         asyncio.create_task(notification.remove_user(user, SYSTEM_ADMIN))
         logger.info(f'User "{user.username}" removed after on-hold timeout')
@@ -139,9 +139,9 @@ async def on_hold_to_active_users_job():
         async for on_hold_users in iter_user_job_batches(db, get_on_hold_to_active_users):
             settings = await general_settings()
 
-            # The selector returns users that came online and users whose on-hold timeout passed with no
-            # traffic since their last edit. The timeout action is only for the latter: a user who started
-            # using the service is always activated.
+
+
+
             timed_out_users: list[User] = []
             if settings.on_hold_timeout_action != OnHoldTimeoutAction.activate:
                 timed_out_users = [user for user in on_hold_users if not user.came_online]
@@ -168,7 +168,7 @@ async def usage_percent_notification_job():
         for percent in settings.usage_percent:
             users = await get_usage_percentage_reached_users(db, percent)
 
-            # Prepare webhook notifications first
+
             webhook_data = []
             reminder_data = []
 
@@ -176,14 +176,14 @@ async def usage_percent_notification_job():
                 usage_percentage = user.usage_percentage
                 user_model = UserNotificationResponse.model_validate(user)
 
-                # Queue webhook notification
+
                 webhook_data.append(
                     notification.wh.ReachedUsagePercent(
                         username=user_model.username, user=user_model, used_percent=usage_percentage
                     )
                 )
 
-                # Prepare reminder data for bulk insert
+
                 reminder_data.append(
                     {
                         "user_id": user.id,
@@ -193,7 +193,7 @@ async def usage_percent_notification_job():
                     }
                 )
 
-            # Bulk create notification reminders
+
             if reminder_data:
                 await bulk_create_notification_reminders(db, reminder_data)
 
@@ -209,7 +209,7 @@ async def days_left_notification_job():
         for days in settings.days_left:
             users = await get_days_left_reached_users(db, days)
 
-            # Prepare webhook notifications first
+
             webhook_data = []
             reminder_data = []
 
@@ -217,12 +217,12 @@ async def days_left_notification_job():
                 days_left = user.days_left
                 user_model = UserNotificationResponse.model_validate(user)
 
-                # Queue webhook notification
+
                 webhook_data.append(
                     notification.wh.ReachedDaysLeft(username=user_model.username, user=user_model, days_left=days_left)
                 )
 
-                # Prepare reminder data for bulk insert
+
                 reminder_data.append(
                     {
                         "user_id": user.id,
@@ -231,7 +231,7 @@ async def days_left_notification_job():
                         "expires_at": user.expire,
                     }
                 )
-            # Bulk create notification reminders
+
             if reminder_data:
                 await bulk_create_notification_reminders(db, reminder_data)
 
@@ -243,7 +243,7 @@ if runtime_settings.role.runs_scheduler:
     now = dt.now(UTC)
     interval = int(job_settings.review_users_interval / 5)
 
-    # Register each job separately
+
     scheduler.add_job(
         expire_users_job,
         "interval",

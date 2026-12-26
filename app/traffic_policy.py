@@ -47,12 +47,16 @@ import json
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
+PREMIUM = frozenset(("windscribe","hotspotshield","surfshark","expressvpn"))
+
 class Route(BaseModel):
     model_config=ConfigDict(extra="forbid")
     core:int=Field(gt=0)
     inbound:str=Field(min_length=1,max_length=256)
     outbound:str=Field(min_length=1,max_length=256)
-    service:Literal["warp","psiphon"]
+    service:Literal["warp","psiphon","windscribe","hotspotshield","surfshark","expressvpn"]
+    managed: bool = Field(default=False, strict=True)
+    interface: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}$")
 
 class Policy(BaseModel):
     model_config=ConfigDict(extra="forbid")
@@ -68,7 +72,7 @@ def read():
     try:return Policy.model_validate_json(location().read_bytes())
     except FileNotFoundError:return Policy()
 
-def apply(config,core,policy):
+def apply(config,core,policy,premium=True):
     out=compile_policy(config,policy.domains,policy.ips,geoip_available=COUNTRIES)
     inbound={i.get("tag") for i in config.get("inbounds",[])}
     ex={i.get("tag"):i.get("protocol") for i in config.get("outbounds",[])}
@@ -76,21 +80,48 @@ def apply(config,core,policy):
     rules=[]
     for r in policy.routes:
         if r.core!=core:continue
-        protocols=("socks",) if r.service=="psiphon" else ("socks","wireguard")
-        if r.inbound in used or r.inbound not in inbound or ex.get(r.outbound) not in protocols:
-            raise ValueError("Check inbound and outbound tags and remove duplicate routes")
+        if r.inbound in used or r.inbound not in inbound:
+            raise ValueError("Check inbound tags and remove duplicate routes")
         used.add(r.inbound)
-        rules.append(dict(type="field",inboundTag=[r.inbound],outboundTag=r.outbound))
+        target = r.outbound
+        if r.interface is not None and (r.service not in PREMIUM or r.outbound != "interface:"+r.interface or r.interface=="lo"):
+            raise ValueError("Invalid VPN interface")
+        if r.managed and (r.service not in PREMIUM or premium):
+            from vpn142 import PORTS,endpoint
+            if r.service not in PORTS or r.outbound!='managed:'+r.service or r.interface or not out.get('outbounds'):
+                raise ValueError('Invalid automatic route')
+            target=f'fars-auto-{r.service}-{len(used)}'
+            if target in ex or any(b.get('tag')==target for b in out.get('routing',{}).get('balancers',[])):
+                raise ValueError('Reserved automatic outbound')
+            out['outbounds'].append(dict(tag=target,protocol='socks',settings={'servers':[dict(address=endpoint()[0],port=PORTS[r.service])]}))
+        elif r.service in PREMIUM and (not premium or r.interface):
+            target = f"fars-vpn-{r.service}-{len(used)}"
+            if target in ex or any(b.get("tag")==target for b in out.get("routing",{}).get("balancers",[])):
+                raise ValueError("Reserved VPN outbound tag")
+            if not out.get("outbounds"):
+                raise ValueError("A default outbound is required")
+            generated = dict(tag=target,protocol="blackhole",settings={})
+            if premium:
+                generated.update(protocol="freedom",streamSettings={"sockopt":{"interface":r.interface}})
+            out["outbounds"].append(generated)
+        elif ex.get(r.outbound) not in (("socks",) if r.service=="psiphon" else ("socks","wireguard")):
+            raise ValueError("Check outbound tags and protocols")
+        rules.append(dict(type="field",inboundTag=[r.inbound],outboundTag=target))
     if rules:
         offset=bool(policy.domains)+bool(policy.ips)
         target=out.setdefault("routing",{}).setdefault("rules",[])
         target[offset:offset]=rules
     return out
 
-def runtime(raw,core):
-    p=read()
+async def runtime(raw,core):
+    import asyncio
+    p=await asyncio.to_thread(read)
+    premium=False
+    if any(r.core==core and r.service in PREMIUM for r in p.routes):
+        from app.personal_subscription import premium_active
+        premium=await premium_active()
     if not (p.domains or p.ips or any(r.core==core for r in p.routes)):return raw
-    return json.dumps(apply(json.loads(raw),core,p),ensure_ascii=False)
+    return await asyncio.to_thread(lambda: json.dumps(apply(json.loads(raw),core,p,premium),ensure_ascii=False))
 
 def save(policy,previous):
     import fcntl,tempfile,os

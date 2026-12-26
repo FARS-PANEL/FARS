@@ -78,10 +78,10 @@ async def _send_usage_limit_warning_notifications(db):
 
         candidate_ids = [admin.id for admin in candidate_admins]
 
-        # Lock the Admin rows to serialize reminder checks/creation for these admins
+
         await db.execute(select(Admin.id).where(Admin.id.in_(candidate_ids)).with_for_update())
 
-        # Fetch existing reminders for this threshold to avoid duplicate notifications
+
         result = await db.execute(
             select(AdminNotificationReminder.admin_id).where(
                 AdminNotificationReminder.admin_id.in_(candidate_ids),
@@ -100,7 +100,7 @@ async def _send_usage_limit_warning_notifications(db):
             admin_model = _admin_usage_warning_details(admin)
 
             try:
-                # Send the notification first
+
                 await notification.admin_usage_limit_reached(admin_model, usage_percentage, threshold)
                 successfully_sent.append(
                     {"admin_id": admin.id, "type": ReminderType.data_usage, "threshold": threshold}
@@ -108,7 +108,7 @@ async def _send_usage_limit_warning_notifications(db):
             except Exception as e:
                 logger.error(f"Failed to send usage limit warning to admin {admin.id}: {e}")
 
-        # Bulk-insert only successfully sent reminders after sending
+
         if successfully_sent:
             await bulk_create_admin_notification_reminders(db, successfully_sent)
 

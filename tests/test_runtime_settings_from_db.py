@@ -44,7 +44,7 @@ def test_migration_moves_only_the_runtime_env_vars(migration):
         "STOP_NODES_ON_SHUTDOWN",
         "USER_SUBSCRIPTION_CLIENTS_LIMIT",
     }
-    # These stay env vars
+
     values = migration.read_env_values(
         environ={"JWT_ACCESS_TOKEN_EXPIRE_MINUTES": "60", "DO_NOT_LOG_TELEGRAM_BOT": "false"}, dotenv={}
     )
@@ -93,9 +93,9 @@ def test_migration_copies_set_values_and_leaves_the_rest(migration):
         "stop_nodes_on_shutdown": False,
     }
     assert sections["subscription"] == {"url_prefix": "https://sub.example.com", "rules": [], "clients_limit": -1}
-    # The stored sections are not changed in place
+
     assert stored["general"] == {"default_method": "aes-128-gcm", "node_health": {"fail_threshold": 4}}
-    # Every migrated value fits the settings models
+
     general = General.model_validate(sections["general"])
     assert general.usage.record_node_usage is False
 

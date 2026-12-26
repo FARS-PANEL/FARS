@@ -55,9 +55,9 @@ async def _full_host_refresh() -> None:
 
 
 async def _host_manager_setup() -> None:
-    # Startup path without NATS KV state: HostManager.setup rebuilds every host from the database. NATS stays off
-    # for the call: with it, setup would load a KV snapshot instead, and connect from this short-lived loop, leaving
-    # the shared manager a client whose loop is gone (every later host change in the session then waits on it).
+
+
+
     nats_enabled = host_manager._nats_enabled
     host_manager._nats_enabled = False
     try:
@@ -120,7 +120,7 @@ def download_pair(access_token):
     try:
         yield pair
     finally:
-        # The parent goes first: a download host cannot be deleted while a host still uses it
+
         for host_id in (parent_host["id"], download_host["id"]):
             client.delete(f"/api/host/{host_id}", headers=headers)
         delete_user(access_token, user["username"])
@@ -137,13 +137,13 @@ def test_core_edit_removing_download_host_inbound_keeps_hosts_working(download_p
     )
     assert response.status_code == status.HTTP_200_OK, response.text
 
-    # Neither a full refresh nor the startup rebuild may raise for the parent of a download host without an inbound
+
     asyncio.run(_full_host_refresh())
     asyncio.run(_host_manager_setup())
 
     assert pair.download["id"] not in host_manager._hosts
     assert pair.parent["id"] in host_manager._hosts
-    # The parent is still served, without the download host
+
     assert _download_addresses(pair.user["subscription_url"]) == []
 
 
@@ -174,7 +174,7 @@ def test_delete_download_host_in_use_is_refused(download_pair):
     assert response.status_code == status.HTTP_409_CONFLICT, response.text
     assert pair.parent["remark"] in response.json()["detail"]
 
-    # Nothing changed: the host still exists and the parent still uses it
+
     response = client.get(f"/api/host/{pair.download['id']}", headers=pair.headers)
     assert response.status_code == status.HTTP_200_OK
     assert _download_addresses(pair.user["subscription_url"]) == ["download.example.com"]
@@ -223,7 +223,7 @@ def test_disable_download_host_by_edit_keeps_it_in_parent(download_pair):
     assert response.status_code == status.HTTP_200_OK, response.text
     assert _download_addresses(pair.user["subscription_url"]) == ["download.example.com"]
 
-    # A full rebuild must still use its settings without serving it separately
+
     asyncio.run(_full_host_refresh())
     assert pair.download["id"] not in host_manager._hosts
     assert _download_addresses(pair.user["subscription_url"]) == ["download.example.com"]
@@ -231,7 +231,7 @@ def test_disable_download_host_by_edit_keeps_it_in_parent(download_pair):
 
 def test_disabled_download_host_overrides_inbound_download_settings(download_pair):
     pair = download_pair
-    # The parent's inbound has its own downloadSettings, which hosts without a download host inherit
+
     up_inbound = deepcopy(pair.up_inbound)
     up_inbound["streamSettings"]["xhttpSettings"]["extra"] = {
         "downloadSettings": {"address": "inbound-default.example.com", "port": 443, "network": "xhttp"}
@@ -245,7 +245,7 @@ def test_disabled_download_host_overrides_inbound_download_settings(download_pai
     asyncio.run(_full_host_refresh())
     assert _download_addresses(pair.user["subscription_url"]) == ["download.example.com"]
 
-    # The parent keeps its selected download host even while that host is disabled
+
     response = client.post("/api/hosts/bulk/disable", headers=pair.headers, json={"ids": [pair.download["id"]]})
     assert response.status_code == status.HTTP_200_OK, response.text
     assert _download_addresses(pair.user["subscription_url"]) == ["download.example.com"]
@@ -253,7 +253,7 @@ def test_disabled_download_host_overrides_inbound_download_settings(download_pai
     asyncio.run(_host_manager_setup())
     assert _download_addresses(pair.user["subscription_url"]) == ["download.example.com"]
 
-    # A parent without a download host still inherits the inbound's downloadSettings
+
     parent = {key: value for key, value in pair.parent.items() if key != "id"}
     parent["transport_settings"]["xhttp_settings"]["download_settings"] = None
     response = client.put(f"/api/host/{pair.parent['id']}", headers=pair.headers, json=parent)
@@ -271,7 +271,7 @@ class _FakeKV:
 
 
 def test_host_snapshot_written_before_the_download_host_checks_is_not_loaded():
-    # Older snapshots must be rebuilt with the current download-host behavior
+
     manager = hosts_module.HostManager()
     manager._kv = _FakeKV({"state_v4": b"{}"})
     assert asyncio.run(manager._load_state_from_cache()) is False

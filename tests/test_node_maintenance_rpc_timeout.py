@@ -2,7 +2,7 @@ from app.models.node import NodeCoreUpdate, NodeGeoFilesUpdate
 from app.operation import OperatorType, node as node_operation_module
 from app.operation.node import NodeOperation
 
-# node-serviced runs update/core_update/geofiles with a 5 minute deadline.
+
 NODE_SERVICED_DEADLINE_SECONDS = 300
 
 

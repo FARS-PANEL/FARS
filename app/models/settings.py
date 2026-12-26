@@ -144,24 +144,24 @@ class NotificationChannels(BaseModel):
 
 
 class NotificationSettings(BaseModel):
-    # Define Which Notfication System Work's
+
     notify_telegram: bool = Field(default=False)
     notify_discord: bool = Field(default=False)
 
-    # Telegram Settings
+
     telegram_api_token: str | None = Field(default=None)
 
-    # Fallback Telegram Channel
+
     telegram_chat_id: int | None = Field(default=None)
     telegram_topic_id: int | None = Field(default=None)
 
-    # Fallback Discord Settings
+
     discord_webhook_url: str | None = Field(default=None)
 
-    # Per-object notification channels
+
     channels: NotificationChannels = Field(default_factory=NotificationChannels)
 
-    # Proxy Settings
+
     proxy_url: str | None = Field(default=None)
 
     max_retries: int = Field(gt=1)
@@ -317,13 +317,13 @@ class Subscription(BaseModel):
     update_interval: int = Field(default=12)
     support_url: str = Field(default="https://t.me/")
     profile_title: str = Field(default="Subscription")
-    # only supported by v2RayTun and Happ apps
+
     announce: str = Field(default="", max_length=128)
     announce_url: str = Field(default="")
     response_headers: dict[str, Any] = Field(default_factory=dict)
     hide_subscription_usage: bool = False
     header_placement: HeaderPlacement = Field(default=HeaderPlacement.header)
-    # Rules To Seperate Clients And Send Config As Needed
+
     rules: list[SubRule]
     manual_sub_request: SubFormatEnable = Field(default_factory=SubFormatEnable)
     applications: list[Application] = Field(default_factory=list)
@@ -331,7 +331,7 @@ class Subscription(BaseModel):
     disable_sub_template: bool = Field(default=False)
     randomize_order: bool = Field(default=False)
     custom_variables: list[CustomVariable] = Field(default_factory=list)
-    # Subscription updates (client user agents) kept per user, 0 or less keeps all
+
     clients_limit: int = Field(default=10)
 
     @field_validator("url_prefix")
@@ -380,21 +380,21 @@ class OnHoldTimeoutAction(StrEnum):
 
 class UsageSettings(BaseModel):
     record_node_usage: bool = Field(default=True)
-    # PostgreSQL only
+
     record_node_stats: bool = Field(default=False)
     reset_usage_clean_chart_data: bool = Field(default=False)
-    # Store usage per outbound tag per node; adds rows to node_outbound_usages
+
     record_outbound_usage: bool = Field(default=False)
 
 
 class NodeHealthSettings(BaseModel):
-    # Consecutive failed checks before a node is reported as error
+
     fail_threshold: int = Field(default=3, ge=1)
-    # Consecutive good checks before a node is reported as healthy again
+
     recover_threshold: int = Field(default=2, ge=1)
-    # Seconds a health probe waits for the node
+
     probe_timeout: int = Field(default=5, ge=1)
-    # Upper bound in seconds between probes of a node in error, 0 probes on every run
+
     max_backoff: int = Field(default=60, ge=0)
 
 
@@ -418,11 +418,11 @@ class CleanupSettings(BaseModel):
     """Automatic retention periods. ``None`` keeps the corresponding data indefinitely."""
 
     expired_users_retention_days: int | None = Field(default=None, ge=0, le=36_500)
-    # Also delete limited users after the same period
+
     include_limited_users: bool = Field(default=False)
     usage_history_retention_days: int | None = Field(default=None, ge=1, le=36_500)
     node_stats_retention_days: int | None = Field(default=None, ge=1, le=36_500)
-    # Usage rows older than these are merged into hourly, 12-hour and daily buckets
+
     usage_rollup_hourly_after_days: int | None = Field(default=None, ge=1, le=36_500)
     usage_rollup_half_day_after_days: int | None = Field(default=None, ge=1, le=36_500)
     usage_rollup_daily_after_days: int | None = Field(default=None, ge=1, le=36_500)

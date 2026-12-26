@@ -55,7 +55,7 @@ def test_to_yaml_matches_pure_dumper_on_clash_meta_conf(monkeypatch):
     remarks = [proxy["name"] for proxy in conf["proxies"]]
     expected = [_pure_dump(conf), _pure_dump(remarks)]
 
-    # The representative subscription (emoji included) must take the libyaml path, not the fallback
+
     def no_fallback(*args, **kwargs):
         raise AssertionError("fell back to the pure-Python dumper")
 

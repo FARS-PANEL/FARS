@@ -51,7 +51,7 @@ class GroupOperation(BaseOperation):
     async def _get_group_with_access(self, db: AsyncSession, group_id: int, admin: Admin) -> Group:
         """Fetch a group, returning 404 if it doesn't exist or is outside the admin's allowed set."""
         allowed = apply_group_access(admin, [group_id])
-        # If allowed is an empty list, the id was filtered out → not accessible
+
         if allowed is not None and group_id not in allowed:
             await self.raise_error("Group not found", 404)
         db_group = await self.get_validated_group(db, group_id)
@@ -60,7 +60,7 @@ class GroupOperation(BaseOperation):
     async def _sync_users_allocations(self, db: AsyncSession, users) -> None:
         try:
             await sync_users_allocations(db, users)
-        except ValueError as exc:  # WireGuard subnet exhausted
+        except ValueError as exc:
             await self.raise_error(message=str(exc), code=400, db=db)
 
     @staticmethod
@@ -207,9 +207,9 @@ class GroupOperation(BaseOperation):
         """Remove multiple groups by ID"""
         requested_ids = list(bulk_groups.ids)
         allowed_ids = apply_group_access(admin, requested_ids)
-        # Fetch all allowed groups in one query
+
         db_groups = await get_groups_by_ids(db, allowed_ids or [], load_users=False, load_inbounds=False)
-        # Verify all requested ids were found and accessible
+
         found_ids = {g.id for g in db_groups}
         for gid in requested_ids:
             if gid not in found_ids:
@@ -259,7 +259,7 @@ class GroupOperation(BaseOperation):
         for db_group in groups_to_update:
             db_group.is_disabled = is_disabled
 
-        # Committed below together with the WireGuard allocations, so an exhausted subnet changes nothing.
+
         await db.flush()
 
         for db_group in groups_to_update:

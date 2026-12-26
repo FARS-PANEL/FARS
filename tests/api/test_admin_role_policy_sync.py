@@ -134,7 +134,7 @@ def test_role_save_without_policy_change_does_not_dispatch(access_token, monkeyp
     node = UnreachableNode()
     node_manager._nodes[UNREACHABLE_NODE_ID] = node
     try:
-        # The dashboard always sends both policy fields; a rename must not touch nodes.
+
         response = client.put(
             f"/api/admin-role/{role_id}",
             headers=auth_headers(access_token),
@@ -177,17 +177,17 @@ def test_role_policy_sync_follows_current_policy_in_bounded_batches(access_token
     monkeypatch.setattr(admin_sync, "ROLE_SYNC_BATCH_SIZE", 2)
     batches = _record_dispatches(monkeypatch)
 
-    # The role blocks users of disabled admins: connectable users are removed, in ID order.
+
     assert asyncio.run(admin_sync.apply_role_users_block_sync(role_id, [AdminStatus.disabled])) == 3
     assert batches == {"remove": [connectable[:2], connectable[2:]], "sync": []}
 
-    # The task reads the policy again when it runs, so the latest edit wins.
+
     _set_disabled_policy(role_id, False)
     batches["remove"].clear()
     assert asyncio.run(admin_sync.apply_role_users_block_sync(role_id, [AdminStatus.disabled])) == 3
     assert batches == {"remove": [], "sync": [connectable[:2], connectable[2:]]}
 
-    # A status whose policy did not change is left alone.
+
     batches["sync"].clear()
     assert asyncio.run(admin_sync.apply_role_users_block_sync(role_id, [AdminStatus.limited])) == 0
     assert batches == {"remove": [], "sync": []}
@@ -220,5 +220,5 @@ def test_role_policy_sync_failure_is_logged_not_raised(monkeypatch):
     monkeypatch.setattr(admin_sync, "_role_sync_locks", {})
     monkeypatch.setattr(admin_sync, "get_role", broken_get_role)
 
-    # The background task has no caller to report to: a failure is logged and swallowed.
+
     assert asyncio.run(admin_sync.apply_role_users_block_sync(1, [AdminStatus.disabled])) == 0

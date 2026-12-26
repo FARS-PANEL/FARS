@@ -51,7 +51,7 @@ async def get_api_key_by_raw_key(db: AsyncSession, raw_api_key: str) -> APIKey |
 
     if db_key is None or not verify_api_key(raw_api_key, db_key.key_hash):
         return None
-    # Reject if the owning admin is disabled
+
     if db_key.admin is not None and db_key.admin.status == AdminStatus.disabled:
         return None
     return db_key
@@ -89,10 +89,10 @@ async def get_api_keys(
         stmt = stmt.where(APIKey.name == name)
     if status is not None:
         if status == APIKeyStatus.active:
-            # active = stored status is active AND not past expire_date
+
             stmt = stmt.where(APIKey.status == APIKeyStatus.active, ~APIKey.is_expired)
         else:
-            # disabled = stored status is disabled (expire_date irrelevant)
+
             stmt = stmt.where(APIKey.status == APIKeyStatus.disabled)
 
     total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar() or 0
@@ -114,8 +114,8 @@ async def increment_api_key_usage(db: AsyncSession, key_id: int) -> int | None:
     not exist or was already at/above max_requests and the limit has been
     reached — callers should treat None as "key exhausted / missing").
     """
-    # Conditional increment: only touch the row when it is still below the
-    # limit (or has no limit at all).
+
+
     stmt = (
         update(APIKey)
         .where(
@@ -129,12 +129,12 @@ async def increment_api_key_usage(db: AsyncSession, key_id: int) -> int | None:
     )
     result = await db.execute(stmt)
     if result.rowcount == 0:
-        # Either the key doesn't exist or it has already hit its limit.
+
         await db.rollback()
         return None
 
-    # Read the committed value back inside the same transaction so we see
-    # exactly what we wrote (MySQL does not support UPDATE…RETURNING).
+
+
     new_count_row = await db.execute(
         select(APIKey.request_count).where(APIKey.id == key_id).with_for_update()
     )

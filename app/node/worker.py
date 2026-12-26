@@ -82,7 +82,7 @@ class NodeWorkerService(BaseRpcService):
         for task in tasks_to_cancel:
             task.cancel()
 
-        # Wait for all cancelled tasks to complete their cleanup
+
         if tasks_to_cancel:
             await asyncio.gather(*tasks_to_cancel, return_exceptions=True)
         self._log_tasks.clear()
@@ -119,7 +119,7 @@ class NodeWorkerService(BaseRpcService):
                 await msg.respond(json.dumps({"ok": True, "data": result}).encode())
             except Exception as exc:
                 error_msg = str(exc)
-                # Determine error code based on error message content
+
                 if "NotFound" in error_msg or "not found" in error_msg.lower():
                     error_code = 404
                 elif "not allowed" in error_msg.lower() or "permission" in error_msg.lower():
@@ -168,7 +168,7 @@ class NodeWorkerService(BaseRpcService):
         node_id = data.get("node_id")
         if not node_id:
             return
-        # Refresh from KV before connecting to avoid stale core cache races.
+
         await core_manager._reload_from_cache()
         async with GetDB() as db:
             await self._node_operator.connect_single_node(
@@ -178,7 +178,7 @@ class NodeWorkerService(BaseRpcService):
     async def _connect_nodes_bulk(self, data: dict):
         node_ids = data.get("node_ids")
         core_id = data.get("core_id")
-        # Refresh from KV before bulk reconnect to avoid stale core cache races.
+
         await core_manager._reload_from_cache()
         async with GetDB() as db:
             if node_ids:
@@ -196,7 +196,7 @@ class NodeWorkerService(BaseRpcService):
                 db,
                 nodes,
                 force_start=bool(data.get("force_start")),
-                # A missing key comes from an API process that predates stop_first.
+
                 stop_first=bool(data.get("stop_first", True)),
             )
 
@@ -211,7 +211,7 @@ class NodeWorkerService(BaseRpcService):
         flush_users = data.get("flush_users", False)
         if not node_id:
             return
-        # Refresh from KV before syncing to avoid stale core/inbound cache races.
+
         await core_manager._reload_from_cache()
         async with GetDB() as db:
             await self._node_operator.sync_node_users(db, node_id=node_id, flush_users=flush_users)
@@ -317,19 +317,19 @@ class NodeWorkerService(BaseRpcService):
                             return_when=asyncio.FIRST_COMPLETED,
                         )
 
-                        # Cancel pending tasks to avoid leaks
+
                         for task in pending:
                             task.cancel()
                             with contextlib.suppress(asyncio.CancelledError):
                                 await task
 
                         if stop_event.is_set():
-                            # If we stopped, ensure we don't try to read the log task result if it wasn't the one that finished
-                            # Although we verified stop_event is set, log_task might have been cancelled in the pending cleanup
+
+
                             break
 
                         if log_task in done:
-                            # log_task completed successfully
+
                             item = log_task.result()
                             if isinstance(item, NodeAPIError):
                                 await self._nc.publish(log_subject, f"Error: {item}".encode())

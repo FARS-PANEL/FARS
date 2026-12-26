@@ -19,8 +19,8 @@ async def main():
     emails = []
     try:
         async with asyncio.timeout(60):
-            # All inputs are seeded before process startup. An empty complete
-            # pass means remaining work belongs to one of the other processes.
+
+
             while True:
                 progress = False
                 for node in range(int(node_count)):

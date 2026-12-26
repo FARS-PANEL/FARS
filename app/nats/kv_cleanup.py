@@ -36,8 +36,8 @@ async def compact_deleted_keys(js: JetStreamContext, bucket: str, *, older_than:
             if entry is None:
                 complete = True
                 break
-            # LAST_PER_SUBJECT snapshots arrive in stream revision order.
-            # A broken snapshot must never authorize a broad purge.
+
+
             if entry.revision <= previous_revision:
                 raise RuntimeError("Unordered node-sync compaction snapshot")
             previous_revision = entry.revision
@@ -50,8 +50,8 @@ async def compact_deleted_keys(js: JetStreamContext, bucket: str, *, older_than:
                 prefix.revision = entry.revision
                 prefix.count += 1
             elif len(individual) < 1024:
-                # Live work can precede other old tombstones. Bound the slower
-                # per-key fallback; later intervals continue where it left off.
+
+
                 individual.append((entry.key, entry.revision))
     finally:
         with contextlib.suppress(Exception):
@@ -61,9 +61,9 @@ async def compact_deleted_keys(js: JetStreamContext, bucket: str, *, older_than:
         raise RuntimeError("Incomplete node-sync compaction snapshot")
     for pattern, prefix in prefixes.items():
         if prefix.count:
-            # All earlier current entries in this disjoint key family were
-            # expired tombstones. One request removes that whole prefix of
-            # history. Concurrent writes always have a higher revision.
+
+
+
             await js.purge_stream(f"KV_{bucket}", subject=f"$KV.{bucket}.{pattern}", seq=prefix.revision + 1)
             purged += prefix.count
     for key, revision in individual:

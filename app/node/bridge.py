@@ -28,11 +28,11 @@ from PasarGuardNodeBridge.storage import ClaimedUser, LifecycleLease, LifecycleS
 
 _queued_sync: ContextVar[bool] = ContextVar("queued_node_user_sync", default=False)
 
-# Lease for one full snapshot (queue drain + database read + node RPC). It is
-# renewed while the snapshot is in progress; a crashed holder's fence expires
-# after this and deltas resume on their own.
+
+
+
 FULL_SYNC_LEASE_SECONDS = 120.0
-# Safety margin between the delivery budget and the claim lease itself.
+
 DELIVERY_DEADLINE_MARGIN = 1.0
 
 RefreshHandler = Callable[[str, list[str]], Awaitable[list[User]]]
@@ -94,8 +94,8 @@ class FenceHold:
     def __init__(self, owner: asyncio.Task | None, until: float) -> None:
         self.lost = asyncio.Event()
         self.owner = owner
-        # Wall-clock expiry of the last confirmed lease; independent of whether
-        # the renewal task has noticed a problem yet.
+
+
         self.until = until
 
     def check(self) -> None:
@@ -113,12 +113,12 @@ class FenceHold:
 class _QueuedBatchSync:
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Full snapshots in progress on this process for this node object, and
-        # a process-local generation for stores without a shared fence.
+
+
         self._local_full_syncs = 0
         self._local_fence_generation = 0
-        # Wall-clock deadline of the batch currently being delivered: the claim
-        # lease measured from before the claim was taken. Nothing is sent past it.
+
+
         self._delivery_deadline = 0.0
         resolver = getattr(self._user_sync_store, "refresh_resolver", None)
         if resolver is None and hasattr(self._user_sync_store, "refresh_resolver"):
@@ -138,16 +138,16 @@ class _QueuedBatchSync:
         node_version: str = "",
         core_version: str = "",
     ) -> None:
-        # Bridge 0.9.4 awaits the cancelled heartbeat directly. If it has not
-        # started, its CancelledError masks the RPC error and aborts startup.
-        # Gather consumes the child's cancellation while preserving caller cancellation.
+
+
+
         heartbeat = self._lifecycle_heartbeat_tasks.pop(lease.token, None)
         if heartbeat is not None:
             heartbeat.cancel()
             await asyncio.gather(heartbeat, return_exceptions=True)
         await super()._release_lifecycle_lease(lease, observed, desired, node_version, core_version)
 
-    # ------------------------------------------------------------------ transport
+
     def _delivery_budget(self) -> float:
         """Seconds left before the current batch's claim may have expired."""
         margin = min(DELIVERY_DEADLINE_MARGIN, self._sync_lease_seconds / 4)
@@ -193,16 +193,16 @@ class _QueuedBatchSync:
             return await super().sync_users_chunked(users, chunk_size, flush_pending, timeout)
 
         async def send():
-            # The fresh read counts against the same delivery budget as the send.
+
             current = await self._current_state(users)
             return await super(_QueuedBatchSync, self).sync_users_chunked(current, chunk_size, flush_pending, timeout)
 
         return await self._within_delivery_deadline(users, send)
 
     async def _sync_batch_users(self, users: list[User]) -> list[User]:
-        # The bridge normally switches to per-user RPCs below 1000 users.
-        # Bounded queue claims still need the efficient delta-batch endpoint.
-        # Keep explicit per-user fallbacks outside the background worker intact.
+
+
+
         if not _queued_sync.get() or not users:
             return await super()._sync_batch_users(users)
         supported, _ = await self._supports_chunked_sync()
@@ -217,7 +217,7 @@ class _QueuedBatchSync:
 
         return await self._within_delivery_deadline(users, send)
 
-    # ------------------------------------------------------------ worker lifecycle
+
     async def _sync_worker(self):
         token = _queued_sync.set(True)
         try:
@@ -227,23 +227,23 @@ class _QueuedBatchSync:
                     return
                 if await self.get_health() in (Health.NOT_CONNECTED, Health.INVALID):
                     return
-                # An enqueue during the base worker's idle exit can see its
-                # still-running task and skip spawning a replacement.
+
+
                 if not self._work_available.is_set():
                     return
         finally:
             _queued_sync.reset(token)
 
     async def _deliver_claimed_users(self, claimed_users: list[ClaimedUser]) -> list[User]:
-        # The bridge bounds the entire claim-and-delivery operation by the
-        # lease. Keep the adapter's smaller transport budget within it.
+
+
         self._delivery_deadline = time.time() + self._sync_lease_seconds
         return await super()._deliver_claimed_users(claimed_users)
 
     async def _cleanup_sync_worker(self):
-        # Stop only this process's worker. Queued work is shared with sibling
-        # workers and remains valid for whichever attachment comes next; a
-        # later Start sends a fresh snapshot, so leftover deltas are harmless.
+
+
+
         async with self._sync_worker_lock:
             task = self._sync_worker_task
             if task is not None and not task.done():
@@ -253,21 +253,21 @@ class _QueuedBatchSync:
             self._sync_worker_task = None
 
     async def flush_pending_users(self):
-        # Never clear the wake signal here: an update enqueued during the
-        # flush must still start a worker.
+
+
         await self._user_sync_store.clear(self.node_id)
 
     async def connect(self, node_version: str, core_version: str, tasks: list | None = None):
         await super().connect(node_version, core_version, tasks)
-        # Work may have queued while this object was detached (or was left by
-        # a sibling). An empty poll is index-only and lets the worker idle out.
+
+
         await self.wake_sync_worker()
 
     async def wake_sync_worker(self) -> None:
         self._work_available.set()
         await self._ensure_sync_worker_running()
 
-    # ------------------------------------------------------------ full-sync fence
+
     async def _fence_state(self) -> tuple[bool, int]:
         active = self._local_full_syncs > 0
         generation = self._local_fence_generation
@@ -297,9 +297,9 @@ class _QueuedBatchSync:
                 held.until = attempt_started + lease_seconds
                 continue
             if renewed is False or time.time() >= held.until:
-                # Ownership is gone (or cannot be proven any more): another
-                # worker may already hold the fence, so this snapshot must not
-                # be sent or retire anything. Abort the owning operation.
+
+
+
                 self.logger.warning(f"[{self.name}] Full-sync fence lease was lost while the snapshot was in progress")
                 held.lose()
                 return
@@ -336,8 +336,8 @@ class _QueuedBatchSync:
         except asyncio.CancelledError:
             if not held.lost.is_set():
                 raise
-            # Cancelled by our own lease loss: surface it as an error, not as a
-            # cancellation of the caller.
+
+
             current = asyncio.current_task()
             if current is not None:
                 current.uncancel()
@@ -353,7 +353,7 @@ class _QueuedBatchSync:
             if token is not None:
                 with contextlib.suppress(Exception):
                     await store.end_full_sync(self.node_id, token)
-            # Deltas queued (or requeued) during the fence apply after the snapshot.
+
             with contextlib.suppress(Exception):
                 await self.wake_sync_worker()
 
@@ -375,16 +375,16 @@ class _QueuedBatchSync:
                 if not active or not quiesce:
                     return captured
                 if loop.time() >= deadline:
-                    # Claim leases expire on their own, so this means the queue
-                    # state cannot be trusted right now. Fail closed: nothing is
-                    # sent or retired, and the queued work stays where it is.
+
+
+
                     raise FullSyncConflictError(
                         503, f"{active} user delivery claim(s) still in flight after the lease; full sync not started"
                     )
                 await asyncio.sleep(delay)
                 delay = min(delay * 2, 2.0)
-        # The bridge's in-memory store cannot record revisions; hold its
-        # entries as claims instead and settle them after the snapshot.
+
+
         claimed: list[ClaimedUser] = []
         while batch := await store.claim_users(self.node_id, self.worker_id, limit=1_000_000, lease_seconds=600):
             claimed.extend(batch)

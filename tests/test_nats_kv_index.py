@@ -166,7 +166,7 @@ async def test_local_writes_are_visible_before_delayed_watch_events():
     try:
         assert await index.keys("p.1.") == []
         index.observe_put("p.1.a", 3)
-        index.observe_put("p.1.a", 1)  # a delayed acknowledgement cannot regress it
+        index.observe_put("p.1.a", 1)
         watcher.queue.put_nowait(entry("p.1.a", 2, "DEL"))
         await eventually(lambda: watcher.queue.empty())
         assert await index.entries("p.1.") == {"p.1.a": 3}
@@ -175,7 +175,7 @@ async def test_local_writes_are_visible_before_delayed_watch_events():
         assert index._local_puts == {}
         watcher.queue.put_nowait(entry("p.1.a", 4, "DEL"))
         await eventually(lambda: watcher.queue.empty())
-        index.observe_put("p.1.a", 3)  # delete already observed before publish reply
+        index.observe_put("p.1.a", 3)
         assert await index.keys("p.1.") == []
     finally:
         await index.close()

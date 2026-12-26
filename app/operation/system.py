@@ -45,11 +45,11 @@ class SystemOperation(BaseOperation):
         db: AsyncSession, admin: AdminDetails, admin_username: str | None = None
     ) -> SystemUsersStats:
         """Fetch user counts and traffic metrics, scoped to the requesting admin."""
-        # Determine which admin's stats to show:
-        # - Owner with no admin_username: global system stats (all users)
-        # - Owner with admin_username: that admin's stats
-        # - Non-owner with admins.read + admin_username: that admin's stats
-        # - Non-owner (any other case): scoped to their own users only
+
+
+
+
+
         admin_param: AdminDetails | None = None
         if admin_username:
             can_read_admins = False

@@ -77,14 +77,14 @@ class CoreManager:
             if not entry or not entry.value:
                 return False
 
-            # Deserialize state using JSON
+
             try:
                 cached_state = json.loads(entry.value.decode("utf-8"))
             except json.JSONDecodeError, UnicodeDecodeError:
                 self._logger.warning("Failed to decode CoreManager state as JSON, ignoring...")
                 return False
 
-            # Reconstruct Core objects
+
             cores = {}
             for core_id, core_data in cached_state.get("cores", {}).items():
                 try:
@@ -195,10 +195,10 @@ class CoreManager:
         return core_class(config, exclude_inbounds.copy(), fallbacks_inbounds.copy())
 
     async def initialize(self, db):
-        # Register handler with global router
+
         router.register_handler(MessageTopic.CORE, self._handle_core_message)
 
-        # Initialize NATS if enabled
+
         if self._nats_enabled:
             self._nc, self._js, self._kv = await setup_nats_kv(self.KV_BUCKET_NAME)
 
@@ -217,7 +217,7 @@ class CoreManager:
                     config.type,
                 )
             except Exception as exc:
-                # Broken DB cores must not take down the process (restart loop).
+
                 self._logger.error(
                     "Skipping broken core id=%s name=%r type=%s: %s",
                     config.id,
@@ -236,9 +236,9 @@ class CoreManager:
 
     @staticmethod
     def _build_inbound_index(cores: dict[int, AbstractCore]) -> dict:
-        # Hosts select inbounds by tag across all cores. Keep the last-core-wins
-        # rule in ID order so display order and NATS message order cannot change
-        # shared tags' encryption or other subscription settings after a restart.
+
+
+
         inbounds_by_tag = {}
         for core_id in sorted(cores):
             inbounds_by_tag.update(cores[core_id].inbounds_by_tag)
@@ -278,8 +278,8 @@ class CoreManager:
         await self._persist_state()
 
     async def _update_core_nats(self, db_core_config: CoreConfig, core_config: AbstractCore | None = None):
-        # Persist local state (and KV snapshot) before broadcasting.
-        # This lets node workers refresh from KV and avoids reconnect races.
+
+
         await self._update_core_local(db_core_config, core_config)
         try:
             await self._publish_invalidation({"action": "update", "core": self._core_payload_from_db(db_core_config)})
@@ -301,7 +301,7 @@ class CoreManager:
         await self._persist_state()
 
     async def _remove_core_nats(self, core_id: int):
-        # Persist local removal (and KV snapshot) before broadcasting.
+
         await self._remove_core_local(core_id)
 
         try:
@@ -356,6 +356,6 @@ async def init_core_manager():
 
 @on_shutdown
 async def shutdown_core_manager():
-    # Close NATS connection
+
     if core_manager._nc:
         await core_manager._nc.close()

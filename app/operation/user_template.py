@@ -108,7 +108,7 @@ class UserTemplateOperation(BaseOperation):
         """Remove multiple user templates by ID"""
         requested_ids = list(bulk_templates.ids)
         allowed_ids = apply_template_access(admin, requested_ids)
-        # Fetch all in one query
+
         db_templates = await get_user_templates(db, UserTemplateListQuery(ids=allowed_ids or []))
         found_ids = {t.id for t in db_templates}
         for tid in requested_ids:
@@ -118,10 +118,10 @@ class UserTemplateOperation(BaseOperation):
         template_ids = [t.id for t in db_templates]
         template_names = [t.name for t in db_templates]
 
-        # Batch delete using CRUD function
+
         await remove_user_templates(db, template_ids)
 
-        # Log and notify
+
         for name in template_names:
             logger.info(f'User template "{name}" deleted by admin "{admin.username}"')
             asyncio.create_task(notification.remove_user_template(name, admin.username))

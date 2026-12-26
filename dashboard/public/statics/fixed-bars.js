@@ -64,16 +64,27 @@ function highlight(dialog,selector){
 let current,cleanup
 window.farsOpenPage=function(dialog,selector){
  const scope=document.querySelector('main.dashboard-scroll>div.flex.flex-col.justify-between')
- if(!scope||!scope.firstElementChild){dialog.showModal();return}
  if(current&&current!==dialog)current.close()
  cleanup?.();current=dialog
  const ac=new AbortController(),opt={signal:ac.signal}
- const body=scope.firstElementChild
- const frame=()=>{const rect=(innerWidth>=1024?body:scope).getBoundingClientRect()
- dialog.style.setProperty('--page-height',rect.height+'px');for(const [k,v] of Object.entries({position:'fixed',inset:'auto',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px','max-height':'none','max-width':'none','z-index':29,margin:0}))dialog.style.setProperty(k,v,'important')}
- const close=()=>{dialog.close();if(current===dialog)cleanup?.()}
+ const body=scope?.firstElementChild
+ const frame=()=>{
+  const vv=window.visualViewport
+  const screen={left:vv?.offsetLeft||0,top:vv?.offsetTop||0,width:vv?.width||innerWidth,height:vv?.height||innerHeight}
+  const area=scope?.getBoundingClientRect()
+  const bounds=area?.width && area?.height ? area : screen
+  const left=Math.max(bounds.left,screen.left),top=Math.max(bounds.top,screen.top)
+  const width=Math.max(0,Math.min(bounds.left+bounds.width,screen.left+screen.width)-left)
+  const height=Math.max(0,Math.min(bounds.top+bounds.height,screen.top+screen.height)-top)
+  const rect=height<110||width<120 ? screen : {left,top,width,height}
+  dialog.style.setProperty('--page-height',rect.height+'px')
+  for(const [k,v] of Object.entries({position:'fixed',inset:'auto',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px','max-height':'none','max-width':'none','box-sizing':'border-box','z-index':29,margin:0}))dialog.style.setProperty(k,v,'important')
+ }
+ window.visualViewport?.addEventListener('resize',frame,opt)
+ window.visualViewport?.addEventListener('scroll',frame,opt)
+  const close=()=>{dialog.close();if(current===dialog)cleanup?.()}
  const obs=new ResizeObserver(frame)
- obs.observe(scope);obs.observe(body)
+ if(scope)obs.observe(scope);if(body)obs.observe(body)
  window.addEventListener('resize',frame,opt)
  window.addEventListener('hashchange',close,opt)
  document.addEventListener('click',e=>{
@@ -83,12 +94,12 @@ window.farsOpenPage=function(dialog,selector){
  document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('[data-radix-popper-content-wrapper],[role=dialog][data-state=open],dialog:modal')&&!dialog.querySelector('div')?.shadowRoot?.querySelector(':modal')&&e.isTrusted)close()
  },opt)
- const prev=scope.inert
- scope.inert=true
+ const prev=scope?.inert
+ if(scope)scope.inert=true
  let reset
- cleanup=()=>{obs.disconnect();ac.abort();scope.inert=prev;reset?.();current=null;cleanup=null}
+ cleanup=()=>{obs.disconnect();ac.abort();if(scope)scope.inert=prev;reset?.();current=null;cleanup=null}
  dialog.addEventListener('close',()=>{if(current===dialog&&!dialog.open)cleanup()},{once:true})
- frame();dialog.show();if(selector)reset=highlight(dialog,selector)
+ frame();if(scope)dialog.show();else dialog.showModal();if(selector)reset=highlight(dialog,selector)
 }
 })()
 

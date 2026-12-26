@@ -26,7 +26,7 @@ DEFAULT_LEASE_SECONDS = 15.0
 HEARTBEAT_INTERVAL = 5.0
 HEARTBEAT_MAX_RETRIES = 3
 HEARTBEAT_RETRY_DELAY = 1.0
-# Worst-case time from last successful renew to concede must stay under the lease.
+
 assert HEARTBEAT_INTERVAL + (HEARTBEAT_MAX_RETRIES - 1) * HEARTBEAT_RETRY_DELAY < DEFAULT_LEASE_SECONDS
 
 _nc: nats.NATS | None = None
@@ -129,7 +129,7 @@ async def try_become_leader(lease_seconds: float = DEFAULT_LEASE_SECONDS) -> boo
             _is_leader = True
             return True
     except Exception as exc:
-        # Key may already exist (or create raced); try read/steal before giving up.
+
         logger.debug("Scheduler leader create failed for key=%s, trying steal path: %s", leader_key(), exc)
 
     try:
@@ -155,7 +155,7 @@ async def try_become_leader(lease_seconds: float = DEFAULT_LEASE_SECONDS) -> boo
 async def _heartbeat_loop(lease_seconds: float = DEFAULT_LEASE_SECONDS) -> None:
     consecutive_failures = 0
     while _is_leader and _token is not None:
-        # On renewal failure, retry promptly — do not wait another full HEARTBEAT_INTERVAL.
+
         delay = HEARTBEAT_INTERVAL if consecutive_failures == 0 else HEARTBEAT_RETRY_DELAY
         await asyncio.sleep(delay)
         kv = _kv

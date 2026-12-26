@@ -162,7 +162,7 @@ async def get_user_templates(db: AsyncSession, query: UserTemplateListQuery) -> 
         List[UserTemplate]: A list of user template objects.
     """
     stmt = select(UserTemplate).options(selectinload(UserTemplate.groups)).order_by(UserTemplate.id.asc())
-    # ids=[] (e.g. none of the requested ids are in the admin's allowlist) must match nothing, not everything.
+
     if query.ids is not None:
         stmt = stmt.where(UserTemplate.id.in_(query.ids))
     if query.offset:
@@ -206,18 +206,18 @@ async def get_user_templates_simple(
     else:
         stmt = stmt.order_by(UserTemplate.id.asc())
 
-    # Get count BEFORE pagination (always)
+
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total = (await db.execute(count_stmt)).scalar()
 
-    # Apply pagination or safety limit
+
     if not query.all:
         if query.offset:
             stmt = stmt.offset(query.offset)
         if query.limit:
             stmt = stmt.limit(query.limit)
     else:
-        stmt = stmt.limit(10000)  # Safety limit when all=true
+        stmt = stmt.limit(10000)
 
     result = await db.execute(stmt)
     rows = result.all()
@@ -239,8 +239,8 @@ async def remove_user_templates(db: AsyncSession, template_ids: list[int]) -> No
     await db.execute(
         delete(template_group_association).where(template_group_association.c.user_template_id.in_(template_ids))
     )
-    # A template next plan keeps its limits in the template, so it cannot outlive it: delete it like the
-    # single delete's ORM cascade does (with the reference nulled it would renew to unlimited, never expiring).
+
+
     await db.execute(delete(NextPlan).where(NextPlan.user_template_id.in_(template_ids)))
     await db.execute(delete(UserTemplate).where(UserTemplate.id.in_(template_ids)))
     await remove_ids_from_role_access(db, "allowed_template_ids", template_ids)

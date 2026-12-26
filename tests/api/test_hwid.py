@@ -86,20 +86,20 @@ def test_hwid_workflow(access_token):
     5. Delete HWID via Admin API
     6. Reset all HWIDs for user
     """
-    # 1. Create a user
+
     user = create_user(access_token)
     user_id = user["id"]
     sub_url = user["subscription_url"]
     assert user["hwid_limit"] is None
 
     try:
-        # 2. Fetch subscription with HWID headers (Registration)
+
         hwid1 = "device-ios-123"
         headers1 = {"X-HWID": hwid1, "X-Device-OS": "iOS", "X-Ver-OS": "16.5", "X-Device-Model": "iPhone 14"}
         response = client.get(sub_url, headers=headers1)
         assert response.status_code == status.HTTP_200_OK
 
-        # 3. Verify HWID is registered via Admin API
+
         response = client.get(f"/api/user/{user_id}/hwids", headers=auth_headers(access_token))
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
@@ -110,8 +110,8 @@ def test_hwid_workflow(access_token):
         assert item["os_version"] == "16.5"
         assert item["device_model"] == "iPhone 14"
 
-        # 4. Fetch subscription with different HWID (Up to limit)
-        # fallback_limit is 3 in conftest.py
+
+
         response = client.get(sub_url, headers={"X-HWID": "device-2"})
         assert response.status_code == status.HTTP_200_OK
         response = client.get(sub_url, headers={"X-HWID": "device-3"})
@@ -120,19 +120,19 @@ def test_hwid_workflow(access_token):
         response = client.get(f"/api/user/{user_id}/hwids", headers=auth_headers(access_token))
         assert response.json()["count"] == 3
 
-        # 4b. 4th device should fail
+
         response = client.get(sub_url, headers={"X-HWID": "device-4"})
         assert response.status_code == status.HTTP_403_FORBIDDEN
         assert "Device limit reached" in response.json()["detail"]
 
-        # 5. Delete one HWID via Admin API
+
         response = client.delete(f"/api/user/{user_id}/hwids/{hwid1}", headers=auth_headers(access_token))
         assert response.status_code == status.HTTP_200_OK
 
         response = client.get(f"/api/user/{user_id}/hwids", headers=auth_headers(access_token))
         assert response.json()["count"] == 2
 
-        # 6. Reset all HWIDs for user
+
         response = client.post(f"/api/user/{user_id}/hwids/reset", headers=auth_headers(access_token))
         assert response.status_code == status.HTTP_200_OK
 
@@ -299,7 +299,7 @@ def test_hwid_override_mode_with_custom_limits(access_token):
         assert response.status_code == status.HTTP_200_OK
         return response.json()["access_token"]
 
-    # Create role with override mode and custom fallback_limit=2 (global is 3)
+
     payload = {
         "name": unique_name("role_hwid_override"),
         "permissions": {
@@ -320,11 +320,11 @@ def test_hwid_override_mode_with_custom_limits(access_token):
         token = _login(admin["username"], admin["password"])
         user = create_user(token)
 
-        # Register 2 devices (the override fallback_limit)
+
         client.get(user["subscription_url"], headers={"X-HWID": "ov-device-1"})
         client.get(user["subscription_url"], headers={"X-HWID": "ov-device-2"})
 
-        # 3rd device should fail (override limit is 2, not global 3)
+
         response = client.get(user["subscription_url"], headers={"X-HWID": "ov-device-3"})
         assert response.status_code == status.HTTP_403_FORBIDDEN
         assert "Device limit reached" in response.json()["detail"]
@@ -361,7 +361,7 @@ async def test_hwid_with_control_characters_is_rejected(access_token):
 
     try:
         await _reset_user_hwids(user["id"])
-        # Raw header bytes: Starlette decodes them as latin-1, so 0x85 and 0x9f arrive as C1 controls.
+
         for hwid in (b"device\x01one", b"device\x7fone", b"device\x85one", b"device\x9fone"):
             response = client.get(user["subscription_url"], headers={"X-HWID": hwid})
             assert response.status_code == status.HTTP_400_BAD_REQUEST, hwid
@@ -405,7 +405,7 @@ async def test_concurrent_registrations_respect_device_limit(access_token):
         pytest.skip("needs a database that separate connections share")
 
     user = create_user(access_token)
-    # Independent connections, so the parent-row lock is really contended.
+
     racing_engine = create_async_engine(
         DATABASE_URL, poolclass=NullPool, connect_args={"timeout": 30} if IS_SQLITE else {}
     )

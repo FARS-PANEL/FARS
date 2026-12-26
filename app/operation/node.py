@@ -82,7 +82,7 @@ from app.utils.logger import get_logger
 from config import runtime_settings
 
 MAX_MESSAGE_LENGTH = 128
-# Cap parallel start/attach so ~100 nodes don't stampede NATS lifecycle KV.
+
 CONNECT_CONCURRENCY = 10
 NODE_RESTART_FIELDS = frozenset({"core_config_id", "keep_alive"})
 WIREGUARD_BATCHED_START_THRESHOLD = 1000
@@ -92,14 +92,14 @@ type CoreUsers = list | Callable[[], Awaitable[list]]
 logger = get_logger("node-operation")
 
 
-# Maintenance RPCs (split roles) wait for the node worker, which waits for node-serviced's pg-node command
-# (5 minute deadline; the bridge itself allows 330 s). The default node RPC timeout (30 s) is far too short.
+
+
 _MAINTENANCE_RPC_TIMEOUT = 340.0
 
 
 class NodeOperation(BaseOperation):
-    # Local Start RPCs in progress on this process. Health checks must not fire a
-    # second Start just because pg-node still returns "core is not started yet".
+
+
     _in_flight_connects: ClassVar[set[int]] = set()
 
     def __init__(self, operator_type: OperatorType):
@@ -276,8 +276,8 @@ class NodeOperation(BaseOperation):
 
         def user_loader(core_id, core):
             async def load():
-                # Bulk connects share one session. Serialize first reads and reuse
-                # the same snapshot for nodes that actually need a Start RPC.
+
+
                 async with load_lock:
                     if core_id not in loaded_users:
                         loaded_users[core_id] = await core_users(
@@ -321,16 +321,16 @@ class NodeOperation(BaseOperation):
             if info is None or not info.started or not info.node_version or not info.core_version:
                 return None
 
-            # The running flag can outlive a missing WireGuard interface. Confirm
-            # a broken backend has recovered before marking the attachment healthy.
+
+
             if await pg_node.get_health() is Health.BROKEN or (
                 state is not None and state.observed is LifecycleStatus.BROKEN
             ):
                 await pg_node.get_backend_stats()
 
             await pg_node.connect(info.node_version, info.core_version)
-            # Shared pending work survives a panel restart. Attaching must
-            # wake the lazy bridge worker even without a fresh user update.
+
+
             await NodeOperation._resume_shared_sync(pg_node)
             if state is not None:
                 await pg_node.update_observed_lifecycle(LifecycleStatus.HEALTHY, expected_epoch=state.epoch)
@@ -363,15 +363,15 @@ class NodeOperation(BaseOperation):
                 if attached is not None:
                     return attached
                 if state.observed is LifecycleStatus.STARTING:
-                    # Another worker is already starting this node right now - don't race
-                    # it for the lease (that's a guaranteed 409 plus wasted KV round-trips).
-                    # Skip; the next retry cycle will check again once it's done.
+
+
+
                     return
 
-        # Healthy attachments and in-flight starts do not need a user snapshot.
-        # Resolve it only when the remote backend really needs to be started,
-        # inside the node's full-sync fence: Start replaces the core's user set
-        # with this snapshot, so deltas must not land between the read and it.
+
+
+
+
         fence = getattr(pg_node, "full_sync_fence", None)
         async with fence() if callable(fence) else contextlib.nullcontext() as held:
             if callable(users):
@@ -385,13 +385,13 @@ class NodeOperation(BaseOperation):
             if core.type == CoreType.xray:
                 from app.traffic_policy import runtime
                 raw_config = _ip_stats_config(raw_config)
-                raw_config = await asyncio.to_thread(runtime, raw_config, getattr(db_node, "core_config_id", None) or 1)
+                raw_config = await runtime(raw_config, getattr(db_node, "core_config_id", None) or 1)
             start_kwargs = {
                 "config": raw_config,
                 "backend_type": backend_type,
-                # Starting WireGuard with thousands of peers makes the lifecycle RPC
-                # exceed its short timeout. Bring up the interface first, then apply
-                # peers through the node's bounded delta-sync path below.
+
+
+
                 "users": [] if batch_wireguard_users else users,
                 "keep_alive": db_node.keep_alive,
             }
@@ -427,9 +427,9 @@ class NodeOperation(BaseOperation):
                     await NodeOperation._cleanup_cancelled_batched_start(db_node.id, pg_node)
                     raise
                 except UserSyncPreemptedError as exc:
-                    # A connection change or removal of the node won. That operation decides
-                    # whether the old backend is stopped and reconnects the node itself, so this
-                    # start neither stops it nor reports an error (-4 makes connect_node skip).
+
+
+
                     raise NodeAPIError(-4, str(exc)) from exc
                 except Exception as exc:
                     try:
@@ -445,8 +445,8 @@ class NodeOperation(BaseOperation):
         try:
             await asyncio.shield(cleanup_task)
         except asyncio.CancelledError:
-            # Keep waiting if shutdown requests cancellation again while the
-            # backend is being returned to a consistent stopped state.
+
+
             try:
                 await cleanup_task
             except Exception:
@@ -522,7 +522,7 @@ class NodeOperation(BaseOperation):
             if e.code == -4:
                 return None
             if e.code == 409:
-                # Another worker holds the lifecycle lease; try attach once more.
+
                 attached = await NodeOperation._attach_if_running(pg_node, db_node.name)
                 if attached is not None:
                     return {
@@ -534,21 +534,21 @@ class NodeOperation(BaseOperation):
                         "old_status": old_status,
                     }
 
-                # A 409 only ever happens while another worker holds a live, unexpired
-                # lifecycle lease (a dead worker's lease always expires via TTL/heartbeat),
-                # so this is always legitimate concurrent work elsewhere - starting,
-                # stopping, or updating the node's core/geofiles - not a fault with the
-                # node itself. The attach above simply couldn't catch up mid-operation.
-                # Skip silently instead of flagging the node as errored on every other
-                # worker; the next retry cycle will reassess once that operation completes.
+
+
+
+
+
+
+
                 logger.debug(f'"{db_node.name}" node lifecycle lease is held by another worker, will retry')
                 return None
 
             if e.code == -1:
-                # A timed-out Start has an ambiguous outcome: cancelling the panel-side
-                # request does not guarantee that the remote node stopped starting. Probe
-                # it before reporting an error so a late success is attached instead of
-                # being torn down by the next health-check reconnect.
+
+
+
+
                 attached = await NodeOperation._attach_if_running(pg_node, db_node.name)
                 if attached is not None:
                     logger.debug(f'Attached to "{db_node.name}" after its Start request timed out')
@@ -585,7 +585,7 @@ class NodeOperation(BaseOperation):
 
     @staticmethod
     def _warn_short_keep_alive(node_name: str, keep_alive: int) -> None:
-        # Values that work today stay valid; this only explains a stopped core later.
+
         if keep_alive_too_short(keep_alive):
             logger.warning(
                 'Node "%s" keep_alive %ss is short: the panel sends a heartbeat every %ss, and %s stop its '
@@ -662,7 +662,7 @@ class NodeOperation(BaseOperation):
 
         updates = modified_node.model_dump(exclude_none=True)
         current = {field: getattr(db_node, field) for field in NODE_RESTART_FIELDS}
-        # A node without a core runs the default core; sending it is not a core change.
+
         current["core_config_id"] = current["core_config_id"] or 1
         force_start = any(field in updates and updates[field] != current[field] for field in NODE_RESTART_FIELDS)
 
@@ -715,21 +715,21 @@ class NodeOperation(BaseOperation):
         db_node = await self.get_validated_node(db=db, node_id=node_id)
         was_limited = db_node.status == NodeStatus.limited
 
-        # Store old values for notification
+
         old_uplink = db_node.uplink
         old_downlink = db_node.downlink
 
-        # Reset usage (creates log entry and sets uplink/downlink to 0)
+
         db_node = await reset_node_usage(db, db_node)
 
         if was_limited:
             await self.connect_single_node(db, db_node.id)
             db_node = await self.get_validated_node(db=db, node_id=node_id)
 
-        # Create response
+
         node = NodeResponse.model_validate(db_node)
 
-        # Send notification
+
         asyncio.create_task(notification.reset_node_usage(node, admin.username, old_uplink, old_downlink))
 
         logger.info(f'Node "{db_node.name}" (ID: {db_node.id}) usage reset by admin "{admin.username}"')
@@ -818,7 +818,7 @@ class NodeOperation(BaseOperation):
         db: AsyncSession,
         query: NodeOutboundUsageQuery,
     ) -> NodeOutboundUsageStatsList:
-        # Outbound rows share the 10 minute bucket of node usage history
+
         start, end = await self.validate_dates(
             query.start, query.end, True, period=query.period, granularity=USAGE_RECORD_GRANULARITY
         )
@@ -988,7 +988,7 @@ class NodeOperation(BaseOperation):
 
         results = await asyncio.gather(*[connect_single(node) for node in nodes])
 
-        # Filter out None results
+
         valid_results = [r for r in results if r is not None]
 
         nodes_dict = {node.id: node for node in nodes}
@@ -999,7 +999,7 @@ class NodeOperation(BaseOperation):
             if not node:
                 continue
 
-            # Create lightweight notification object
+
             node_notif = NodeNotification(
                 id=result["node_id"],
                 name=node.name,
@@ -1016,10 +1016,10 @@ class NodeOperation(BaseOperation):
                 }
             )
 
-        # Bulk update all statuses in ONE query
+
         await bulk_update_node_status(db, valid_results)
 
-        # Send notifications using pre-built objects
+
         for notif in notifications_to_send:
             if notif["status"] == NodeStatus.connected and notif["old_status"] != NodeStatus.connected:
                 asyncio.create_task(notification.connect_node(notif["node"]))
@@ -1064,7 +1064,7 @@ class NodeOperation(BaseOperation):
         core = cores_by_id.get(core_id)
         users = users_by_core.get(core_id, [])
 
-        # Update node manager
+
         old_status = db_node.status
         try:
             await node_manager.update_node(db_node)
@@ -1072,7 +1072,7 @@ class NodeOperation(BaseOperation):
             if defer_health_status:
                 logger.warning("Node recovery failed for %s: %s", node_id, e.detail)
                 return False
-            # Update status to error using simple CRUD
+
             await update_node_status(
                 db=db,
                 db_node=db_node,
@@ -1089,17 +1089,17 @@ class NodeOperation(BaseOperation):
                 asyncio.create_task(notification.error_node(node_notif))
             return False
 
-        # Connect the node
+
         result = await NodeOperation.connect_node(db_node, core, users, force_start=force_start)
 
         if not result:
             return False
         if defer_health_status:
-            # A successful Start/attach is not yet a sustained health recovery.
-            # A failed repair must not bypass the health failure threshold either.
+
+
             return result["status"] == NodeStatus.connected
 
-        # Update status using simple CRUD (NOT bulk!)
+
         await update_node_status(
             db=db,
             db_node=db_node,
@@ -1109,7 +1109,7 @@ class NodeOperation(BaseOperation):
             node_version=result.get("node_version", ""),
         )
 
-        # Send appropriate notification
+
         if result["status"] == NodeStatus.connected and result["old_status"] != NodeStatus.connected:
             node_notif = NodeNotification(
                 id=db_node.id,
@@ -1363,23 +1363,23 @@ class NodeOperation(BaseOperation):
 
         try:
             core_id = db_node.core_config_id or 1
-            # Defer the snapshot read: sync_full takes it inside the node's
-            # fence, after any queued deltas were drained, so nothing created
-            # between the read and the flush can be lost.
+
+
+
             _, users_by_core = await self._get_core_users_map(db, {core_id}, lazy=True)
             users = users_by_core.get(core_id, [])
             if await node_manager.sync_full(node_id, users, flush_pending=flush_users) is None:
                 await self.raise_error(message="Node is not connected", code=409)
         except UserSyncPreemptedError:
-            # An edit of the node's connection or its removal won; this is not a node fault,
-            # so the node status is left alone and the admin can simply retry.
+
+
             await self.raise_error(
                 message="User sync was interrupted by a change to the node's connection or its removal, retry",
                 code=409,
             )
         except FullSyncConflictError as e:
-            # Another snapshot (a Start, a repair) holds the node's fence (409), or deliveries are
-            # still in flight past their lease (503); nothing reached the node.
+
+
             await self.raise_error(message=e.detail, code=e.code)
         except NodeAPIError as e:
             await update_node_status(db=db, db_node=db_node, status=NodeStatus.error, message=e.detail)
@@ -1512,14 +1512,14 @@ class NodeOperation(BaseOperation):
         node_names = [n.name for n in db_nodes]
         node_responses = [NodeResponse.model_validate(n) for n in db_nodes]
 
-        # Remove nodes from RPC first
+
         for node_id in node_ids:
             await self._remove_node_impl(node_id)
 
-        # Batch delete using CRUD function
+
         await remove_nodes(db, node_ids)
 
-        # Notify
+
         for node_response in node_responses:
             logger.info(f'Node "{node_response.name}" with id "{node_response.id}" deleted by admin "{admin.username}"')
             asyncio.create_task(notification.remove_node(node_response, admin.username))

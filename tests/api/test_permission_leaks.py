@@ -100,7 +100,7 @@ def _create_api_key(token: str, **payload) -> str:
     return response.json()["api_key"]
 
 
-# --- API keys with custom (non-inherited) permissions ---
+
 
 
 def test_api_key_with_empty_custom_permissions_grants_nothing(access_token):
@@ -135,9 +135,9 @@ def test_owner_api_key_with_empty_custom_permissions_is_not_owner(access_token):
         _delete_admin_row(owner["username"])
 
 
-# --- User actions must be scoped on the action the route gates on ---
 
-# Can read every user, but may only change its own users.
+
+
 READ_ALL_WRITE_OWN = {
     "users": {
         "create": True,
@@ -151,7 +151,7 @@ READ_ALL_WRITE_OWN = {
     }
 }
 
-# Can update every user, but the dedicated actions are limited to its own users.
+
 UPDATE_ALL_ACTIONS_OWN = {
     "users": {
         "create": True,
@@ -342,7 +342,7 @@ def test_api_key_patch_cannot_carry_permissions_beyond_the_admin(scoped_actor):
     assert created.status_code == status.HTTP_201_CREATED, created.text
     key_id, raw_key = created.json()["id"], created.json()["api_key"]
 
-    # Permissions sent while the key still inherits are accepted but not stored...
+
     patched = client.patch(
         f"/api/api_key/{key_id}", headers=headers, json={"permissions": {"users": {"read": True, "read_simple": True}}}
     )
@@ -350,7 +350,7 @@ def test_api_key_patch_cannot_carry_permissions_beyond_the_admin(scoped_actor):
     stored = client.get(f"/api/api_key/{key_id}", headers=headers).json()["permissions"]
     assert all(value is None for value in stored.values()), stored
 
-    # ...so switching inheritance off afterwards leaves a key with no permissions at all.
+
     switched = client.patch(f"/api/api_key/{key_id}", headers=headers, json={"inherit_permissions": False})
     assert switched.status_code == status.HTTP_200_OK, switched.text
     response = client.get(
@@ -385,7 +385,7 @@ def test_api_key_patch_with_null_permissions_keeps_the_key_working(scoped_actor)
 
 
 def test_get_users_requires_users_read_without_a_router_gate(scoped_actor):
-    # The Telegram inline search calls get_users directly; no route checks users.read for it.
+
     actor_id = scoped_actor({"users": {"create": True}})["actor"]["id"]
 
     async def _search():
@@ -398,11 +398,11 @@ def test_get_users_requires_users_read_without_a_router_gate(scoped_actor):
 
 
 def test_telegram_inline_search_answers_instead_of_raising_without_users_read(scoped_actor):
-    # Inline queries fire on every keystroke and the bot's error handler does not cover them, so a
-    # refusal must become an answer, not an exception (one traceback per keystroke otherwise).
+
+
     context = scoped_actor({"users": {"create": True}})
     actor_id = context["actor"]["id"]
-    # Search for a real user, so the test also fails if the refusal ever turns into a leak.
+
     event = SimpleNamespace(query=context["victim"]["username"], answer=AsyncMock())
 
     async def _inline_search():
@@ -413,7 +413,7 @@ def test_telegram_inline_search_answers_instead_of_raising_without_users_read(sc
     asyncio.run(_inline_search())
 
     results = event.answer.await_args.args[0]
-    assert len(results) == 1  # only the "user not found" article (its id can equal a real user id)
+    assert len(results) == 1
     assert context["victim"]["username"] not in results[0].title
 
 
@@ -457,7 +457,7 @@ def test_hwid_endpoints_only_reach_users_the_admin_can_see(scoped_actor, method,
 def test_user_list_shows_device_counts_only_with_hwids_read(access_token, scoped_actor, permissions, sees_counts):
     context = scoped_actor(permissions)
     tag = unique_name("hwid_scope")
-    # Device count order and username order disagree, so the listing shows which sort applied
+
     first, second = [create_user(access_token, username=f"{tag}_{name}") for name in ("a", "b")]
     try:
         set_user_hwids(first["id"], 2)
@@ -477,12 +477,12 @@ def test_user_list_shows_device_counts_only_with_hwids_read(access_token, scoped
             assert listed == [(second["username"], None), (first["username"], None)]
     finally:
         for user in (first, second):
-            # SQLite keeps a deleted user's devices and can hand its id to a later test's user
+
             set_user_hwids(user["id"], 0)
             client.delete(f"/api/user/by-id/{user['id']}", headers=auth_headers(access_token))
 
 
-# --- Group / template access lists ---
+
 
 
 @pytest.fixture
@@ -610,7 +610,7 @@ def test_deleting_group_or_template_drops_it_from_role_allowlists(access_token, 
         return item
 
     kept = kept_group if kind == "group" else create_item()
-    target = create_item()  # the newest row, so SQLite hands its id to the next insert
+    target = create_item()
     field = "allowed_group_ids" if kind == "group" else "allowed_template_ids"
     resource = "groups" if kind == "group" else "templates"
     role = _create_role(
@@ -635,7 +635,7 @@ def test_deleting_group_or_template_drops_it_from_role_allowlists(access_token, 
             return stored["access"][field]
 
         assert allowlist(role["id"]) == [kept["id"]]
-        # an allowlist left empty still allows nothing; it must not turn into "everything"
+
         assert allowlist(only_target_role["id"]) == []
 
         newcomer = create_item()

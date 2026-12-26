@@ -52,7 +52,7 @@ async def handle_node_message(data: dict) -> None:
         return
 
     if action == "connect":
-        # Quiet attach/start on siblings — originator already wrote DB status / notifications.
+
         from app.operation.node import NodeOperation
 
         async with GetDB() as db:

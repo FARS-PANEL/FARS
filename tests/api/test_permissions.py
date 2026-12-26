@@ -27,23 +27,23 @@ def _make_admin(*, is_owner=False, permissions=None, limits=None, overrides=None
     )
 
 
-# Scope constants for tests
+
 SCOPE_OWN = {"scope": 1}
 SCOPE_ALL = {"scope": 2}
 SCOPE_NONE = {"scope": 0}
 
 
-# --- enforce_permission ---
+
 
 
 def test_owner_bypasses_all_checks():
     admin = _make_admin(is_owner=True)
-    enforce_permission(admin, "users", "delete")  # should not raise
+    enforce_permission(admin, "users", "delete")
 
 
 def test_allowed_action_passes():
     admin = _make_admin(permissions={"users": {"read": True}})
-    enforce_permission(admin, "users", "read")  # should not raise
+    enforce_permission(admin, "users", "read")
 
 
 def test_missing_resource_raises():
@@ -60,31 +60,31 @@ def test_missing_action_raises():
 
 def test_scope_own_is_allowed_at_permission_level():
     admin = _make_admin(permissions={"users": {"read": SCOPE_OWN}})
-    enforce_permission(admin, "users", "read")  # should not raise (scope checked separately)
+    enforce_permission(admin, "users", "read")
 
 
 def test_scope_all_is_allowed():
     admin = _make_admin(permissions={"users": {"read": SCOPE_ALL}})
-    enforce_permission(admin, "users", "read")  # should not raise
+    enforce_permission(admin, "users", "read")
 
 
 def test_scope_none_raises():
     admin = _make_admin(permissions={"users": {"read": SCOPE_NONE}})
     with pytest.raises(PermissionDenied):
-        enforce_permission(admin, "users", "read")  # explicitly disabled
+        enforce_permission(admin, "users", "read")
 
 
-# --- enforce_scope ---
+
 
 
 def test_owner_bypasses_scope():
     admin = _make_admin(is_owner=True, admin_id=1)
-    enforce_scope(admin, "users", "read", target_admin_id=99)  # should not raise
+    enforce_scope(admin, "users", "read", target_admin_id=99)
 
 
 def test_scope_own_allows_own_users():
     admin = _make_admin(permissions={"users": {"read": SCOPE_OWN}}, admin_id=10)
-    enforce_scope(admin, "users", "read", target_admin_id=10)  # should not raise
+    enforce_scope(admin, "users", "read", target_admin_id=10)
 
 
 def test_scope_own_denies_other_users():
@@ -95,15 +95,15 @@ def test_scope_own_denies_other_users():
 
 def test_scope_all_allows_any_user():
     admin = _make_admin(permissions={"users": {"read": SCOPE_ALL}}, admin_id=10)
-    enforce_scope(admin, "users", "read", target_admin_id=99)  # should not raise
+    enforce_scope(admin, "users", "read", target_admin_id=99)
 
 
 def test_true_permission_no_scope_check():
     admin = _make_admin(permissions={"users": {"read": True}}, admin_id=10)
-    enforce_scope(admin, "users", "read", target_admin_id=99)  # should not raise (True = no scope)
+    enforce_scope(admin, "users", "read", target_admin_id=99)
 
 
-# --- get_effective_limits ---
+
 
 
 def test_role_limits_returned_when_no_overrides():
@@ -133,4 +133,4 @@ def test_null_override_does_not_override():
 def test_no_role_returns_empty():
     admin = AdminDetails(username="x", role=None)
     limits = get_effective_limits(admin)
-    assert limits.max_users is None  # RoleLimits with all None fields
+    assert limits.max_users is None

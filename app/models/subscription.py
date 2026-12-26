@@ -34,10 +34,10 @@ class TLSConfig(BaseModel):
     verify_peer_cert_by_name: list[str] | None = Field(default_factory=list)
     cipher_suites: str | None = Field(None)
 
-    # Reality specific
+
     reality_public_key: str = Field("")
     reality_short_id: str = Field("")
-    reality_short_ids: list[str] = Field(default_factory=list)  # List for random selection in share.py
+    reality_short_ids: list[str] = Field(default_factory=list)
     reality_spx: str = Field("")
     mldsa65_verify: str | None = Field(None)
 
@@ -68,7 +68,7 @@ class TLSConfig(BaseModel):
     model_config = {"validate_assignment": True}
 
 
-# ========== Transport-Specific Models (Only relevant fields) ==========
+
 
 
 class BaseTransportConfig(BaseModel):
@@ -215,7 +215,7 @@ class TCPTransportConfig(BaseTransportConfig):
     random_user_agent: bool = Field(False)
 
 
-# ========== Protocol-Specific Models (Only protocol fields) ==========
+
 
 
 class MasqueProtocolData(BaseModel):
@@ -273,7 +273,7 @@ class ShadowsocksProtocolData(BaseModel):
     model_config = {"validate_assignment": True}
 
 
-# ========== Legacy Full Model (For backward compatibility during migration) ==========
+
 
 
 class SubscriptionInboundData(BaseModel):
@@ -282,7 +282,7 @@ class SubscriptionInboundData(BaseModel):
     No more creating instances on every method call!
     """
 
-    # Basic info
+
     remark: str
     device_limit_remark: str | None = None
     ip_limit_remark: str | None = None
@@ -292,7 +292,7 @@ class SubscriptionInboundData(BaseModel):
     port: list[int] | int = Field(default_factory=list)
     network: str
 
-    # Store small config instances directly (created once!)
+
     tls_config: TLSConfig
     transport_config: (
         GRPCTransportConfig
@@ -305,19 +305,19 @@ class SubscriptionInboundData(BaseModel):
         | TCPTransportConfig
     )
 
-    # Mux settings
+
     mux_settings: dict[str, Any] | None = Field(None)
 
-    # Shadowsocks specific
+
     is_2022: bool = Field(False)
     method: str = Field("")
     password: str = Field("")
 
-    # VLESS specific
+
     encryption: str = Field("none")
     vless_route: str | None = Field(default=None)
 
-    # WireGuard specific
+
     wireguard_public_key: str = Field("")
     wireguard_pre_shared_key: str = Field("")
     wireguard_local_address: list[str] = Field(default_factory=list)
@@ -327,22 +327,22 @@ class SubscriptionInboundData(BaseModel):
     wireguard_reserved: str | None = Field(default=None)
     wireguard_dns: list[str] | None = Field(default=None)
 
-    # MASQUE DNS comes from the host or its inbound, not the user.
+
     masque_remote_dns: list[str] = Field(default_factory=list)
 
-    # Flow (from inbound, user can override)
+
     inbound_flow: str = Field("")
 
-    # Additional settings
+
     random_user_agent: bool = Field(False)
     use_sni_as_host: bool = Field(False)
-    # Fragment and noise settings
+
     fragment_settings: dict[str, Any] | None = Field(None)
     noise_settings: dict[str, Any] | None = Field(None)
     finalmask: dict[str, Any] | None = Field(None)
     finalmask_link: str | None = Field(None)
 
-    # Priority and status
+
     priority: int = Field(0)
     status: list[str] | None = Field(None)
     subscription_templates: dict[str, Any] | None = Field(default=None)
@@ -352,8 +352,8 @@ class SubscriptionInboundData(BaseModel):
     @field_validator("finalmask", mode="before")
     @classmethod
     def dump_finalmask_with_xray_names(cls, value):
-        # Builders read Xray field names from a plain dict. A FinalMask | dict union
-        # turned some dicts (quicParams without a udp mask) back into a FinalMask.
+
+
         if isinstance(value, FinalMask):
             return value.model_dump(by_alias=True, exclude_none=True, mode="json")
         return value
@@ -376,10 +376,10 @@ class SubscriptionHeaders(BaseModel):
     @field_validator("x_hwid")
     @classmethod
     def validate_hwid(cls, value: str | None) -> str | None:
-        # Some clients send the header blank when device ID is off: treat that as no header.
+
         if value is None or not value.strip():
             return None
-        # "Cc" covers C0, DEL and C1: header bytes arrive decoded as latin-1, so 0x80-0x9f are C1 controls.
+
         if len(value) > 256 or any(unicodedata.category(char) == "Cc" for char in value):
             raise ValueError("X-HWID must be an ID of at most 256 characters without control characters")
         return value

@@ -4,7 +4,7 @@ set -euo pipefail
 # Managed by the FARS PANEL installer
 
 install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
-script_version=1.4.0
+script_version=1.4.2
 script_file=${BASH_SOURCE[0]}
 command_dir=${FARS_COMMAND_DIR:-/usr/local/bin}
 
@@ -536,7 +536,7 @@ panel_image_reference() {
 }
 
 update_panel() (
-  local stage source_dir image=fars-panel:1.4.0 managed=true check=false relocated_project=false resolved_project='' containers
+  local stage source_dir image=fars-panel:1.4.2 managed=true check=false relocated_project=false resolved_project='' containers
   local -a ids=()
   if [[ ${1:-} == --check ]]; then check=true; shift; fi
   if [[ $# -eq 2 && $1 == --from ]]; then
@@ -850,7 +850,7 @@ volume_tool() {
   shift
   docker run --rm -i --network none \
     --mount "type=volume,source=fars-panel_${volume},target=/volume" \
-    --entrypoint /bin/sh fars-panel:1.4.0 "$@"
+    --entrypoint /bin/sh fars-panel:1.4.2 "$@"
 }
 
 recovery_source() {

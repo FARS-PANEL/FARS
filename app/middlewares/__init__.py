@@ -11,7 +11,7 @@ from .request_logging import RequestProcessTimeLoggingMiddleware
 
 def setup_middleware(app: FastAPI):
     allowed_origins = cors_settings.allowed_origins
-    # With a wildcard plus credentials, Starlette echoes every Origin back with Allow-Credentials.
+
     allow_credentials = "*" not in allowed_origins
     app.add_middleware(
         CORSMiddleware,
@@ -21,7 +21,7 @@ def setup_middleware(app: FastAPI):
         allow_headers=["*"],
     )
     if server_settings.gzip_enabled:
-        # Level 6 is close to 9 in size at a fraction of the CPU. SSE (text/event-stream) is never compressed.
+
         app.add_middleware(PanelGZipMiddleware, minimum_size=server_settings.gzip_minimum_size, compresslevel=6)
     if server_settings.proxy_headers:
         app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=server_settings.forwarded_allow_ips)

@@ -37,14 +37,14 @@ class NumericValidatorMixin:
         Raises:
             ValueError: If the input cannot be converted to an integer
         """
-        if v is None:  # Allow None values
+        if v is None:
             return v
-        elif isinstance(v, (float, Decimal)):  # Allow float or Decimal to int conversion
+        elif isinstance(v, (float, Decimal)):
             return int(v)
-        elif isinstance(v, int):  # Allow integers directly
+        elif isinstance(v, int):
             return v
 
-        raise ValueError("must be an integer, Decimal or a float, not a string")  # Reject strings
+        raise ValueError("must be an integer, Decimal or a float, not a string")
 
     @staticmethod
     def cast_to_float(v):
@@ -139,32 +139,32 @@ class PasswordValidator:
     @staticmethod
     def validate_password(value: str | None, check_username: str | None = None):
         if value is None:
-            return value  # Allow None for optional passwords
+            return value
 
         errors = []
         encoded_len = len(value.encode("utf-8"))
         if encoded_len > 72:
             errors.append("Password too long: maximum 72 bytes when UTF-8 encoded")
-        # Length check
+
         if len(value) < 12:
             errors.append("Password must be at least 12 characters long")
-        # At least 2 digits
+
         if len(re.findall(r"\d", value)) < 2:
             errors.append("Password must contain at least 2 digits")
-        # At least 2 uppercase letters
+
         if len(re.findall(r"[A-Z]", value)) < 2:
             errors.append("Password must contain at least 2 uppercase letters")
-        # At least 2 lowercase letters
+
         if len(re.findall(r"[a-z]", value)) < 2:
             errors.append("Password must contain at least 2 lowercase letters")
-        # At least 1 special character
+
         if not re.search(r"[!@#$%^&*()\-_=+\[\]{}|;:,.<>?/~`]", value):
             errors.append("Password must contain at least one special character")
-        # Check if password contains the username
+
         if check_username and check_username.lower() in value.lower():
             errors.append("Password cannot contain the username")
 
-        # Check if password contains the duble quote
+
         if '"' in value:
             errors.append('Password cannot contain the double quote (") character')
 
@@ -202,7 +202,7 @@ class UserValidator:
         if not re.match(r"^[a-zA-Z0-9-_@.]+$", username):
             raise ValueError("Username can only contain alphanumeric characters, -, _, @, and .")
 
-        # Additional check to prevent consecutive special characters
+
         if re.search(r"[-_@.]{2,}", username):
             raise ValueError("Username cannot have consecutive special characters")
 
@@ -213,7 +213,7 @@ class UserValidator:
         if value == 0 or value is None:
             return None
         if isinstance(value, int):
-            # A duration is bounded like a template's on_hold_timeout; absolute datetimes are taken as given.
+
             if not 0 <= value <= MAX_ON_HOLD_EXPIRE_DURATION_SECONDS:
                 raise ValueError(f"on_hold_timeout must be between 0 and {MAX_ON_HOLD_EXPIRE_DURATION_SECONDS} seconds")
             return datetime.now(UTC) + timedelta(seconds=value)
@@ -266,7 +266,7 @@ class DiscordValidator:
     def validate_webhook(value: str | None):
         if value:
             parsed = urlparse(value)
-            # validate scheme and hostname
+
             if parsed.scheme != "https" or parsed.hostname not in {"discord.com"}:
                 raise ValueError("Discord webhook must use https scheme and point to 'discord.com'")
         return value
@@ -285,9 +285,9 @@ class URLValidator:
             return value
 
         pattern = (
-            r"^(?P<scheme>http|https)://"  # Scheme
-            r"(:(?P<port>\d{1,5}))?"  # Optional port
-            r"(?P<path>/[^\s?#]*)?"  # Optional path
+            r"^(?P<scheme>http|https)://"
+            r"(:(?P<port>\d{1,5}))?"
+            r"(?P<path>/[^\s?#]*)?"
         )
 
         if not re.match(pattern, value):
@@ -302,7 +302,7 @@ class StringArrayValidator:
         if array is None:
             return None
 
-        # Ensure the input is a set for validation
+
         if isinstance(array, set):
             pass
         elif isinstance(array, dict):

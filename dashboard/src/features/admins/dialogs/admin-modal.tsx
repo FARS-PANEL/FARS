@@ -632,10 +632,10 @@ export default function AdminModal({ isDialogOpen, onOpenChange, editingAdminId,
                         control={form.control}
                         name="can_subscription"
                         render={({ field }) => (
-                          <FormItem className="flex items-center gap-3 rounded-md border p-3">
+                          <FormItem data-p7-admin="" className="flex items-center gap-3 rounded-md border p-3">
                             <FormControl><Checkbox checked={Boolean(field.value)} onCheckedChange={value => field.onChange(value === true)} /></FormControl>
                             <div>
-                              <FormLabel>{'My Subscription · Premium'}</FormLabel>
+                              <FormLabel>{'My Subscription'}</FormLabel>
                               <FormDescription>{/^fa/i.test(localStorage.i18nextLng || document.documentElement.lang) ? 'تنظیم اشتراک با پریمیوم فعال' : 'Allow subscription settings with an active Premium plan.'}</FormDescription>
                             </div>
                           </FormItem>

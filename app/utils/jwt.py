@@ -82,9 +82,9 @@ async def create_subscription_token(user_id: int) -> str:
     data = "v3," + str(user_id) + "," + str(ceil(time.time()))
     data_b64_str = b64encode(data.encode("utf-8"), altchars=b"-_").decode("utf-8").rstrip("=")
     secret = await get_secret_key()
-    # HMAC-SHA256 over the payload, url-safe base64, no truncation.
-    # The "." separator never occurs in the legacy format (altchars=-_ payload + hex/_-  signature),
-    # so its presence is what marks a token as the new HMAC format.
+
+
+
     signature = (
         b64encode(
             hmac.new(secret.encode("utf-8"), data_b64_str.encode("utf-8"), sha256).digest(),
@@ -154,8 +154,8 @@ async def get_subscription_payload(token: str) -> dict | None:
             else:
                 return
 
-        # New HMAC format: "<b64payload>.<b64signature>". The "." never appears in the
-        # legacy format, so it unambiguously identifies a new-style token.
+
+
         if "." in token:
             data_b64_str, _, u_signature = token.rpartition(".")
             secret = await get_secret_key()
@@ -174,10 +174,10 @@ async def get_subscription_payload(token: str) -> dict | None:
                 return
             return _parse_subscription_data(data_str)
 
-        # Legacy format: truncated sha256(data + secret) signature, last 10 chars.
-        # ponytail: kept for backward compatibility with already-issued tokens (forgeable,
-        # ~40-bit truncated signature). Upgrade path: remove this branch once all legacy
-        # tokens have expired or been reissued in the new HMAC format.
+
+
+
+
         u_token = token[:-10]
         u_signature = token[-10:]
         u_token_dec_str = _decode_b64_token(u_token)
@@ -188,7 +188,7 @@ async def get_subscription_payload(token: str) -> dict | None:
             :10
         ]
         u_token_hex_resign = sha256((u_token + secret).encode("utf-8")).hexdigest()[:10]
-        # Constant-time compare against both encodings; bytes, since str input must be ASCII.
+
         signature = u_signature.encode("utf-8")
         if hmac.compare_digest(signature, u_token_resign.encode("utf-8")) | hmac.compare_digest(
             signature, u_token_hex_resign.encode("utf-8")

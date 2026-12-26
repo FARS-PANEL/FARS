@@ -158,20 +158,20 @@ async def get_cores_simple(
     else:
         stmt = stmt.order_by(CoreConfig.sort_order.asc(), CoreConfig.id.asc())
 
-    # Get count BEFORE pagination (always)
+
     count_stmt = select(func.count()).select_from(stmt.subquery())
     total = (await db.execute(count_stmt)).scalar()
 
-    # Apply pagination or safety limit
+
     if not query.all:
         if query.offset:
             stmt = stmt.offset(query.offset)
         if query.limit:
             stmt = stmt.limit(query.limit)
     else:
-        stmt = stmt.limit(10000)  # Safety limit when all=true
+        stmt = stmt.limit(10000)
 
-    # Execute and return
+
     result = await db.execute(stmt)
     rows = result.all()
 

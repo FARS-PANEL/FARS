@@ -10,15 +10,15 @@ from dotenv import dotenv_values
 from pydantic import PydanticDeprecatedSince20
 from sqlalchemy.engine import make_url
 
-# Add the project root directory to the Python path
+
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, project_root)
 
-# Each xdist worker gets its own SQLite file. The app engine reads SQLALCHEMY_DATABASE_URL when config is imported
-# below, so the per-worker URL must be set here, for it and for the test helpers' DATABASE_URL alike: with only
-# DATABASE_URL changed, API requests use the shared, unmigrated app database ("no such table: jwt").
-# xdist sets PYTEST_XDIST_WORKER before it imports this module. TEST_FROM and DATABASE_URL are read like the test
-# settings read them (tests/api/__init__.py): the environment first, then .env, names in any case.
+
+
+
+
+
 _dotenv = {key.upper(): value for key, value in dotenv_values(".env").items() if value is not None}
 
 
@@ -42,7 +42,7 @@ if (
     os.environ["DATABASE_URL"] = _worker_database_url
     os.environ["SQLALCHEMY_DATABASE_URL"] = _worker_database_url
 
-# Override settings for tests
+
 from config import auth_settings, runtime_settings, server_settings
 
 runtime_settings.testing = True
@@ -66,7 +66,7 @@ def pytest_collection_modifyitems(config, items):
     if count is None or index is None or count < 1 or not 0 <= index < count:
         raise pytest.UsageError("Set --shard-index between 0 and --shard-count minus 1")
 
-    # Keep tests from each file together and spread the largest files first.
+
     file_counts = Counter(item.path for item in items)
     assigned = {}
     loads = [0] * count
@@ -99,7 +99,7 @@ def pytest_unconfigure(config):
         _worker_database_dir.rmdir()
 
 
-# Filter out all warnings
+
 @pytest.fixture(autouse=True)
 def ignore_all_warnings():
     warnings.filterwarnings("ignore")

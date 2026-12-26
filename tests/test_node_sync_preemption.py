@@ -56,7 +56,7 @@ class _FakePGNode:
         return []
 
     async def _sync_batch_users(self, batch):
-        # Per-user fallback: on a stuck node every send waits for its own timeout.
+
         await self._wait_gate()
         self.delivered.append(list(batch))
         return []
@@ -105,7 +105,7 @@ async def test_remove_node_cancels_stuck_per_user_fallback(manager: NodeManager)
     every send wait for its timeout. Removing the node must not queue behind that delivery."""
     node = await manager.update_node(_make_node(1))
     node.chunked = False
-    node.gate = asyncio.Event()  # never released: the node is stuck
+    node.gate = asyncio.Event()
 
     sync = asyncio.create_task(manager._update_users([object() for _ in range(4)]))
     await asyncio.wait_for(node.entered.wait(), TIMEOUT)
@@ -116,7 +116,7 @@ async def test_remove_node_cancels_stuck_per_user_fallback(manager: NodeManager)
     assert await manager.get_node(1) is None
     assert node.delivered == []
     assert manager._user_sync_tasks == {}
-    # The cancelled delivery is logged for diagnosis, not reported as a failure.
+
     manager.logger.debug.assert_called_once()
     manager.logger.error.assert_not_called()
 
@@ -133,20 +133,20 @@ async def test_unchanged_reconnect_keeps_sync_but_connection_change_cancels_it(m
         sync = asyncio.create_task(manager._update_users(users))
     await asyncio.wait_for(node.entered.wait(), TIMEOUT)
 
-    # The health-check watchdog reconnects with an unchanged config: it reuses the
-    # live object at once and leaves the running sync alone.
+
+
     assert await asyncio.wait_for(manager.update_node(_make_node(1)), TIMEOUT) is node
     await _settle()
     assert not sync.done()
     assert node.stop_calls == 0
 
-    # A real connection change preempts the sync instead of waiting behind it.
+
     replacement = await asyncio.wait_for(manager.update_node(_make_node(1, address="10.0.0.2")), TIMEOUT)
     assert replacement is not node
     assert node.stop_calls == 1
 
     if kind == "full":
-        # Only the sync is cancelled; its caller gets a clear error instead.
+
         with pytest.raises(UserSyncPreemptedError):
             await asyncio.wait_for(sync, TIMEOUT)
         assert node.full_syncs == []
@@ -232,7 +232,7 @@ async def test_cancelling_full_sync_caller_cancels_the_sync(manager: NodeManager
 
     assert child.cancelled()
     assert manager._user_sync_tasks == {}
-    # The per-node lock was released with the cancelled sync.
+
     assert await asyncio.wait_for(manager.update_node(_make_node(1, name="renamed")), TIMEOUT) is not node
 
 
@@ -255,7 +255,7 @@ async def test_sync_node_users_maps_preemption_to_conflict(monkeypatch: pytest.M
         await operator._sync_node_users_local(object(), 5, True)
 
     assert exc_info.value.status_code == 409
-    # Preemption is not a node fault: the node keeps its status.
+
     update_status.assert_not_awaited()
 
 
@@ -267,7 +267,7 @@ async def test_sync_node_users_during_a_start_answers_conflict_without_marking_t
 
     operator = NodeOperation(operator_type=OperatorType.API)
     db_node = SimpleNamespace(id=99, status=NodeStatus.connected, core_config_id=None)
-    node = make_node("grpc")  # the real adapter, with its process-local fence
+    node = make_node("grpc")
     monkeypatch.setitem(node_operation_module.node_manager._nodes, 99, node)
     monkeypatch.setattr(operator, "get_validated_node", AsyncMock(return_value=db_node))
     monkeypatch.setattr(operator, "_get_core_users_map", AsyncMock(return_value=({}, {1: []})))
@@ -275,14 +275,14 @@ async def test_sync_node_users_during_a_start_answers_conflict_without_marking_t
     monkeypatch.setattr(node_operation_module, "update_node_status", update_status)
 
     try:
-        async with node.full_sync_fence():  # what a Start (or a batched WireGuard start) holds meanwhile
+        async with node.full_sync_fence():
             with pytest.raises(HTTPException) as exc_info:
                 await operator._sync_node_users_local(object(), 99, True)
     finally:
         await close_node(node)
 
     assert exc_info.value.status_code == 409
-    # Another snapshot in progress is not a node fault: the node keeps its status.
+
     update_status.assert_not_awaited()
 
 
@@ -295,7 +295,7 @@ async def test_sync_node_users_still_marks_the_node_on_a_node_error(monkeypatch:
     monkeypatch.setattr(operator, "get_validated_node", AsyncMock(return_value=db_node))
     monkeypatch.setattr(operator, "_get_core_users_map", AsyncMock(return_value=({}, {1: []})))
     monkeypatch.setattr(node_operation_module.node_manager, "get_node", AsyncMock(return_value=object()))
-    # A gRPC ABORTED from the node also maps to 409; it is still a node failure.
+
     monkeypatch.setattr(
         node_operation_module.node_manager, "sync_full", AsyncMock(side_effect=NodeAPIError(409, "aborted"))
     )
@@ -319,7 +319,7 @@ async def test_sync_node_users_keeps_503_when_delivery_claims_outlive_the_lease(
     monkeypatch.setattr(operator, "get_validated_node", AsyncMock(return_value=db_node))
     monkeypatch.setattr(operator, "_get_core_users_map", AsyncMock(return_value=({}, {1: []})))
     monkeypatch.setattr(node_operation_module.node_manager, "get_node", AsyncMock(return_value=object()))
-    # What capture_queued_work raises when claims are still active after the lease.
+
     stuck = FullSyncConflictError(
         503, "1 user delivery claim(s) still in flight after the lease; full sync not started"
     )
@@ -331,5 +331,5 @@ async def test_sync_node_users_keeps_503_when_delivery_claims_outlive_the_lease(
         await operator._sync_node_users_local(object(), 6, True)
 
     assert exc_info.value.status_code == 503
-    # Nothing reached the node, so its status is left alone.
+
     update_status.assert_not_awaited()

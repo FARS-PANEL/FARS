@@ -116,7 +116,7 @@ async def test_connect_node_passes_stop_first(monkeypatch: pytest.MonkeyPatch):
     ("payload", "expected"),
     [
         ({"core_id": 2, "force_start": True, "stop_first": False}, False),
-        # Sent by an API process that predates stop_first.
+
         ({"core_id": 2, "force_start": True}, True),
     ],
 )

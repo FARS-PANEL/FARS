@@ -78,30 +78,30 @@ class TelegramBotManager:
             return True
 
         try:
-            # Set up KV connection if not already done
+
             if not self._kv:
                 self._nats_conn, _js, self._kv = await setup_nats_kv(nats_settings.telegram_kv_bucket)
                 if not self._kv:
                     logger.warning("NATS KV unavailable, allowing this worker to set webhook")
                     return True
 
-            # Compute a fingerprint of the webhook settings
+
             settings_bytes = f"{settings.token}:{settings.webhook_url}:{settings.webhook_secret}".encode()
             fingerprint = hashlib.sha256(settings_bytes).hexdigest()
 
-            # Try to get the last-set fingerprint
+
             try:
                 entry = await self._kv.get("webhook_set")
                 last_fingerprint = entry.value.decode() if entry else None
             except Exception:
                 last_fingerprint = None
 
-            # If the last fingerprint matches, skip
+
             if last_fingerprint == fingerprint:
                 logger.info("Webhook already set by another worker, skipping set_webhook")
                 return False
 
-            # Otherwise, claim initiator role and update KV
+
             try:
                 await self._kv.put("webhook_set", fingerprint.encode())
                 logger.info("Claimed webhook initiator role, will call set_webhook")
@@ -127,7 +127,7 @@ class TelegramBotManager:
             await self._shutdown_locked()
 
             if settings and settings.enable:
-                # Determine if this worker should call set_webhook
+
                 is_initiator = (
                     await self._try_claim_webhook_initiator(settings) if settings.method == RunMethod.WEBHOOK else False
                 )
@@ -143,7 +143,7 @@ class TelegramBotManager:
                 await self._dp.fsm.close()
             except Exception:
                 pass
-            # Close NATS KV connection if one was opened
+
             if self._nats_conn:
                 try:
                     await self._nats_conn.close()
@@ -193,9 +193,9 @@ class TelegramBotManager:
 
         if not self._handlers_registered:
             try:
-                # register handlers
+
                 include_routers(self._dp)
-                # register middlewares
+
                 setup_middlewares(self._dp)
                 self._handlers_registered = True
             except RuntimeError:
@@ -205,7 +205,7 @@ class TelegramBotManager:
             self._polling_task = asyncio.create_task(self._start_long_polling())
         else:
             try:
-                # register webhook (only the initiator worker calls set_webhook to avoid rate limits)
+
                 webhook_address = f"{settings.webhook_url}/api/tghook"
                 logger.info(webhook_address)
                 if is_initiator:
@@ -231,13 +231,13 @@ class TelegramBotManager:
                 if self._polling_task is not None:
                     logger.info("Stopping long polling")
                     try:
-                        # Force stop the dispatcher first
+
                         await self._dp.stop_polling()
                     except RuntimeError:
-                        # If polling was not started
+
                         pass
 
-                    # Cancel the polling task
+
                     self._polling_task.cancel()
 
                     await asyncio.gather(self._polling_task, return_exceptions=True)

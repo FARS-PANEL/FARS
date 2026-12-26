@@ -108,7 +108,7 @@ async def test_cleanup_statement_does_not_grow_with_users(cleanup_db):
             await job.cleanup_user_subscription_updates()
         finally:
             event.remove(sync_engine, "before_cursor_execute", count)
-        # (statements, most bind parameters in one statement): asyncpg rejects more than 32767 parameters
+
         return len(statements), max(statements, default=0)
 
     few = await cost_for(3, "few")

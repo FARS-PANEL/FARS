@@ -104,3 +104,10 @@ td .fars-counts svg{width:19px;height:19px;padding:2px;border-radius:6px}
 td .fars-counts span{white-space:normal;line-height:1.35;font-size:11px}
 td .fars-counts b{display:inline;margin-inline-end:4px;font-size:12px}
 html:not([data-post137]) :is(.fars-counts,[data-post137-only]){display:none!important}
+
+body main.dashboard-scroll>div:first-child:empty{display:none!important}
+body main.dashboard-scroll>div.flex.flex-col.justify-between{min-inline-size:0;scrollbar-gutter:auto}
+body main.dashboard-scroll>div.flex.flex-col.justify-between>:first-child{min-inline-size:0;max-width:100%}
+html body .fp-pop.aspect-square:has([data-sidebar=menu]){height:auto!important;max-height:min(32rem,72dvh,var(--radix-popover-content-available-height,72dvh))!important;overflow-y:auto!important}
+@media(max-height:480px){body main.dashboard-scroll>div.flex.flex-col.justify-between{gap:4px}body main.dashboard-scroll~nav.fixed{margin-block:2px!important}}
+@media(max-width:380px){.fars-counts>div{gap:4px;padding-inline:0}.fars-counts svg{width:24px;height:24px;padding:3px}}

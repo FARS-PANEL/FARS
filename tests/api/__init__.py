@@ -27,9 +27,9 @@ test_settings = TestSettings()
 XRAY_JSON_TEST_FILE = "tests/api/xray_config-test.json"
 
 TEST_FROM = test_settings.test_from
-# In local mode, use in-memory SQLite by default, but allow override via DATABASE_URL env var
+
 if TEST_FROM == "local":
-    # DATABASE_URL = "sqlite+aiosqlite:///:memory:"
+
     DATABASE_URL = test_settings.database_url
 
 else:
@@ -44,13 +44,13 @@ if IS_SQLITE:
         DATABASE_URL,
         connect_args={"check_same_thread": False, "uri": True},
         poolclass=StaticPool,
-        # echo=True,
+
     )
 else:
     engine = create_async_engine(
         DATABASE_URL,
-        poolclass=NullPool,  # Important for tests
-        # echo=True,  # For debugging
+        poolclass=NullPool,
+
     )
 TestSession = async_sessionmaker(autocommit=False, autoflush=False, expire_on_commit=False, bind=engine)
 
@@ -58,13 +58,13 @@ TestSession = async_sessionmaker(autocommit=False, autoflush=False, expire_on_co
 def run_migrations_sync():
     """Run Alembic migrations synchronously."""
     try:
-        # For in-memory SQLite, migrations won't work because each connection gets its own DB
-        # So we skip migrations for in-memory and use create_tables instead
+
+
         if IS_SQLITE and DATABASE_URL == "sqlite+aiosqlite:///:memory:":
             print("[migrations] Skipping migrations for in-memory SQLite (will use create_tables fallback)")
-            return False  # Skip migrations for in-memory SQLite
+            return False
 
-        # Use a synchronous connection for Alembic; the project env.py supports both.
+
         sync_db_url = DATABASE_URL
         if "sqlite+aiosqlite" in sync_db_url:
             sync_db_url = sync_db_url.replace("sqlite+aiosqlite", "sqlite")
@@ -75,12 +75,12 @@ def run_migrations_sync():
 
         print(f"[migrations] Running migrations with database: {sync_db_url}")
 
-        # Alembic configuration
+
         alembic_cfg = Config("alembic.ini")
         alembic_cfg.set_main_option("sqlalchemy.url", sync_db_url)
 
-        # Alembic's fileConfig disables pre-existing application loggers. Keep
-        # migration setup from making later log assertions depend on test order.
+
+
         logger_states = {
             logger: logger.disabled
             for logger in logging.root.manager.loggerDict.values()
@@ -94,7 +94,7 @@ def run_migrations_sync():
             for logger, disabled in logger_states.items():
                 logger.disabled = disabled
         print("[migrations] Migrations completed successfully")
-        return True  # Migrations ran successfully
+        return True
     except Exception as e:
         print(f"[migrations] Error running migrations: {e}", file=__import__("sys").stderr)
         raise
@@ -126,7 +126,7 @@ class GetTestDB:
 
     async def __aexit__(self, exc_type, exc_value, traceback):
         if isinstance(exc_value, SQLAlchemyError):
-            await self.db.rollback()  # rollback on exception
+            await self.db.rollback()
 
         await self.db.close()
 

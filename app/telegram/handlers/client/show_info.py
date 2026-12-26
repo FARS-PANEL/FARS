@@ -57,7 +57,7 @@ async def get_user(event: Message, db: AsyncSession):
         return
 
     if configs:
-        if len(configs) < 4085:  # Telegram message limit (including formatting)
+        if len(configs) < 4085:
             await event.answer(f"<pre>{escape(configs)}</pre>")
         else:
             file = BytesIO(configs.encode("utf-8"))

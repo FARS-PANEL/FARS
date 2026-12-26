@@ -33,7 +33,7 @@ class RequestProcessTimeLoggingMiddleware:
             try:
                 await send(message)
             except LocalProtocolError as exc:
-                # Connection has already transitioned to MUST_CLOSE.
+
                 if "MUST_CLOSE" in str(exc):
                     connection_closed = True
                     return

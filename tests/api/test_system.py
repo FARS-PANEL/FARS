@@ -21,7 +21,7 @@ from tests.api.helpers import auth_headers, unique_name
 
 @fixture(autouse=True)
 def terminal_test_db(monkeypatch):
-    # WebSocket authentication opens a context manager outside FastAPI Depends.
+
     monkeypatch.setattr("app.routers.terminal.GetDB", TestSession)
 
 
@@ -341,7 +341,7 @@ def test_host_terminal_http_fallback(access_token, monkeypatch, tmp_path):
 def test_phpmyadmin_owner_checks_database_type(access_token, monkeypatch, driver, configured, expected):
     from app.routers import system
 
-    # Exercise the route independently of the MySQL-only startup validator.
+
     monkeypatch.setattr(system, "database_settings", type(system.database_settings).model_construct(url=f"{driver}://db/fars_panel"))
     monkeypatch.setattr(system.server_settings, "phpmyadmin_url", configured)
 

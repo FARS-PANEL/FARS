@@ -30,7 +30,7 @@ def render(template, old):
             del values[key]
         values[key] = value
         original[key] = value
-    # Keep assignment order if Compose expands references between variables.
+
     references = any('$' in v and not v.startswith("'") for v in values.values())
     output = []
     for line in template.splitlines():

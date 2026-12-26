@@ -35,8 +35,8 @@ class KvWatcher:
         self._inactive_threshold = inactive_threshold
         self._snapshot_only = snapshot_only
         self._start_revision = start_revision
-        # The KV API does not expose a bounded snapshot operation. Keep its
-        # underlying JetStream connection and subject access in this adapter.
+
+
         self._js = kv._js
         self._stream = kv._stream
         self._subject = kv._pre + pattern
@@ -111,8 +111,8 @@ class KvWatcher:
                     messages = await self._snapshot.fetch(min(self.BATCH_SIZE, pending), timeout=5)
                 except TimeoutError:
                     messages = []
-                # An interrupted snapshot must be rebuilt: an AckNone consumer
-                # may have advanced while its client was disconnected.
+
+
                 if not nc.is_connected or nc.stats["reconnects"] != reconnects:
                     raise RuntimeError("NATS connection changed during KV snapshot")
                 for msg in messages:

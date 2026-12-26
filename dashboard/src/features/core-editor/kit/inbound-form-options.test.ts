@@ -6,7 +6,7 @@ import { getInboundSecuritySelectOptions, getInboundTransportSelectOptions, inbo
 
 const caps = getInboundFormCapabilities()
 const BASE = ['tcp', 'grpc', 'xhttp', 'ws', 'httpupgrade', 'kcp']
-// Xray v26.10.17 allows the xdrive transport on VLESS inbounds only.
+
 const VLESS_ALL = [...BASE, 'xdrive']
 
 test('transport choices come from the kit per protocol', () => {
@@ -51,7 +51,7 @@ test('dedicated transport forms', () => {
 })
 
 test('kitBuildsInboundTransport says which stored transports the kit can rebuild for vmess, vless, trojan and shadowsocks', () => {
-  // The security handler rebuilds only these protocols; hysteria and masque keep their fixed transport.
+
   for (const protocol of ['vmess', 'vless', 'trojan', 'shadowsocks'] as const) {
     for (const transport of [...BASE, 'xdrive', 'masque'] as const) {
       let built = true

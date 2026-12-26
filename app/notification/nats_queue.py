@@ -24,8 +24,8 @@ QUEUE_MAX_MESSAGES = 10_000
 QUEUE_MAX_BYTES = 64 * 1024 * 1024
 ACK_WAIT = 60
 RETRY_METADATA_RESERVE = 128
-# JetStream "store failed" error. With DiscardPolicy.NEW a stream at its limits
-# rejects a publish with this code and "maximum messages/bytes exceeded".
+
+
 JS_STREAM_STORE_FAILED = 10077
 
 
@@ -105,8 +105,8 @@ class NatsNotificationDelivery(NotificationDelivery):
             await self._save_checkpoint(self.data, completed=True)
         await self.message.ack_sync()
         self.settled = True
-        # Existing LimitsPolicy streams cannot be converted to WorkQueuePolicy.
-        # Delete completed messages explicitly without recreating the durable.
+
+
         if self.queue._retention == RetentionPolicy.LIMITS:
             try:
                 await self.queue._js.delete_msg(self.queue.STREAM_NAME, self.message.metadata.sequence.stream)
@@ -124,8 +124,8 @@ class NatsNotificationDelivery(NotificationDelivery):
         size = len(self.checkpoint.data) if self.checkpoint is not None else len(data) + RETRY_METADATA_RESERVE
         if len(data) > size:
             raise ValueError("Notification retry metadata exceeded its reservation")
-        # Fixed-size records never consume more capacity on retry. Reserve half
-        # the journal for updates: older brokers count both versions transiently.
+
+
         headers = {"Nats-Expected-Last-Subject-Sequence": str(revision).zfill(20)}
         data = data.ljust(size)
         if self.checkpoint is None:
@@ -133,8 +133,8 @@ class NatsNotificationDelivery(NotificationDelivery):
             stored_size_bound = size + len(self.checkpoint_subject.encode()) + 1024
             if info.state.bytes + stored_size_bound >= info.config.max_bytes // 2:
                 raise asyncio.QueueFull
-            # Guard the capacity check across scheduler processes, including
-            # concurrent updates to other checkpoints.
+
+
             headers["Nats-Expected-Last-Sequence"] = str(info.state.last_seq).zfill(20)
         ack = await self.queue._js.publish(self.checkpoint_subject, data, headers=headers)
         self.checkpoint = RawStreamMsg(subject=self.checkpoint_subject, data=data, seq=ack.seq)
@@ -148,7 +148,7 @@ class NatsNotificationDelivery(NotificationDelivery):
                 await self.queue._prune_retry_state()
                 raise
             except APIError as error:
-                # Failed cleanup after a crash must not permanently occupy slots.
+
                 if error.code == 503 or error.err_code == 10071:
                     await self.queue._prune_retry_state()
                     raise asyncio.QueueFull from error
@@ -213,7 +213,7 @@ class NatsNotificationQueue(NotificationQueue):
         try:
             info = await self._js.stream_info(self.STREAM_NAME)
         except NotFoundError:
-            # add_stream is idempotent when several producers start together.
+
             info = await self._js.add_stream(
                 StreamConfig(
                     name=self.STREAM_NAME,
@@ -232,16 +232,16 @@ class NatsNotificationQueue(NotificationQueue):
             raise RuntimeError(f"Unsupported notification retention policy: {self._retention}")
         consumer = None
         if info.state.consumer_count:
-            # Never delete messages owned by a different durable consumer.
+
             consumer = await self._js.consumer_info(self.STREAM_NAME, self.CONSUMER_NAME)
         if self._retention == RetentionPolicy.LIMITS and consumer is not None:
-            # Only the contiguous acknowledged prefix is safe to purge.
+
             await self._js.purge_stream(self.STREAM_NAME, seq=consumer.ack_floor.stream_seq + 1)
             info = await self._js.stream_info(self.STREAM_NAME)
 
         config = info.config
-        # Never shrink below an existing backlog during an upgrade, and preserve
-        # explicit operator limits. Reject new messages instead of evicting work.
+
+
         if config.max_msgs is None or config.max_msgs <= 0:
             config.max_msgs = max(QUEUE_MAX_MESSAGES, info.state.messages)
         if config.max_bytes is None or config.max_bytes <= 0:
@@ -258,8 +258,8 @@ class NatsNotificationQueue(NotificationQueue):
             )
             consumer_config.ack_policy = AckPolicy.EXPLICIT
             consumer_config.ack_wait = ACK_WAIT
-            # Delayed NAKs still count as pending at the broker. They must not
-            # prevent ready messages elsewhere in the bounded stream from running.
+
+
             consumer_config.max_ack_pending = config.max_msgs
             await self._js.add_consumer(self.STREAM_NAME, consumer_config)
             self._consumer = await self._js.pull_subscribe(
@@ -298,8 +298,8 @@ class NatsNotificationQueue(NotificationQueue):
             ):
                 raise RuntimeError(f"Incompatible notification retry stream {self.RETRY_STREAM}")
             if info.state.bytes >= info.config.max_bytes // 2:
-                # Reclaim stale checkpoints before rejecting recoverable state.
-                # Bound startup recovery by the observed number of records.
+
+
                 self._prune_sequence = 1
                 await self._prune_retry_state(limit=info.state.messages)
                 info = await self._js.stream_info(self.RETRY_STREAM)
@@ -428,11 +428,11 @@ class InMemoryNotificationQueue(NotificationQueue):
         self._items = []
         self._sequence = count()
         self._changed = asyncio.Event()
-        # Reservations count towards capacity, so retries never need a free slot.
+
         self._count = 0
         self._size = 0
-        # Retry metadata has a separate bounded budget, like the NATS journal.
-        # A full input queue must still permit the first delivery to reserve it.
+
+
         self._retry_size = 0
 
     def _put(self, item: dict, size: int, delay: float, retry_size: int = 0):

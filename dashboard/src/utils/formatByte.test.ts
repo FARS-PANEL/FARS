@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { bytesToFormGigabytes, formGigabytesToBytes, gbToBytes } from './formatByte.ts'
 
 test('an unchanged data limit keeps the stored bytes instead of the two-decimal form value', () => {
-  // 1.5 GB (decimal) shows as 1.4 GiB in the form; saving 1.4 used to store 1503238554 bytes
+
   const stored = 1500000000
   assert.equal(bytesToFormGigabytes(stored), 1.4)
   assert.equal(formGigabytesToBytes(bytesToFormGigabytes(stored), stored), stored)

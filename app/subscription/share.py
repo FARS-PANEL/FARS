@@ -36,7 +36,7 @@ from . import (
 SERVER_IP = "127.0.0.1"
 SERVER_IPV6 = "[::1]"
 
-# Transports only the Xray JSON format can express.
+
 XRAY_ONLY_NETWORKS = frozenset({"xdrive"})
 
 
@@ -240,12 +240,12 @@ def apply_custom_format_variables(format_variables: dict, custom_variables: list
 def _format_dynamic_value(value, format_variables: dict):
     if isinstance(value, str):
         if has_oversized_format_spec(value):
-            # Formatting would build the padded result first; a value saved before the size check stays raw text
+
             return value
         try:
             return value.format_map(format_variables)
         except ValueError, KeyError, AttributeError, IndexError, TypeError:
-            # A value the variables cannot fill (stray brace, {0}, {X.y}) is kept as it is
+
             return value
     if isinstance(value, list):
         return [_format_dynamic_value(item, format_variables) for item in value]
@@ -359,22 +359,22 @@ async def process_host(
     if inbound.inbound_tag not in inbounds:
         return
 
-    # Get user settings for this protocol
+
     settings = proxies.get(inbound.protocol)
     if not settings:
         return
     settings = dict(settings)
 
-    # Keep user id accessible for protocol-level dynamic allocation helpers.
+
     user_id = proxies.get("_user_id")
     if user_id is not None:
         settings["_user_id"] = user_id
 
-    # Each WG interface only gets the user's peer IP from its own subnet.
+
     if inbound.protocol == "wireguard":
         settings["peer_ips"] = pick_peer_ip_for_inbound(inbound.wireguard_local_address, settings.get("peer_ips") or [])
 
-    # Update format variables
+
     format_variables.update({"PROTOCOL": inbound.protocol})
     format_variables.update({"TRANSPORT": inbound.network})
     apply_custom_format_variables(format_variables, custom_variables)
@@ -398,25 +398,25 @@ async def process_host(
     if inbound.address:
         address = random.choice(inbound.address).replace("*", salt)
 
-    # Select random port from list
+
     port = random.choice(inbound.port) if inbound.port else 0
 
-    # Select random Reality short ID if available
+
     if inbound.tls_config.reality_short_ids:
         reality_sid = random.choice(inbound.tls_config.reality_short_ids)
     else:
         reality_sid = inbound.tls_config.reality_short_id
 
-    # Format path with variables
+
     path = (
         _format_dynamic_value(inbound.transport_config.path, format_variables) if inbound.transport_config.path else ""
     )
 
-    # Apply use_sni_as_host override
+
     if inbound.use_sni_as_host and sni:
         req_host = sni
 
-    # Copy only the nested models we mutate so cached host objects stay intact.
+
     transport_update: dict = {"host": req_host, "path": path}
     if getattr(inbound.transport_config, "request", None):
         transport_update["request"] = _format_dynamic_value(
@@ -520,7 +520,7 @@ async def process_inbounds_and_tags(
 
     for host_data in hosts:
         if host_data.network in XRAY_ONLY_NETWORKS and not isinstance(conf, XrayConfiguration):
-            # Links, sing-box, Clash and Outline cannot carry these transports.
+
             continue
         result = await process_host(host_data, format_variables, user.inbounds, proxy_settings, custom_variables)
         if not result:
@@ -529,7 +529,7 @@ async def process_inbounds_and_tags(
         inbound_copy: SubscriptionInboundData
         inbound_copy, settings = result
 
-        # Format remark and address with user variables
+
         limit_remark = inbound_copy.ip_limit_remark if ip_count_at_limit is not None else None
         variables = (
             {**format_variables, "IP_LIMIT": user.ip_limit, "IP_COUNT": ip_count_at_limit}
@@ -551,8 +551,8 @@ async def process_inbounds_and_tags(
             remark = user.config_name.replace("{HOST_NAME}", remark)
         formatted_address = _format_dynamic_value(inbound_copy.address, format_variables)
         if has_markup_unsafe_chars(formatted_address):
-            # Never valid, and links print the address unencoded; covers hosts saved before
-            # address validation existed and values that came in through a format variable.
+
+
             continue
 
         download_settings = getattr(inbound_copy.transport_config, "download_settings", None)

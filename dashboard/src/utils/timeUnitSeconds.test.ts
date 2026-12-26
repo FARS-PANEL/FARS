@@ -7,7 +7,7 @@ const HOUR = 60 * 60
 const DAY = 24 * HOUR
 
 test('fractional amounts become whole seconds, as the integer API fields require', () => {
-  // 0.7 * 86400 is 60479.99999999999 in floating point, which the API rejects with a 422
+
   assert.equal(toWholeSeconds(0.7, DAY), 60480)
   assert.equal(toWholeSeconds(2.3, DAY), 198720)
   assert.equal(toWholeSeconds(1.1, HOUR), 3960)
@@ -21,7 +21,7 @@ test('whole amounts are unchanged', () => {
 })
 
 test('an amount that rounds below one second is no adjustment at all', () => {
-  // 0.1 seconds rounds to 0: the bulk expiry flow sent a zero second adjustment instead of blocking
+
   assert.equal(toPositiveWholeSeconds(0.1, 1), undefined)
   assert.equal(toPositiveWholeSeconds(0.4, 1), undefined)
   assert.equal(toPositiveWholeSeconds(0, 60), undefined)

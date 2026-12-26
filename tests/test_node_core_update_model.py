@@ -13,7 +13,7 @@ from app.models.node import NodeCoreUpdate
     ],
 )
 def test_core_version_is_sent_in_node_serviced_format(given, sent):
-    # node-serviced and pg-node look versions up by release tag, which always starts with "v".
+
     assert NodeCoreUpdate(core_version=given).model_dump(mode="json") == {"core_version": sent}
 
 

@@ -29,10 +29,10 @@ def reader(monkeypatch):
 
     async def core_users(db, inbound_tags=None, allowed_protocols=None, user_ids=None):
         calls.append(sorted(user_ids))
-        return [proto(user_id) for user_id in user_ids if user_id % 2 == 1]  # odd ids exist and are active
+        return [proto(user_id) for user_id in user_ids if user_id % 2 == 1]
 
     async def removal_users(db, user_ids):
-        # Multiples of 4 exist but must be removed (disabled, no inbounds, admin-blocked); other even ids are gone.
+
         return [
             User(
                 email=str(user_id), proxies=create_proxy(wireguard_public_key="key", wireguard_peer_ips=["10.0.0.2/32"])
@@ -71,13 +71,13 @@ async def test_request_registered_after_a_query_started_is_served_by_the_next_qu
     monkeypatch.setattr(node_sync, "core_users", blocking_core_users)
     first = asyncio.create_task(instance.get([1]))
     await started.wait()
-    # Registered while the first query is in flight: must not be answered by that read.
+
     second = asyncio.create_task(instance.get([3]))
     await asyncio.sleep(0.05)
     assert not second.done()
     release.set()
     assert (await first)[1].email == "1"
-    assert (await second)[3].email == "3"  # no third request was needed to wake it
+    assert (await second)[3].email == "3"
     assert calls == [[1], [3]]
 
 
@@ -135,15 +135,15 @@ async def test_large_batches_are_split_into_bounded_queries(reader):
 
 @pytest.mark.asyncio
 async def test_refresh_resolves_missing_disabled_and_blocked_users_to_removals(reader):
-    del reader  # fixture installs the fake reader
-    # Even ids are not returned by the core query: 2 is deleted, 4 is disabled/expired, has no inbounds, or is admin-blocked.
+    del reader
+
     payloads = {user.email: user for user in await node_sync.refresh_node_users("9", ["1", "2", "not-a-user", "4"])}
     assert list(payloads["1"].inbounds) == ["in"]
     assert list(payloads["2"].inbounds) == [] and list(payloads["4"].inbounds) == []
-    # A removal keeps the stored credentials; a deleted user has none (the queue keeps its queued ones).
+
     assert payloads["4"].proxies.wireguard.public_key == "key"
     assert not payloads["2"].HasField("proxies")
-    assert "not-a-user" not in payloads  # callers keep their queued payload for non-panel identities
+    assert "not-a-user" not in payloads
 
 
 @pytest.mark.asyncio

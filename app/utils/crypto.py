@@ -27,7 +27,7 @@ def add_base64_padding(b64_string: str) -> str:
 
 
 MLDSA65_SEED_LENGTH = 32
-MLDSA65_VERIFY_LENGTH = 1952  # FIPS 204 ML-DSA-65 public key
+MLDSA65_VERIFY_LENGTH = 1952
 
 
 def _decode_urlsafe_b64(value: str) -> bytes:
@@ -67,25 +67,25 @@ def get_x25519_public_key(private_key_b64: str) -> str:
     :return: The corresponding public key as a URL-safe Base64 string (without padding).
     """
     try:
-        # Decode Base64 (URL-safe) Add padding if needed
+
         private_key_bytes = base64.urlsafe_b64decode(add_base64_padding(private_key_b64))
 
-        # Ensure the private key is 32 bytes
+
         if len(private_key_bytes) != 32:
             raise ValueError("Invalid private key length. Must be 32 bytes after decoding.")
 
-        # Load the private key
+
         private_key = x25519.X25519PrivateKey.from_private_bytes(private_key_bytes)
 
-        # Derive the public key
+
         public_key = private_key.public_key()
 
-        # Convert the public key to bytes
+
         public_key_bytes = public_key.public_bytes(
             encoding=serialization.Encoding.Raw, format=serialization.PublicFormat.Raw
         )
 
-        # Encode the public key as URL-safe Base64 (without padding)
+
         public_key_b64 = base64.urlsafe_b64encode(public_key_bytes).decode().rstrip("=")
 
         return public_key_b64

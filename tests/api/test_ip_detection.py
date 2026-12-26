@@ -9,7 +9,7 @@ from tests.api import client
 
 def test_get_client_ip_no_proxy():
     """Test that get_client_ip returns the direct client host when no proxy is involved."""
-    # Use a real Request object with a minimal ASGI scope
+
     scope = {
         "type": "http",
         "client": ("1.1.1.1", 12345),
@@ -25,17 +25,17 @@ def test_get_client_ip_with_proxy_middleware_behavior(access_token):
     Since we enabled proxy_headers in conftest.py, the middleware should process X-Forwarded-For.
     """
 
-    # We use an endpoint that returns the IP, like /api/admin/token (indirectly via notification)
-    # or we can check a subscription info endpoint which also uses request.client.host
 
-    # In tests/conftest.py we set:
-    # server_settings.proxy_headers = True
-    # server_settings.forwarded_allow_ips = "*"
 
-    # This means X-Forwarded-For should be trusted.
+
+
+
+
+
+
     ip = "203.0.113.10"
-    # We use a known endpoint that returns IP in response for easy verification
-    # Based on grep, user_subscription_info returns IP
+
+
 
     from tests.api.helpers import (
         create_core,
@@ -56,8 +56,8 @@ def test_get_client_ip_with_proxy_middleware_behavior(access_token):
     try:
         response = client.get(f"{user['subscription_url']}/info", headers={"X-Forwarded-For": ip})
         assert response.status_code == 200
-        # The subscription router uses request.client.host
-        # If ProxyHeadersMiddleware is working, it will swap request.client.host with the value from X-Forwarded-For
+
+
         assert response.json()["ip"] == ip
     finally:
         delete_user(access_token, "iptestuser")
@@ -77,12 +77,12 @@ def test_proxy_headers_disabled_logic():
         server_settings.proxy_headers = False
         setup_middleware(app)
 
-        # Check if ProxyHeadersMiddleware is in the app.user_middleware list
-        # Note: Middleware are wrapped, but we can check the classes
+
+
         middleware_classes = [m.cls for m in app.user_middleware]
         assert ProxyHeadersMiddleware not in middleware_classes
 
-        # Now enable it
+
         app_with_proxy = FastAPI()
         server_settings.proxy_headers = True
         setup_middleware(app_with_proxy)

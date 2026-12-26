@@ -33,7 +33,7 @@ def check(connection):
 
 
 async def upgrade(conn):
-    # Already-current databases need no advisory lock or schema writes.
+
     version = await conn.run_sync(check)
     await conn.commit()
     if version == CURRENT:
@@ -42,7 +42,7 @@ async def upgrade(conn):
     database = await conn.scalar(text("SELECT DATABASE()"))
     if not database:
         raise RuntimeError("Missing MySQL database name")
-    # Keep the existing, non-secret lock identifier for mixed-version deployments.
+
     lock_name = "fars:" + hashlib.md5(database.encode("utf-8"), usedforsecurity=False).hexdigest()
     if await conn.scalar(text("SELECT GET_LOCK(:name, 120)"), {"name": lock_name}) != 1:
         raise RuntimeError("Migration lock unavailable")

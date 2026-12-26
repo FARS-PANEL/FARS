@@ -13,14 +13,14 @@ from app.models.stats import Period
 
 from .validators import ListValidator, OptionalAwareDatetime, ProxyValidator
 
-# Basic PEM format validation
+
 CERT_PATTERN = r"-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----"
 KEY_PATTERN = r"-----BEGIN (?:RSA )?PRIVATE KEY-----"
 
 SECONDS_IN_DAY = 86400
 SECONDS_IN_WEEK = 604800
-SECONDS_IN_MONTH = 2678400  # 31 days
-SECONDS_IN_YEAR = 31536000  # 365 days
+SECONDS_IN_MONTH = 2678400
+SECONDS_IN_YEAR = 31536000
 
 
 class UsageTable(str, Enum):
@@ -70,7 +70,7 @@ class _NodeRequest(Node):
         except ValueError:
             if v.lower() == "localhost":
                 return v
-            # Regex for domain validation
+
             if re.match(r"^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,14}$", v):
                 return v
             raise ValueError("Invalid address format, must be a valid IPv4/IPv6 or domain")
@@ -92,11 +92,11 @@ class _NodeRequest(Node):
 
         v = v.strip()
 
-        # Check for PEM certificate format
+
         if not re.search(CERT_PATTERN, v, re.DOTALL):
             raise ValueError("Invalid certificate format - must contain PEM certificate blocks")
 
-        # Check for private key material
+
         if re.search(KEY_PATTERN, v):
             raise ValueError("Certificate contains private key material")
 
@@ -126,11 +126,11 @@ class _NodeRequest(Node):
         if self.data_limit_reset_strategy is None:
             return self
 
-        # Skip validation for no_reset strategy or -1 (interval-based)
+
         if self.data_limit_reset_strategy == DataLimitResetStrategy.no_reset or self.reset_time == -1:
             return self
 
-        # Define max values for each strategy
+
         max_values = {
             DataLimitResetStrategy.day: SECONDS_IN_DAY,
             DataLimitResetStrategy.week: SECONDS_IN_WEEK,
@@ -354,14 +354,14 @@ class NodeNotification(BaseModel):
 class UserIPList(BaseModel):
     """User IP list - mapping of IP addresses to connection counts"""
 
-    ips: dict[str, int]  # {ip_address: connection_count}
+    ips: dict[str, int]
 
 
 class UserIPListAll(BaseModel):
     """User IP lists for all nodes"""
 
     nodes: dict[int, UserIPList | None]
-    recent_count: int | None = None  # {node_id: UserIPList | None}
+    recent_count: int | None = None
 
 
 class NodeCoreUpdate(BaseModel):
@@ -370,7 +370,7 @@ class NodeCoreUpdate(BaseModel):
     @field_validator("core_version")
     @classmethod
     def add_v_prefix(cls, value: str) -> str:
-        # node-serviced and pg-node look versions up by release tag, which always starts with "v".
+
         if value != "latest" and not value.startswith("v"):
             return f"v{value}"
         return value

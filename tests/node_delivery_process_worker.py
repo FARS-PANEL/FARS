@@ -51,8 +51,8 @@ async def main():
         await node.connect("0.5.4", "26.3.27")
         print("READY", flush=True)
         if mode == "die-after-send":
-            # The parent tells us (via stdin) when our delivery has landed; exit
-            # without acknowledging, as a crashed worker would.
+
+
             loop = asyncio.get_running_loop()
             await loop.run_in_executor(None, sys.stdin.readline)
             os._exit(1)

@@ -54,7 +54,7 @@ def clear_dialect_cache():
 
 @pytest.fixture(autouse=True)
 def _default_general_settings(monkeypatch):
-    # The reset paths read panel settings; without this they would hit the app database instead of the test one
+
     async def general_settings():
         return General()
 
@@ -94,7 +94,7 @@ async def test_reset_job_keeps_traffic_recorded_after_users_were_loaded(session_
     async with session_factory() as db:
         users = await get_users_to_reset_data_usage(db)
         assert [user.id for user in users] == [user_id]
-        # record_usages commits more traffic on its own connection before the reset is written
+
         await record_usages.update_users_traffic([{"uid": user_id, "value": 500}])
         reset_users = await bulk_reset_user_data_usage(db, users)
         assert [user.used_traffic for user in reset_users] == [0]
@@ -137,7 +137,7 @@ async def test_uncommitted_single_reset_leaves_the_loaded_user_consistent(sessio
     async with session_factory() as db:
         db_user = await get_user_by_id(db, user_id)
         assert db_user.next_plan is not None
-        # Template flows reset first and modify the same object before one commit
+
         await reset_user_data_usage(db, db_user, commit=False)
         assert (db_user.used_traffic, db_user.status, db_user.next_plan) == (0, UserStatus.active, None)
         db_user.next_plan = NextPlan(user_id=user_id, user_template_id=None, data_limit=7_000)
@@ -278,7 +278,7 @@ async def test_bulk_reset_matches_the_per_user_reset(session_factory, clean_char
 
     assert bulk_state == reference_state
     assert bulk_returned == reference_returned
-    # Sanity: the cases cover status flips, plan removal and reminder cleanup
+
     assert [status for _, _, status, _ in bulk_state[0]].count(UserStatus.active) == 4
     assert bulk_state[2] == []
     assert {threshold for *_, threshold in bulk_state[3]} == {-1, 0, 3}
@@ -337,7 +337,7 @@ async def test_reset_cycle_length_is_elapsed_time_on_every_database(session_fact
                 )
             )
         ).one()
-    # A daily cycle is due after 1 day: 10 seconds across midnight are not a day, 23h58m on one date almost are
+
     assert float(across_midnight) < 0.001
     assert 0.99 < float(within_one_date) < 1
 
@@ -348,7 +348,7 @@ async def _wait_for_a_lock_wait(session_factory, writer: asyncio.Task) -> bool: 
             waits = text("SELECT count(*) FROM pg_locks WHERE NOT granted")
         else:
             waits = text("SELECT count(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'")
-        # InnoDB refreshes innodb_trx only when it was not read for 0.1 s, so poll slower than that
+
         for _ in range(100):
             if writer.done():
                 return False
@@ -360,9 +360,9 @@ async def _wait_for_a_lock_wait(session_factory, writer: asyncio.Task) -> bool: 
 
 @pytest.mark.asyncio
 async def test_apply_template_reset_locks_wireguard_pools_before_user_rows(session_factory, monkeypatch):  # noqa: F811
-    # Every writer that allocates WireGuard IPs locks the subnet pool rows before it writes user rows. Applying a
-    # template resets the users first and allocates afterwards, in one transaction, so it must take the pool locks
-    # before the reset locks the users, or it deadlocks with a concurrent modify of one of its users.
+
+
+
     if session_factory.kw["bind"].dialect.name == "sqlite":
         pytest.skip("SQLite runs one writer at a time, there are no row locks to order")
 
@@ -388,7 +388,7 @@ async def test_apply_template_reset_locks_wireguard_pools_before_user_rows(sessi
         user_id, template_id, other_group_id = db_user.id, template.id, other_group.id
 
     async def modify_groups_in_another_session():
-        # An admin moves the user to another WireGuard group meanwhile (a single modify: pool rows, then the user)
+
         async with session_factory() as other:
             other_user = await get_user_by_id(other, user_id)
             await modify_user(other, other_user, UserModify(group_ids=[other_group_id]))

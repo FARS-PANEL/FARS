@@ -87,9 +87,9 @@ async def flush_user_sub_updates() -> int:
                 del _pending[:FLUSH_BATCH_SIZE]
             try:
                 async with GetDB() as db:
-                    # Users can be deleted after their subscription request was queued.
-                    # Lock surviving parents until commit so concurrent deletes cannot
-                    # invalidate the foreign keys between this read and the insert.
+
+
+
                     user_ids = sorted({record["user_id"] for record in batch})
                     existing_user_ids = set(
                         await db.scalars(

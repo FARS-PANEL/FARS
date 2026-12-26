@@ -1,7 +1,7 @@
 import { useEffect, useReducer } from 'react'
 import { dateUtils } from '@/utils/dateFormatter'
 
-// Match the online filter and get_users_count_metrics in the panel API.
+
 const onlineWindowMs = 120_000
 
 export function useOnline(lastOnline?: string | number | null) {

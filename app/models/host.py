@@ -126,7 +126,7 @@ class FinalMaskFragmentSettings(FinalMaskBaseModel):
         if length is not None and (not isinstance(existing_lengths, list) or len(existing_lengths) == 0):
             value["lengths"] = [length]
 
-        # FinalMask uses "delay"/"delays"; older UI used Freedom-style "interval"
+
         delay = value.pop("delay", None)
         interval = value.pop("interval", None)
         legacy_delay = delay if delay not in (None, "") else interval
@@ -155,7 +155,7 @@ class FinalMaskUdpType(str, Enum):
     realm = "realm"
     udphop = "udphop"
 
-    # Legacy aliases
+
     header_dns = "header-dns"
     header_dtls = "header-dtls"
     header_srtp = "header-srtp"
@@ -326,8 +326,8 @@ class FinalMaskXdnsResolver(FinalMaskBaseModel):
 
     @model_validator(mode="after")
     def ensure_doh_tls_config(self):
-        # Xray's DoH resolver requires a non-nil tlsConfig, including when its
-        # defaults are desired. An empty object enables the default fingerprint.
+
+
         if any(addr.startswith("https://") for addr in self.addrs) and self.tls_config is None:
             self.tls_config = {}
         return self
@@ -421,7 +421,7 @@ class FinalMaskUdpHopSettings(FinalMaskBaseModel):
             return None
         if not isinstance(value, list):
             return value
-        # Non-string items are left for the list[str] check, so they fail as 422 instead of being dropped
+
         normalized = [
             str(ip_network(ip.strip(), strict=False)) if isinstance(ip, str) else ip
             for ip in value
@@ -626,8 +626,8 @@ def dump_final_mask_for_xray(final_mask: FinalMask | dict[str, Any]) -> dict[str
         if not isinstance(settings, dict):
             continue
 
-        # Xray v26.3.27 reads the singular fields. Development builds added the
-        # plural lists later, so emitting both lets each schema consume its own keys.
+
+
         lengths = settings.get("lengths")
         if settings.get("length") in (None, "") and isinstance(lengths, list) and lengths:
             settings["length"] = lengths[0]

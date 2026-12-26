@@ -230,7 +230,7 @@ def test_xray_auto_detects_fallback_tls_without_manual_fallback_tags():
     assert parsed.inbounds_by_tag[fallback_tag]["tls"] == "reality"
 
 
-# Tests for /api/cores/simple endpoint
+
 
 
 def test_get_cores_simple_basic(access_token):

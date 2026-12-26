@@ -10,9 +10,9 @@ from app.models.admin import hash_password as _hash_password
 from tests.api import TestSession, client
 from tests.api.helpers import auth_headers, create_admin, delete_admin, unique_name
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+
+
+
 
 
 def _role_payload(name: str | None = None) -> dict:
@@ -64,9 +64,9 @@ def _login(username: str, password: str) -> str:
     return response.json()["access_token"]
 
 
-# ---------------------------------------------------------------------------
-# GET /api/admin-roles
-# ---------------------------------------------------------------------------
+
+
+
 
 
 def test_get_roles_returns_list(access_token):
@@ -76,7 +76,7 @@ def test_get_roles_returns_list(access_token):
     data = response.json()
     assert "roles" in data
     assert "total" in data
-    assert data["total"] >= 3  # owner, administrator, operator seeded by migration
+    assert data["total"] >= 3
 
 
 def test_get_roles_simple(access_token):
@@ -162,9 +162,9 @@ def test_operator_cannot_delete_role(access_token):
         _delete_role(access_token, role["id"])
 
 
-# ---------------------------------------------------------------------------
-# GET /api/admin-role/{id}
-# ---------------------------------------------------------------------------
+
+
+
 
 
 def test_get_role_by_id(access_token):
@@ -183,9 +183,9 @@ def test_get_role_not_found(access_token):
     assert response.status_code == status.HTTP_404_NOT_FOUND
 
 
-# ---------------------------------------------------------------------------
-# POST /api/admin-role
-# ---------------------------------------------------------------------------
+
+
+
 
 
 def test_create_role(access_token):
@@ -299,9 +299,9 @@ def test_create_and_modify_role_limited_behavior_flags(access_token):
         _delete_role(access_token, role["id"])
 
 
-# ---------------------------------------------------------------------------
-# PUT /api/admin-role/{id}
-# ---------------------------------------------------------------------------
+
+
+
 
 
 def test_modify_role(access_token):
@@ -340,9 +340,9 @@ def test_modify_role_not_found(access_token):
     assert response.status_code == status.HTTP_404_NOT_FOUND
 
 
-# ---------------------------------------------------------------------------
-# DELETE /api/admin-role/{id}
-# ---------------------------------------------------------------------------
+
+
+
 
 
 def test_delete_role(access_token):
@@ -365,7 +365,7 @@ def test_delete_role_in_use_returns_409(access_token):
     role = _create_role(access_token)
     role_id = role["id"]
 
-    # Create a real DB admin assigned to the new role so the in-use guard triggers
+
     async def _create_test_admin() -> int:
         hashed = await _hash_password("TestPass#99")
         async with TestSession() as session:

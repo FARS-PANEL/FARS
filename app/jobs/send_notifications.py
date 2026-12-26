@@ -35,7 +35,7 @@ async def _send_webhook(client: aiohttp.ClientSession, webhook: WebhookInfo, pay
         async with client.post(webhook.url, json=payloads, headers=headers) as response:
             if response.status in (200, 201, 202, 204):
                 return True
-            # Response bodies and URLs can contain credentials or unbounded data.
+
             logger.warning("Webhook delivery failed with HTTP %s", response.status)
     except aiohttp.ClientError, TimeoutError:
         logger.warning("Webhook delivery failed due to a connection error or timeout")
@@ -68,7 +68,7 @@ async def _send_batch(
             for delivery, _ in batch:
                 pending[delivery].discard(url)
 
-    # Limit both live requests and tasks even with many configured destinations.
+
     urls = list(webhooks)
     for start in range(0, len(urls), WEBHOOK_CONCURRENCY):
         async with asyncio.TaskGroup() as tasks:
@@ -82,7 +82,7 @@ async def _send_batch(
             retry = notification.model_copy(
                 update={"pending_webhooks": sorted(failed), "tries": notification.tries + 1, "send_at": retry_at}
             )
-            # Persist failed destinations before acknowledging the original.
+
             await delivery.retry(retry.model_dump(), delay=settings.timeout)
         else:
             if failed:
@@ -130,7 +130,7 @@ async def send_notifications():
 
 async def delete_expired_reminders() -> None:
     async with GetDB() as db:
-        # Get current UTC time and convert to naive datetime
+
         now_utc = dt.now(tz=UTC)
         now_naive = now_utc.replace(tzinfo=None)
 
@@ -163,4 +163,4 @@ if runtime_settings.role.runs_scheduler:
         replace_existing=True,
     )
     on_shutdown(send_pending_notifications_before_shutdown)
-    on_shutdown(shutdown_webhook_queue)  # Must run after flush to keep queue alive
+    on_shutdown(shutdown_webhook_queue)

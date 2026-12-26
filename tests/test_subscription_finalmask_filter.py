@@ -16,7 +16,7 @@ from app.subscription.xray import XrayConfiguration
 
 USER_ID = "11111111-1111-1111-1111-111111111111"
 
-# Xray v26.10.21 "filter" mask: source IP filtering that only the server applies
+
 TCP_FILTER = {"type": "filter", "settings": {"allowedSourceIPs": ["10.0.0.0/8"], "blockedSourceIPs": ["10.6.6.6"]}}
 UDP_FILTER = {"type": "filter", "settings": {"blockedSourceIPs": ["192.0.2.0/24"]}}
 FRAGMENT = {"type": "fragment", "settings": {"packets": "tlshello", "lengths": ["100-200"], "delays": ["10-20"]}}
@@ -84,7 +84,7 @@ async def test_inbound_filter_layers_stay_out_of_client_configs(inbound_finalmas
     expected = {"tcp": [FRAGMENT], "udp": [NOISE], "quicParams": QUIC_PARAMS}
 
     for inbound in (prepared := await _prepare(), _nats_round_trip(prepared)):
-        # The rest of the mask is kept as is, in its original key and layer order
+
         assert json.dumps(inbound.finalmask) == json.dumps(expected)
         assert json.loads(inbound.finalmask_link)["tcp"][0]["type"] == "fragment"
 
@@ -98,7 +98,7 @@ async def test_inbound_filter_layers_stay_out_of_client_configs(inbound_finalmas
         assert fm["udp"] == [NOISE]
         assert "filter" not in inbound.finalmask_link
 
-    # The core manager's inbound (server config) keeps its filter layers
+
     assert inbound_config == original
 
 
@@ -153,7 +153,7 @@ async def test_host_finalmask_still_overrides_inbound_finalmask(inbound_finalmas
 
 @pytest.mark.parametrize("key, layer", [("tcp", TCP_FILTER), ("udp", UDP_FILTER)])
 def test_host_finalmask_rejects_server_only_filter(key, layer):
-    # Hosts describe client-side masks, so the host model never stores a filter layer
+
     with pytest.raises(ValidationError):
         FinalMask.model_validate({key: [layer]})
 
@@ -168,7 +168,7 @@ class _FakeKV:
 
 
 async def test_host_snapshot_written_before_the_filter_fix_is_not_loaded():
-    # Older releases stored prepared hosts (inbound filter layers included) under "state"
+
     manager = HostManager()
     manager._kv = _FakeKV({"state": b"{}"})
     assert await manager._load_state_from_cache() is False

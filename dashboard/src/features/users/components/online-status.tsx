@@ -25,7 +25,7 @@ export const OnlineStatus: FC<UserStatusProps> = ({ lastOnline }) => {
   if (isOnline) {
     return <span className={cn('inline-block text-xs font-medium', dir === 'rtl' ? 'mr-0.5 md:mr-2' : 'ml-0.5 md:ml-2', 'text-muted-foreground')}>{t('online')}</span>
   } else {
-    // Format the time difference for offline status using calendar-aware diff methods
+
     const years = Math.abs(currentTime.diff(lastOnlineTime, 'year'))
     const months = Math.abs(currentTime.diff(lastOnlineTime.add(years, 'year'), 'month'))
     const days = Math.abs(currentTime.diff(lastOnlineTime.add(years, 'year').add(months, 'month'), 'day'))

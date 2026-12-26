@@ -151,7 +151,7 @@ class HostOperation(BaseOperation):
             for host in modified_hosts:
                 await self.validate_subscription_templates(db, host)
                 await self.validate_ds_host(db, host, host.id, hosts_by_id=final_hosts)
-            # Updating a download host must not introduce a chain for an unchanged parent.
+
             for host in db_hosts:
                 if host.id not in modified_ids and self._download_host_id(host) in modified_ids:
                     await self.validate_ds_host(db, host, host.id, hosts_by_id=final_hosts)
@@ -187,10 +187,10 @@ class HostOperation(BaseOperation):
         host_ids = [h.id for h in db_hosts]
         await self.check_download_hosts_unused(db, set(host_ids))
 
-        # Batch delete using CRUD function
+
         await remove_hosts(db, host_ids)
 
-        # Update host manager and notify
+
         for db_host in db_hosts:
             logger.info(f'Host "{db_host.id}" deleted by admin "{admin.username}"')
             host = BaseHost.model_validate(db_host)
@@ -234,7 +234,7 @@ class HostOperation(BaseOperation):
             await db.refresh(db_host)
 
         if hosts_to_update:
-            # Hosts that use a toggled host as their download host embed it, so rebuild them too
+
             dependents = self._dependent_hosts(await get_hosts(db=db), {db_host.id for db_host in hosts_to_update})
             await host_manager.add_hosts(db, [*hosts_to_update, *dependents])
 

@@ -7,11 +7,11 @@ from app.models.subscription import SubscriptionInboundData
 
 from .base import BaseSubscription
 
-# Windows device names, reserved with any extension ("NUL.conf", "con.x.conf").
+
 _WINDOWS_RESERVED_NAMES = frozenset(
     {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 )
-# The WireGuard Android app rejects tunnel names longer than 15 characters.
+
 _ANDROID_NAME_LIMIT = 15
 _NAME_LIMIT = 64
 
@@ -39,7 +39,7 @@ class WireGuardConfiguration(BaseSubscription):
 
         payload = components["payload"]
 
-        # Structured configuration data
+
         config_data = {
             "Interface": {
                 "PrivateKey": components["private_key"],
@@ -52,7 +52,7 @@ class WireGuardConfiguration(BaseSubscription):
             },
         }
 
-        # Optional Interface settings
+
         if mtu := payload.get("mtu"):
             config_data["Interface"]["MTU"] = str(mtu)
         if reserved := payload.get("reserved"):
@@ -63,7 +63,7 @@ class WireGuardConfiguration(BaseSubscription):
             else:
                 config_data["Interface"]["DNS"] = ", ".join(dns_servers)
 
-        # Optional Peer settings
+
         if preshared_key := payload.get("presharedkey"):
             config_data["Peer"]["PresharedKey"] = preshared_key
         if keepalive := payload.get("keepalive"):
@@ -96,10 +96,10 @@ class WireGuardConfiguration(BaseSubscription):
         name = name.replace("..", "_").strip(".")[:_NAME_LIMIT] or "config"
         if name.split(".", 1)[0].upper() in _WINDOWS_RESERVED_NAMES:
             name = f"_{name}"[:_NAME_LIMIT]
-        # A suffix must not push a name that fits Android's limit past it, or any name past ours.
+
         limit = _ANDROID_NAME_LIMIT if len(name) <= _ANDROID_NAME_LIMIT else _NAME_LIMIT
         candidate, suffix = name, 1
-        # Windows and macOS extract "A.conf" and "a.conf" (and NFC/NFD forms of one name) to one file.
+
         while (key := unicodedata.normalize("NFC", candidate.casefold())) in used_names:
             suffix += 1
             tail = f"-{suffix}"

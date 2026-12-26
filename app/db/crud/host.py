@@ -27,32 +27,32 @@ async def upsert_inbounds(db: AsyncSession, inbound_tags: list[str]) -> dict[str
     if not inbound_tags:
         return {}
 
-    # Remove duplicates while preserving order
+
     unique_tags = list(dict.fromkeys(inbound_tags))
 
     dialect = db.bind.dialect.name
 
-    # Build upsert statement based on dialect
+
     if dialect == "postgresql":
         stmt = pg_insert(ProxyInbound).values(tag=bindparam("tag"))
         stmt = stmt.on_conflict_do_nothing(index_elements=["tag"])
     elif dialect == "mysql":
         stmt = mysql_insert(ProxyInbound).values(tag=bindparam("tag"))
         stmt = stmt.on_duplicate_key_update(tag=ProxyInbound.tag)
-    else:  # SQLite
+    else:
         stmt = insert(ProxyInbound).values(tag=bindparam("tag")).prefix_with("OR IGNORE")
 
-    # Execute upsert for all tags
+
     params = [{"tag": tag} for tag in unique_tags]
     await db.execute(stmt, params)
-    await db.flush()  # Flush to make inserted rows visible in this transaction
+    await db.flush()
 
-    # Now select all the inbounds we just upserted
+
     select_stmt = select(ProxyInbound).where(ProxyInbound.tag.in_(unique_tags))
     result = await db.execute(select_stmt)
     inbounds = result.scalars().all()
 
-    # Return as a mapping
+
     return {inbound.tag: inbound for inbound in inbounds}
 
 

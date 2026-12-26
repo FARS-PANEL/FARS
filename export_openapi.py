@@ -30,14 +30,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Force a role that mounts the API routes without requiring NATS. Must happen
-# before app/config import (which reads ROLE). Env var wins over .env.
+
+
 os.environ["ROLE"] = "all-in-one"
 
 REPO_ROOT = Path(__file__).resolve().parent
 DASHBOARD_DIR = REPO_ROOT / "dashboard"
 
-# Ensure the repo root is importable when invoked from another directory.
+
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
@@ -56,7 +56,7 @@ def export_schema(output: Path) -> None:
 
 
 def run_orval(schema_path: Path) -> None:
-    # orval reads input.target from process.env.OPENAPI_INPUT (see orval.config.ts).
+
     env = {**os.environ, "OPENAPI_INPUT": str(schema_path.resolve())}
     cmd = ["bun", "run", "gen:api"]
     print(f"Running orval: {' '.join(cmd)} (cwd={DASHBOARD_DIR})")

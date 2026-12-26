@@ -21,12 +21,12 @@ class RoleHWIDSettings(HWIDSettings):
 class PermissionScope(IntEnum):
     """Scope for user-resource permissions. Stored as int in JSON for efficiency."""
 
-    NONE = 0  # explicitly denied
-    OWN = 1  # only own users (user.admin_id == admin.id)
-    ALL = 2  # all users regardless of owner
+    NONE = 0
+    OWN = 1
+    ALL = 2
 
 
-# Action value: True = allowed (no scope), {"scope": N} = scoped, None/missing = denied
+
 RoleActionValue = bool | dict[str, PermissionScope | int]
 
 
@@ -203,7 +203,7 @@ class AdminRoleSimple(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-# --- List query ---
+
 
 
 class AdminRoleSortField(str, Enum):

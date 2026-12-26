@@ -137,7 +137,7 @@ async def test_failed_batch_stops_the_current_node(manager: NodeManager):
 
     assert exc_info.value.code == 500
     assert _batches(pg_node) == [WIREGUARD_START_BATCH_SIZE] * 3
-    # The half-populated backend is stopped so the next connect starts it cleanly.
+
     assert pg_node.calls[-1] == ("stop",)
 
 
@@ -249,8 +249,8 @@ async def test_lifecycle_change_preempts_batched_start(managed: NodeManager, lif
     # -4 makes connect_node skip: the preempting operation owns the node now.
     assert exc_info.value.code == -4
     assert _batches(pg_node) == [WIREGUARD_START_BATCH_SIZE] * 2
-    await _settle()  # removal stops the old backend in a background task
-    # The lifecycle operation stopped the old backend once; the preempted start did not.
+    await _settle()
+
     assert pg_node.calls.count(("stop",)) == 1
     if replacement is not None:
         assert replacement.calls == []
@@ -275,5 +275,5 @@ async def test_metadata_edit_waits_for_batched_start(managed: NodeManager):
 
     assert replacement is not pg_node
     assert sum(_batches(pg_node)) == len(users)
-    # A metadata-only edit swaps the bridge object without a remote Stop.
+
     assert ("stop",) not in pg_node.calls

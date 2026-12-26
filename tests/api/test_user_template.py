@@ -197,7 +197,7 @@ def test_user_template_delete(access_token):
         cleanup_groups(access_token, core, groups)
 
 
-# Tests for /api/user_templates/simple endpoint
+
 
 
 def test_get_user_templates_simple_basic(access_token):

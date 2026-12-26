@@ -157,7 +157,7 @@ class SubscriptionOperation(BaseOperation):
         user: UsersResponseWithInbounds, format_variables: dict, sub_settings: SubSettings
     ) -> str:
         """Format profile title with dynamic variables, falling back to default if needed."""
-        # Prefer admin's profile_title over subscription settings
+
         profile_title = (
             getattr(user.admin, "profile_title", None) if user.admin else None
         ) or sub_settings.profile_title
@@ -168,7 +168,7 @@ class SubscriptionOperation(BaseOperation):
         try:
             return profile_title.format_map(format_variables)
         except ValueError, KeyError:
-            # Invalid format string, return original title
+
             return profile_title
 
     @staticmethod
@@ -203,7 +203,7 @@ class SubscriptionOperation(BaseOperation):
         extension: str = "",
     ) -> dict:
         """Create response headers for subscription responses, including user subscription info."""
-        # Generate user subscription info
+
         user_info = {"upload": 0, "download": user.used_traffic, "total": 0, "expire": 0}
 
         if user.data_limit:
@@ -212,7 +212,7 @@ class SubscriptionOperation(BaseOperation):
         if user.expire:
             user_info["expire"] = int(user.expire.timestamp())
 
-        # Format profile title with dynamic variables
+
         custom_variables = get_effective_custom_variables(user, sub_settings.custom_variables)
         format_variables = setup_format_variables(user, sub_settings.custom_variables)
         format_variables.update({"url": request_url})
@@ -222,10 +222,10 @@ class SubscriptionOperation(BaseOperation):
         formatted_announce = SubscriptionOperation._format_announce(sub_settings, format_variables)
         formatted_announce_url = SubscriptionOperation._format_announce_url(sub_settings, format_variables)
 
-        # Prefer admin's support_url over subscription settings
+
         support_url = (getattr(user.admin, "support_url", None) if user.admin else None) or sub_settings.support_url
 
-        # Use 'inline' for browser viewing, 'attachment' for download
+
         disposition = "inline" if inline else "attachment"
 
         headers = {
@@ -332,7 +332,7 @@ class SubscriptionOperation(BaseOperation):
     @staticmethod
     def create_info_response_headers(user: UsersResponseWithInbounds, sub_settings: SubSettings) -> dict:
         """Create response headers for /info endpoint with only support-url, announce, and announce-url."""
-        # Prefer admin's support_url over subscription settings
+
         support_url = (getattr(user.admin, "support_url", None) if user.admin else None) or sub_settings.support_url
         custom_variables = get_effective_custom_variables(user, sub_settings.custom_variables)
         format_variables = setup_format_variables(user, sub_settings.custom_variables)
@@ -346,7 +346,7 @@ class SubscriptionOperation(BaseOperation):
             "announce-url": formatted_announce_url,
         }
 
-        # Only include headers that have values
+
         return {k: v for k, v in headers.items() if v}
 
     @staticmethod
@@ -366,7 +366,7 @@ class SubscriptionOperation(BaseOperation):
         return count
 
     async def fetch_config(self, user: UsersResponseWithInbounds, client_type: ConfigFormat) -> tuple[str | bytes, str]:
-        # Get client configuration
+
         config = client_config.get(client_type, {})
         sub_settings = await subscription_settings()
         randomize_order = sub_settings.randomize_order
@@ -390,7 +390,7 @@ class SubscriptionOperation(BaseOperation):
             async with GetDB() as db:
                 device_count = await get_user_hwid_count(db, user.id)
 
-        # Generate subscription content
+
         return (
             await generate_subscription(
                 user=user,
@@ -415,8 +415,8 @@ class SubscriptionOperation(BaseOperation):
         if effective_hwid_conf is None or not effective_hwid_conf.enabled:
             return False
 
-        # An explicit hwid_limit of 0 opts the user out of HWID entirely, even under a
-        # forced global/role policy. None is distinct: it falls back to forced/fallback.
+
+
         if user_hwid_limit == 0:
             return False
 
@@ -468,11 +468,11 @@ class SubscriptionOperation(BaseOperation):
         global_hwid_conf: HWIDSettings = await hwid_settings()
         effective_hwid_conf = resolve_effective_hwid_settings(global_hwid_conf, role_hwid_settings)
 
-        # Registration is gated on the master "enabled" switch only: whenever HWID is
-        # enabled we record/refresh the device on any request that carries an X-HWID,
-        # independent of forced/limit. `forced` only controls whether the header is
-        # required; `limit` only caps the number of distinct devices. An explicit
-        # hwid_limit of 0 opts the user out entirely.
+
+
+
+
+
         if effective_hwid_conf is None or not effective_hwid_conf.enabled or user_hwid_limit == 0:
             return
 
@@ -577,7 +577,7 @@ class SubscriptionOperation(BaseOperation):
                 )
             )
         else:
-            # Reject unsupported clients before registering the HWID, so they never use up a device slot
+
             client_type = matched_rule.target if matched_rule else None
             if client_type == ConfigFormat.block or not client_type:
                 await self.raise_error(message="Client not supported", code=406)
@@ -593,12 +593,12 @@ class SubscriptionOperation(BaseOperation):
                 user=user,
             )
 
-            # Update user subscription info
+
             await user_sub_update(db, db_user.id, user_agent, ip=ip, hwid=x_hwid)
             with phase("subscription.render"):
                 conf, media_type = await self.fetch_config(user, client_type)
 
-            # If disable_sub_template is True and it's a browser request, use inline to view instead of download
+
             inline_view = sub_settings.disable_sub_template and is_browser_request
             response_headers = self.create_response_headers(
                 user,
@@ -635,7 +635,7 @@ class SubscriptionOperation(BaseOperation):
                     client_config.get(client_type, {}).get("as_base64", False),
                 )
 
-        # Create response with appropriate headers
+
         return Response(content=conf, media_type=media_type, headers=response_headers)
 
     async def get_format_variables(self, user: UsersResponseWithInbounds) -> dict:
@@ -730,7 +730,7 @@ class SubscriptionOperation(BaseOperation):
                 client_config.get(client_type, {}).get("as_base64", False),
             )
 
-        # Create response headers
+
         return Response(content=conf, media_type=media_type, headers=response_headers)
 
     def _build_subscription_body_payload(
@@ -930,7 +930,7 @@ class SubscriptionOperation(BaseOperation):
             if client_type == ConfigFormat.block or not client_type:
                 await self.raise_error(message="Client not supported", code=406)
 
-            # If disable_sub_template is True and it's a browser request, use inline to view instead of download
+
             inline_view = sub_settings.disable_sub_template and is_browser_request
             response_headers = self.create_response_headers(
                 user,

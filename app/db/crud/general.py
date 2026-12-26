@@ -47,7 +47,7 @@ def _build_trunc_expression(
     """
     dialect = db.bind.dialect.name
 
-    # Extract timezone offset from start parameter
+
     tz_offset_str = None
     tz_offset_minutes = None
 
@@ -58,40 +58,40 @@ def _build_trunc_expression(
             hours, remainder = divmod(abs(total_seconds), 3600)
             minutes = remainder // 60
             sign = "+" if total_seconds >= 0 else "-"
-            # Format as +HH:MM or -HH:MM for PostgreSQL/MySQL
+
             tz_offset_str = f"{sign}{hours:02d}:{minutes:02d}"
-            # Format as minutes for SQLite
+
             tz_offset_minutes = total_seconds // 60
 
     if dialect == "postgresql":
         if tz_offset_str:
-            # Step 1: Treat column as UTC timestamp (converts timestamp -> timestamptz)
+
             utc_column = func.timezone("UTC", column)
-            # Step 2: Convert to target timezone (converts timestamptz -> timestamp in target tz)
+
             adjusted_column = func.timezone(tz_offset_str, utc_column)
-            # Step 3: Truncate in target timezone (stays as timestamp)
+
             truncated = func.date_trunc(period.value, adjusted_column)
-            # Return the truncated timestamp (naive, representing wall-clock time in target tz)
+
             return truncated
         else:
-            # No timezone specified, truncate as UTC
+
             return func.date_trunc(period.value, column)
 
     elif dialect == "mysql":
         if tz_offset_str:
-            # Convert from UTC (+00:00) to target timezone
+
             adjusted_column = func.convert_tz(column, "+00:00", tz_offset_str)
-            # DATE_FORMAT returns string representing wall-clock time in target timezone
+
             return func.date_format(adjusted_column, MYSQL_FORMATS[period])
         else:
             return func.date_format(column, MYSQL_FORMATS[period])
 
     elif dialect == "sqlite":
         if tz_offset_minutes is not None:
-            # Apply timezone offset modifier, then format
+
             tz_modifier = f"{tz_offset_minutes:+d} minutes"
             adjusted_column = func.datetime(column, tz_modifier)
-            # strftime returns string representing wall-clock time in target timezone
+
             return func.strftime(SQLITE_FORMATS[period], adjusted_column)
         else:
             return func.strftime(SQLITE_FORMATS[period], column)
@@ -128,27 +128,27 @@ def _get_next_period_boundary(dt: datetime, period: Period) -> datetime:
         datetime(2026, 5, 9, 14, 0, 0, tzinfo=tehran_tz)
     """
     if period == Period.minute:
-        # If any seconds/microseconds, round up to next minute
+
         if dt.second > 0 or dt.microsecond > 0:
             return dt.replace(second=0, microsecond=0) + timedelta(minutes=1)
         return dt.replace(second=0, microsecond=0)
 
     elif period == Period.hour:
-        # If any minutes/seconds/microseconds, round up to next hour
+
         if dt.minute > 0 or dt.second > 0 or dt.microsecond > 0:
             return dt.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
         return dt.replace(minute=0, second=0, microsecond=0)
 
     elif period == Period.day:
-        # If any hours/minutes/seconds/microseconds, round up to next day
+
         if dt.hour > 0 or dt.minute > 0 or dt.second > 0 or dt.microsecond > 0:
             return dt.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
         return dt.replace(hour=0, minute=0, second=0, microsecond=0)
 
     elif period == Period.month:
-        # If not on first day or any time component, round up to next month
+
         if dt.day > 1 or dt.hour > 0 or dt.minute > 0 or dt.second > 0 or dt.microsecond > 0:
-            # Go to first of next month
+
             if dt.month == 12:
                 return datetime(dt.year + 1, 1, 1, 0, 0, 0, tzinfo=dt.tzinfo)
             else:
@@ -191,12 +191,12 @@ def attach_timezone_to_period_start(row_dict: dict, target_tz, dialect: str | No
 
     period_start = row_dict["period_start"]
 
-    # If it's a string (SQLite or MySQL), parse it to datetime first
+
     if isinstance(period_start, str):
-        # Remove any timezone suffix and parse
+
         clean_str = period_start.replace("Z", "").replace("+00:00", "").strip()
         try:
-            # Try parsing with various formats
+
             for fmt in [
                 "%Y-%m-%d %H:%M:%S",
                 "%Y-%m-%d %H:%M:00",
@@ -211,27 +211,27 @@ def attach_timezone_to_period_start(row_dict: dict, target_tz, dialect: str | No
                 except ValueError:
                     continue
             else:
-                # Fallback to fromisoformat
+
                 period_start = datetime.fromisoformat(clean_str)
         except ValueError, AttributeError:
-            # If parsing fails, leave as is
+
             return
 
-    # If period_start is already timezone-aware, we MUST replace the timezone, NOT convert it.
-    # Why? Because _build_trunc_expression returns a timestamp representing "Wall Clock Time"
-    # in the target timezone.
-    #
-    # Example: 00:00 Tehran time.
-    # Postgres SQL returns: 2026-02-10 00:00:00 (timestamp without time zone)
-    #
-    # However, some drivers/configurations might return this as a timezone-aware datetime (e.g. UTC).
-    # If the driver returns "2026-02-10 00:00:00+00:00" (claiming it's midnight UTC),
-    # using .astimezone(tehran_tz) would convert it to "03:30:00+03:30".
-    #
-    # But we KNOW the numerical value "00:00:00" is ALREADY the correct wall clock time.
-    # So we must discard the driver's timezone assumption and stamp it with the correct timezone.
+
+
+
+
+
+
+
+
+
+
+
+
+
     if isinstance(period_start, datetime):
-        # Always replace, never convert
+
         period_start = period_start.replace(tzinfo=target_tz)
 
         row_dict["period_start"] = period_start
@@ -259,13 +259,13 @@ def to_utc_for_filter(dt: datetime | None) -> datetime | None:
     if dt is None:
         return None
 
-    # Convert to UTC
+
     if dt.tzinfo is not None:
         utc_dt = dt.astimezone(UTC)
-        # Return as naive datetime (remove tzinfo) for database comparison
+
         return utc_dt.replace(tzinfo=None)
 
-    # Already naive, assume it's UTC
+
     return dt
 
 

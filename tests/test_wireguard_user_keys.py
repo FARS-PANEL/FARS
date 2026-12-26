@@ -58,8 +58,8 @@ def test_public_key_that_does_not_match_private_key_is_rejected():
 
 def test_stored_keys_still_load_for_responses():
     _, public_key = generate_wireguard_keypair()
-    # Responses validate stored rows through ProxyTable: an old non-canonical key is shown canonical,
-    # and a value accepted before keys were checked must not break loading the user.
+
+
     assert ProxyTable.model_validate(
         {"wireguard": {"public_key": _non_canonical(public_key)}}
     ).wireguard.public_key == (public_key)

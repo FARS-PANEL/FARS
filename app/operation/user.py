@@ -378,7 +378,7 @@ class UserOperation(BaseOperation):
                 )
 
         for user_to_create in users_to_create:
-            # peer IPs are never taken from input; the subnet pool assigns them at creation
+
             user_to_create.proxy_settings.wireguard.peer_ips = []
             user_to_create.proxy_settings = await self._prepare_user_proxy_settings(
                 db,
@@ -404,7 +404,7 @@ class UserOperation(BaseOperation):
 
         try:
             db_users = await create_users_bulk(db, users_to_create, groups, db_admin, commit=commit)
-        except ValueError as exc:  # WireGuard subnet exhausted
+        except ValueError as exc:
             await self.raise_error(message=str(exc), code=400, db=db)
         if not commit:
             for user in db_users:
@@ -689,7 +689,7 @@ class UserOperation(BaseOperation):
 
         all_groups = await self.validate_all_groups(db, new_user, admin)
         db_admin = await get_admin(db, admin.username, load_users=False, load_usage_logs=False)
-        # peer IPs are never taken from input; the subnet pool assigns them at creation
+
         new_user.proxy_settings.wireguard.peer_ips = []
         new_user.proxy_settings = await self._prepare_user_proxy_settings(db, all_groups, new_user.proxy_settings)
 
@@ -697,7 +697,7 @@ class UserOperation(BaseOperation):
             db_user = await create_user(db, new_user, all_groups, db_admin)
         except IntegrityError:
             await self.raise_error(message="User already exists", code=409, db=db)
-        except ValueError as exc:  # WireGuard subnet exhausted
+        except ValueError as exc:
             await self.raise_error(message=str(exc), code=400, db=db)
 
         user = await self.update_user(db_user)
@@ -828,7 +828,7 @@ class UserOperation(BaseOperation):
             else ProxyTable.model_validate(current_proxy_settings_data)
         )
 
-        # peer IPs are pool-managed: whatever the client sent, keep the stored allocation
+
         proxy_settings_to_prepare.wireguard.peer_ips = list(current_proxy_settings.wireguard.peer_ips or [])
 
         prepared_proxy_settings = await self._prepare_user_proxy_settings(
@@ -859,11 +859,11 @@ class UserOperation(BaseOperation):
         self._apply_explicit_null_hwid_limit(db_user, modified_user)
         try:
             db_user = await crud_modify_user(db, db_user, modified_user, groups=validated_groups)
-        except ValueError as exc:  # WireGuard subnet exhausted
+        except ValueError as exc:
             await self.raise_error(message=str(exc), code=400, db=db)
         if await node_payload_signature(db_user) == before:
-            # Nothing a node receives changed (credentials, inbounds from
-            # enabled groups, status incl. implicit flips): no fan-out to nodes.
+
+
             user = await self.validate_user(db_user)
         else:
             user = await self.update_user(db_user)
@@ -896,7 +896,7 @@ class UserOperation(BaseOperation):
         if db_user.status != new_status:
             changed_at = dt.now(UTC)
             if new_status == UserStatus.on_hold:
-                # Back on hold: like an edit, it makes earlier traffic not count as coming online.
+
                 db_user.edit_at = changed_at
             db_user.status = new_status
             db_user.last_status_change = changed_at
@@ -929,7 +929,7 @@ class UserOperation(BaseOperation):
 
         from app import history as audit
         saved = await audit.capture(db, db_user.id)
-        # Canonical node payload before anything is prepared or written.
+
         before = await node_payload_signature(db_user)
         validated_groups = await self._prepare_modified_user(
             db, db_user, modified_user, admin, skip_role_limits=skip_role_limits
@@ -1024,7 +1024,7 @@ class UserOperation(BaseOperation):
 
         ids_list = list(user_ids)
 
-        # Replicate the scope filter that get_validated_user_by_id applies per-user.
+
         scope_admin_id = get_scope_admin_id(admin, "users", scope_action)
         query = UserListQuery(
             ids=ids_list,
@@ -1039,7 +1039,7 @@ class UserOperation(BaseOperation):
             load_lifetime_used_traffic=not load_usage_logs,
         )
 
-        # Verify every requested ID was found (mirrors the 404 in get_validated_user_by_id)
+
         found_ids = {user.id for user in users}
         missing = set(ids_list) - found_ids
         if missing:
@@ -1264,7 +1264,7 @@ class UserOperation(BaseOperation):
                     continue
                 original_statuses[db_user.id] = db_user.status
                 if new_status == UserStatus.on_hold:
-                    # Back on hold: like an edit, it makes earlier traffic not count as coming online.
+
                     db_user.edit_at = changed_at
                 db_user.status = new_status
                 db_user.last_status_change = changed_at
@@ -1321,7 +1321,7 @@ class UserOperation(BaseOperation):
         """Reset all users data usage — requires scope=all, resets every user."""
         await reset_all_users_data_usage(
             db=db,
-            admin=None,  # None = all admins, not filtered by owner
+            admin=None,
             clean_chart_data=(await general_settings()).usage.reset_usage_clean_chart_data,
         )
 
@@ -1501,8 +1501,8 @@ class UserOperation(BaseOperation):
         query: UserListQuery,
     ) -> UsersResponse:
         """Get all users"""
-        # Routes gate this on users.read, but the Telegram inline search calls it directly, and a
-        # missing users.read would otherwise resolve to an unrestricted scope below.
+
+
         try:
             enforce_permission(admin, "users", "read")
         except PermissionDenied as exc:
@@ -1511,8 +1511,8 @@ class UserOperation(BaseOperation):
         if scope_admin_id is not None:
             query = query.model_copy(update={"owner": [admin.username], "admin_ids": None})
 
-        # Device counts are HWID data: without hwids.read they are not loaded and the sort is
-        # ignored, the same way node filters are ignored without nodes.stats.
+
+
         can_read_hwids = _has_permission(admin, "hwids", "read")
         if not can_read_hwids and any(option.field == UserSortField.hwid_count for option in query.sort):
             query = query.model_copy(
@@ -1553,14 +1553,14 @@ class UserOperation(BaseOperation):
             else await get_admin(db, admin.username, load_users=False, load_usage_logs=False)
         )
 
-        # Call CRUD function
+
         rows, total = await get_users_simple(
             db=db,
             query=query,
             admin=admin_filter,
         )
 
-        # Convert tuples to Pydantic models
+
         users = [UserSimple(id=row[0], username=row[1]) for row in rows]
 
         return UsersSimpleResponse(users=users, total=total)
@@ -1704,7 +1704,7 @@ class UserOperation(BaseOperation):
             dry_run=query.dry_run,
         )
         if not query.dry_run:
-            # Active and on_hold users are still on the nodes (the inactive target includes them).
+
             await sync_remove_users(node_users)
             await self.remove_users_logger(users=username_list, by=admin.username)
 
@@ -1785,7 +1785,7 @@ class UserOperation(BaseOperation):
 
         new_user = self._build_user_create_from_template(user_template, new_template_user)
 
-        # Template defines data_limit/expire/etc — only check max_users
+
         await self._enforce_user_limits(
             db,
             admin,
@@ -1956,10 +1956,10 @@ class UserOperation(BaseOperation):
         modified_user_ids: list[int] = []
         try:
             if user_template.reset_usages:
-                # The modify below allocates WireGuard IPs, which locks the pool rows before user rows everywhere
-                # else: take them before the reset locks the users, or a concurrent modify can deadlock with us
+
+
                 await ensure_wireguard_subnet_pools(db)
-                # One set-based reset for all users; it reloads them, so each one below is edited from fresh state
+
                 await bulk_reset_user_data_usage(
                     db,
                     [db_user for db_user, *_ in prepared_updates],
@@ -2170,9 +2170,9 @@ class UserOperation(BaseOperation):
             user_id=resolved_user_id,
             admin_id=resolved_admin_id,
         )
-        # The period rows already contain every update in the requested range,
-        # so derive pie totals from them instead of scanning the same history a
-        # second time solely for totals.
+
+
+
         agent_totals: Counter[str] = Counter()
         for row in agent_stats:
             agent_totals[row.get("agent") or ""] += int(row.get("count") or 0)

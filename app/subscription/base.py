@@ -133,25 +133,25 @@ class BaseSubscription:
         - aes-256-gcm and chacha20-poly1305: 32 bytes key (44 chars in base64)
         """
         try:
-            # Check if it's already a valid base64 string
+
             decoded_bytes = base64.b64decode(password)
-            # Check if length is appropriate
+
             if ("aes-128-gcm" in method and len(decoded_bytes) == 16) or (
                 ("aes-256-gcm" in method or "chacha20-poly1305" in method) and len(decoded_bytes) == 32
             ):
-                # Already correct length
+
                 return password
         except Exception:
-            # Not a valid base64 string
+
             pass
 
-        # Hash the password to get a consistent byte array
+
         hash_bytes = hashlib.sha256(password.encode("utf-8")).digest()
 
         if "aes-128-gcm" in method:
-            key_bytes = hash_bytes[:16]  # First 16 bytes for AES-128
+            key_bytes = hash_bytes[:16]
         else:
-            key_bytes = hash_bytes[:32]  # First 32 bytes for AES-256 or ChaCha20
+            key_bytes = hash_bytes[:32]
 
         return base64.b64encode(key_bytes).decode("ascii")
 
@@ -206,7 +206,7 @@ class BaseSubscription:
         if finalmask is None:
             finalmask = {}
         obfs_password = ""
-        # A core config may hold explicit nulls, so read optional sections with "or"
+
         quic_params: dict = finalmask.get("quicParams") or {}
         if udp := finalmask.get("udp"):
             for i in udp:

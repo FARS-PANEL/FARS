@@ -51,7 +51,7 @@ async def test_reservations_hold_capacity_until_acked():
     await queue.enqueue({"n": 1})
     delivery = await queue.dequeue(timeout=0.01)
     assert delivery is not None and delivery.data == {"n": 1}
-    # The in-flight item still occupies its slot, so a retry never needs a free one.
+
     with pytest.raises(asyncio.QueueFull):
         await queue.enqueue({"n": 2})
     await delivery.ack()
@@ -66,7 +66,7 @@ async def test_unsettled_delivery_is_released_back_to_the_queue():
         assert delivery.data == {"n": 1}
     assert delivery.settled
     assert queue._count == 1
-    assert await queue.dequeue(timeout=0.01) is None  # released with the default 1 s delay
+    assert await queue.dequeue(timeout=0.01) is None
 
 
 async def test_delayed_item_does_not_block_ready_items(clock):
@@ -117,8 +117,8 @@ async def test_retry_replaces_the_item_and_returns_retry_budget_on_ack(clock):
 
 async def test_prepare_rejects_when_retry_budget_is_exhausted():
     item = {"n": 1}
-    # Retry metadata has its own budget of max_bytes, and the first reservation
-    # always includes RETRY_METADATA_RESERVE extra bytes.
+
+
     queue = InMemoryNotificationQueue(max_bytes=RETRY_METADATA_RESERVE - 1)
     await queue.enqueue(item)
     delivery = await queue.dequeue(timeout=0.01)

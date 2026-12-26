@@ -57,7 +57,7 @@ async def maker(monkeypatch):
         await conn.run_sync(Base.metadata.create_all)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     monkeypatch.setattr(node_sync, "GetDB", lambda: _Session(factory))
-    # A reader bound to this test's loop, and the panel's refresh handler (other tests reset it).
+
     monkeypatch.setattr(node_sync, "_current_state", node_sync.CurrentStateReader())
     monkeypatch.setattr(bridge_module, "_refresh_handler", node_sync.refresh_node_users)
     yield factory
@@ -189,7 +189,7 @@ async def test_deleted_user_removal_keeps_the_queued_credentials_on_the_wire(mak
         await db.execute(delete(User).where(User.id == user_id))
         await db.commit()
 
-    # What remove_user() enqueues after the delete commits: stored credentials, no inbounds.
+
     delivered = await _deliver(monkeypatch, node_sync._serialize_user_for_node(user_id, settings))
     assert delivered.email == str(user_id)
     assert list(delivered.inbounds) == []
@@ -205,7 +205,7 @@ async def test_deleted_user_with_a_stale_queued_add_is_still_removed(maker, monk
         await db.commit()
     assert list(stale_add.inbounds) == ["wg0"]
 
-    # An older edit's payload queued after the removal must not re-add the user.
+
     delivered = await _deliver(monkeypatch, stale_add)
     assert list(delivered.inbounds) == []
     assert wireguard(delivered) == (PUBLIC_KEY, PEER_IPS)
@@ -244,7 +244,7 @@ async def test_on_hold_timeout_delete_is_removed_even_if_delivered_before_its_co
     delete_users = review_users.remove_users
 
     async def slow_delete(db, db_users):
-        # The node delivers the queued removal while the row is still on hold.
+
         await wait_until(lambda: seen)
         await delete_users(db, db_users)
 
@@ -254,7 +254,7 @@ async def test_on_hold_timeout_delete_is_removed_even_if_delivered_before_its_co
         async with maker() as db:
             db_user = (await db.execute(select(User).where(User.id == user_id))).scalar_one()
             await review_users.remove_on_hold_users(db, [db_user])
-        assert list(seen[0].inbounds) == ["wg0"]  # read before the deletion committed
+        assert list(seen[0].inbounds) == ["wg0"]
         await wait_until(lambda: not seen[-1].inbounds, timeout=3)
         assert wireguard(seen[-1]) == (PUBLIC_KEY, PEER_IPS)
     finally:
@@ -275,7 +275,7 @@ async def test_removal_keeps_the_queued_wireguard_identity_when_the_stored_one_i
         await db.commit()
         db_user = (await db.execute(select(User).where(User.id == user_id))).scalar_one()
         queued = await serialize_user(db_user)
-        # The WireGuard settings change before the queued removal is delivered; VLESS stays.
+
         settings = {"vless": dict(db_user.proxy_settings["vless"])}
         if wireguard_now is not None:
             settings["wireguard"] = wireguard_now
@@ -284,6 +284,6 @@ async def test_removal_keeps_the_queued_wireguard_identity_when_the_stored_one_i
 
     delivered = await _deliver(monkeypatch, queued)
     assert list(delivered.inbounds) == []
-    # The node can only find the peer by the identity it was added with.
+
     assert wireguard(delivered) == (PUBLIC_KEY, PEER_IPS)
     assert delivered.proxies.vless.id == settings["vless"]["id"]

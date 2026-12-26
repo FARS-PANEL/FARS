@@ -13,13 +13,13 @@ from app.utils.logger import get_logger
 
 logger = get_logger("usage-rollup")
 
-# Bucket transactions per table and run; a large first run drains over several hourly runs
+
 ROLLUP_MAX_BUCKETS_PER_TABLE = 2000
-# Work per hourly run and the pause between buckets: a large first catch-up spreads over days at a low load
-# instead of keeping the database busy for hours (measured on 100k users: about an hour of slower charts)
+
+
 ROLLUP_MAX_SECONDS_PER_RUN = 120
 ROLLUP_PAUSE_SECONDS = 0.2
-# Rows this recent are never merged: the PostgreSQL user usage buffer and late flushes stay far below it
+
 ROLLUP_MIN_AGE = timedelta(days=1)
 
 HOUR = timedelta(hours=1)
@@ -27,7 +27,7 @@ HALF_DAY = timedelta(hours=12)
 DAY = timedelta(days=1)
 LEVELS = (HOUR, HALF_DAY, DAY)
 
-# model, key columns, summed columns; the small tables first, so the large user table cannot use up their time
+
 ROLLUP_TABLES = (
     (NodeUsage, ("node_id",), ("uplink", "downlink")),
     (NodeOutboundUsage, ("node_id", "outbound_tag"), ("uplink", "downlink")),
@@ -66,7 +66,7 @@ def bucket_bounds(value: datetime, step: timedelta, tz: tzinfo = UTC) -> tuple[d
         start = datetime(local.year, local.month, local.day, tzinfo=tz)
     else:
         raise ValueError(f"Unsupported rollup step {step}")
-    # Aware arithmetic on a zone-attached datetime is wall-clock arithmetic
+
     return start.astimezone(UTC), (start + step).astimezone(UTC)
 
 
@@ -139,7 +139,7 @@ async def rollup_table(
     if cutoff > now - ROLLUP_MIN_AGE:
         raise RuntimeError("Usage rollup must not touch rows newer than one day")
     if deadline is not None and time.monotonic() >= deadline:
-        # Skip the timestamp scan too, so a used-up run starts no new queries
+
         result.budget_reached = True
         return result
 
@@ -159,14 +159,14 @@ async def rollup_table(
     result.rows_after = result.rows_before
 
     for day_start in sorted(days):
-        # Wall-clock day end, so a DST day stays one calendar day
+
         day_end = datetime(day_start.year, day_start.month, day_start.day, tzinfo=tz) + DAY
         target = _target_step(day_end.astimezone(UTC), now, levels)
         if target is None:
             continue
 
         day_timestamps = days[day_start]
-        # Cascade through the finer steps so each transaction stays small
+
         for step in LEVELS:
             if step > target:
                 break
@@ -189,7 +189,7 @@ async def rollup_table(
                 result.rows_after += inserted - deleted
                 merged.add(start)
                 if pause:
-                    # Leave the database to the panel's own queries between buckets
+
                     await asyncio.sleep(pause)
             day_timestamps = merged
 

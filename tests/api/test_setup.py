@@ -11,9 +11,9 @@ from sqlalchemy import select
 from app.db.models import Admin, TempKey
 from tests.api import TestSession, client
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+
+
+
 
 
 def _make_temp_key(*, used: bool = False, expired: bool = False) -> str:
@@ -101,9 +101,9 @@ def _owner_usernames() -> list[str]:
     return asyncio.run(_fetch())
 
 
-# ---------------------------------------------------------------------------
-# POST /api/setup/owner — create owner
-# ---------------------------------------------------------------------------
+
+
+
 
 
 def test_create_owner_success():
@@ -117,7 +117,7 @@ def test_create_owner_success():
         assert response.status_code == status.HTTP_201_CREATED
         data = response.json()
         assert data["username"] == "owner_user"
-        # Owner role has is_owner=True in the role object
+
         assert data["role"]["is_owner"] is True
     finally:
         _delete_owner()
@@ -128,14 +128,14 @@ def test_create_owner_already_exists_returns_409():
     key1 = _make_temp_key()
     key2 = _make_temp_key()
     try:
-        # Create the owner first
+
         r1 = client.post(
             "/api/setup/owner",
             json={"key": key1, "username": "owner_first", "password": "OwnerPass#12ab"},
         )
         assert r1.status_code == status.HTTP_201_CREATED
 
-        # Try to create again
+
         r2 = client.post(
             "/api/setup/owner",
             json={"key": key2, "username": "owner_second", "password": "OwnerPass#12ab"},
@@ -145,9 +145,9 @@ def test_create_owner_already_exists_returns_409():
         _delete_owner()
 
 
-# ---------------------------------------------------------------------------
-# PATCH /api/setup/owner — reset owner password
-# ---------------------------------------------------------------------------
+
+
+
 
 
 def test_create_owner_weak_password_returns_422():
@@ -167,14 +167,14 @@ def test_reset_owner_password_success():
     create_key = _make_temp_key()
     reset_key = _make_temp_key()
     try:
-        # Create owner first
+
         r1 = client.post(
             "/api/setup/owner",
             json={"key": create_key, "username": "owner_reset", "password": "OwnerPass#12ab"},
         )
         assert r1.status_code == status.HTTP_201_CREATED
 
-        # Reset password
+
         r2 = client.patch(
             "/api/setup/owner",
             json={"key": reset_key, "password": "NewOwnerPass#34cd"},
@@ -189,7 +189,7 @@ def test_reset_owner_password_success():
 def test_reset_owner_password_no_owner_returns_404():
     """Resetting password when no owner exists returns 404."""
     key = _make_temp_key()
-    _delete_owner()  # ensure no owner
+    _delete_owner()
 
     response = client.patch(
         "/api/setup/owner",
@@ -198,9 +198,9 @@ def test_reset_owner_password_no_owner_returns_404():
     assert response.status_code == status.HTTP_404_NOT_FOUND
 
 
-# ---------------------------------------------------------------------------
-# DELETE /api/setup/owner — delete owner
-# ---------------------------------------------------------------------------
+
+
+
 
 
 def test_reset_owner_weak_password_returns_422():
@@ -229,14 +229,14 @@ def test_delete_owner_success():
     create_key = _make_temp_key()
     delete_key = _make_temp_key()
     try:
-        # Create owner first
+
         r1 = client.post(
             "/api/setup/owner",
             json={"key": create_key, "username": "owner_del", "password": "OwnerPass#12ab"},
         )
         assert r1.status_code == status.HTTP_201_CREATED
 
-        # Delete owner
+
         r2 = client.request(
             "DELETE",
             "/api/setup/owner",
@@ -251,7 +251,7 @@ def test_delete_owner_success():
 def test_delete_owner_no_owner_returns_404():
     """Deleting owner when none exists returns 404."""
     key = _make_temp_key()
-    _delete_owner()  # ensure no owner
+    _delete_owner()
 
     response = client.request(
         "DELETE",
@@ -261,9 +261,9 @@ def test_delete_owner_no_owner_returns_404():
     assert response.status_code == status.HTTP_404_NOT_FOUND
 
 
-# ---------------------------------------------------------------------------
-# Key validation — shared across all three endpoints
-# ---------------------------------------------------------------------------
+
+
+
 
 
 def test_expired_key_returns_410_on_create():
@@ -359,9 +359,9 @@ def test_invalid_key_returns_400_on_delete():
     assert response.status_code == status.HTTP_400_BAD_REQUEST
 
 
-# ---------------------------------------------------------------------------
-# Key is consumed after successful operation
-# ---------------------------------------------------------------------------
+
+
+
 
 
 def test_key_is_consumed_after_create():
@@ -374,7 +374,7 @@ def test_key_is_consumed_after_create():
         )
         assert r.status_code == status.HTTP_201_CREATED
 
-        # Trying to use the same key again should return 410
+
         r2 = client.patch(
             "/api/setup/owner",
             json={"key": key, "password": "AnotherPass#56ef"},
@@ -385,9 +385,9 @@ def test_key_is_consumed_after_create():
         _delete_owner()
 
 
-# ---------------------------------------------------------------------------
-# POST /api/setup/owner/upgrade — upgrade existing admin to owner
-# ---------------------------------------------------------------------------
+
+
+
 
 
 def test_upgrade_owner_rejects_when_owner_exists():

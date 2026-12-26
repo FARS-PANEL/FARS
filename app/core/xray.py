@@ -36,8 +36,8 @@ def xray_wireguard_allocatable_addresses(tag: str, addresses) -> list[str]:
     WireGuard allocation pools share this rule so they agree on managed inbounds.
     """
     if addresses is None or addresses == []:
-        # Xray treats a missing/null address as its built-in default interface
-        # addresses. An empty list also provides no pool for client allocation.
+
+
         return []
     if not isinstance(addresses, list):
         raise ValueError(f"{tag} managed WireGuard inbound needs address CIDRs for client allocation")  # noqa: TRY004
@@ -49,9 +49,9 @@ def xray_wireguard_allocatable_addresses(tag: str, addresses) -> list[str]:
             raise ValueError(f"{tag} WireGuard address must contain valid IP addresses or CIDRs") from exc
         if not isinstance(address, str):
             raise ValueError(f"{tag} WireGuard address must contain valid IP addresses or CIDRs")  # noqa: TRY004
-        # Xray accepts either a bare IP or a CIDR here. FARS PANEL can only
-        # manage peers when an address supplies a subnet with room to allocate
-        # client IPs; valid host addresses and /32-/128 routes remain unmanaged.
+
+
+
         if "/" in address and iface.network.num_addresses >= 4:
             allocatable_addresses.append(str(iface))
     return allocatable_addresses
@@ -69,13 +69,13 @@ class XRayConfig(dict):
         if config is None:
             config = {}
         if isinstance(config, str):
-            # considering string as json
+
             config = commentjson.loads(config)
 
         if isinstance(config, dict):
             config = deepcopy(config)
 
-        # Billing metadata belongs to the panel, not the Xray configuration.
+
         if isinstance(config, dict) and isinstance(config.get("inbounds"), list):
             for inbound in config["inbounds"]:
                 if isinstance(inbound, dict):
@@ -99,7 +99,7 @@ class XRayConfig(dict):
         self._processed_tls_sans: dict[int, list[str]] = {}
         self._protocols: frozenset[ProxyProtocol] = frozenset()
 
-        # Registery pattern for network handlers, making it easy to add support for new network types in the future
+
         self.network_handlers = {
             "tcp": self._handle_tcp_raw_settings,
             "raw": self._handle_tcp_raw_settings,
@@ -228,8 +228,8 @@ class XRayConfig(dict):
         settings["fp"] = tls_settings.get("fingerprint", "chrome")
         if sni := tls_settings.get("serverName"):
             settings["sni"].append(str(sni))
-        # The same real tlsSettings object can arrive from several passes (the parent and its fallback children).
-        # Do not read the files again: reuse the SANs collected on the first pass.
+
+
         cache_key = id(tls_settings)
         if cache_key in self._processed_tls_sans:
             settings["sni"].extend(self._processed_tls_sans[cache_key])
@@ -238,7 +238,7 @@ class XRayConfig(dict):
         for certificate in tls_settings.get("certificates", []):
             serve_on_node = certificate.pop("serveOnNode", False)
             if serve_on_node:
-                # prevent error on parse by xray core
+
                 continue
             if certificate.get("certificateFile", None):
                 with open(certificate["certificateFile"], "rb") as file:
@@ -288,7 +288,7 @@ class XRayConfig(dict):
 
         try:
             settings["sids"] = tls_settings.get("shortIds")
-            settings["sids"][0]  # check if there is any shortIds
+            settings["sids"][0]
         except IndexError, TypeError:
             raise ValueError(f"You need to define at least one shortID in realitySettings of {inbound_tag}")
         try:
@@ -302,7 +302,7 @@ class XRayConfig(dict):
         verify_set = isinstance(mldsa65_verify, str) and bool(mldsa65_verify.strip())
 
         if seed_set or verify_set:
-            # Client pqv without a matching server seed causes silent REALITY auth failure.
+
             if verify_set and not seed_set:
                 raise ValueError(
                     f"mldsa65Verify is set without mldsa65Seed in realitySettings of {inbound_tag}. "
@@ -313,7 +313,7 @@ class XRayConfig(dict):
             if verify_set:
                 settings["mldsa65Verify"] = validate_mldsa65_verify(mldsa65_verify)
             else:
-                # Seed-only is valid (server signs; clients without pqv still connect).
+
                 settings["mldsa65Verify"] = None
         else:
             settings["mldsa65Verify"] = None
@@ -513,7 +513,7 @@ class XRayConfig(dict):
             settings["is_2022"] = True
             password = inbound_settings.get("password", "")
 
-            # Validate if password is a valid base64 string
+
             try:
                 base64.b64decode(password, validate=True)
                 settings["password"] = password
@@ -541,8 +541,8 @@ class XRayConfig(dict):
         secret = config.get("secretKey", "")
         if not isinstance(secret, str):
             raise TypeError(f"{tag} WireGuard secretKey must be a string")
-        # Xray accepts hexadecimal and standard/URL-safe base64 keys. Keep the
-        # original config intact; subscriptions use standard padded base64.
+
+
         try:
             if len(secret) == 64:
                 secret = base64.b64encode(bytes.fromhex(secret)).decode("ascii")
@@ -613,8 +613,8 @@ class XRayConfig(dict):
             return
 
         if inbound["protocol"] == "wireguard":
-            # Only inbounds that declare client subnets in settings.address are managed.
-            # Xray also accepts bare interface IPs, which do not provide an allocation pool.
+
+
             if "address" not in (inbound.get("settings") or {}):
                 return
             settings = self._read_wireguard_inbound(inbound)
@@ -626,7 +626,7 @@ class XRayConfig(dict):
 
         if not inbound.get("settings"):
             inbound["settings"] = {}
-        # MASQUE uses settings.users (email/pass) rather than settings.clients.
+
         if inbound["protocol"] != "masque" and not inbound["settings"].get("clients"):
             inbound["settings"]["clients"] = []
 
@@ -651,8 +651,8 @@ class XRayConfig(dict):
             method = stream.get("method")
             net = method if method else stream.get("network", "tcp")
             net_settings = stream.get(f"{net}Settings", {})
-            # MASQUE uses its own settings object while `method` selects its
-            # HTTP/2 or HTTP/3 mode.
+
+
             if inbound["protocol"] == "masque" and isinstance(stream.get("masqueSettings"), dict):
                 net = "masque"
                 net_settings = stream["masqueSettings"]
@@ -666,7 +666,7 @@ class XRayConfig(dict):
 
             if settings["is_fallback"] is True:
                 for fallback in settings["fallbacks"]:
-                    fallback_tag = f"{inbound['tag']}<=>{fallback['tag']}"  # Fake inbound tag
+                    fallback_tag = f"{inbound['tag']}<=>{fallback['tag']}"
                     if fallback_tag in self._inbounds_by_tag:
                         continue
                     try:

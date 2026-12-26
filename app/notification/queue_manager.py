@@ -20,7 +20,7 @@ class TelegramNotification(BaseModel):
     topic_id: int | None = Field(default=None)
     tries: int = Field(default=0, ge=0)
     send_at: float = Field(default=0, allow_inf_nan=False)
-    # Position in a rate-limited destination's schedule (see app.notification.client)
+
     slot: float | None = Field(default=None, allow_inf_nan=False)
 
 
@@ -32,7 +32,7 @@ class DiscordNotification(BaseModel):
     webhook: str
     tries: int = Field(default=0, ge=0)
     send_at: float = Field(default=0, allow_inf_nan=False)
-    # Position in a rate-limited destination's schedule (see app.notification.client)
+
     slot: float | None = Field(default=None, allow_inf_nan=False)
 
 
@@ -40,13 +40,13 @@ class WebhookNotification(BaseModel):
     """Model for Webhook notification queue items"""
 
     type: Literal["webhook"] = Field(default="webhook")
-    payload: dict  # the jsonable_encoder'd notification (what gets POSTed to webhook URLs)
+    payload: dict
     send_at: float = Field(allow_inf_nan=False)
     tries: int = Field(default=0, ge=0)
     pending_webhooks: list[str] | None = None
 
 
-# Telegram/Discord queue singleton
+
 queue_instance: NotificationQueue = (
     NatsNotificationQueue(
         stream_name=nats_settings.notification_stream,
@@ -58,7 +58,7 @@ queue_instance: NotificationQueue = (
 )
 
 
-# Webhook queue singleton
+
 webhook_queue_instance: NotificationQueue = (
     NatsNotificationQueue(
         stream_name=nats_settings.webhook_stream,
@@ -76,7 +76,7 @@ def get_queue() -> NotificationQueue:
 
 async def init_queue(queue: NotificationQueue):
     if isinstance(queue, NatsNotificationQueue):
-        # Only scheduler role (and all-in-one) actually dequeue and need the consumer
+
         await queue.initialize(create_consumer=runtime_settings.role.runs_scheduler)
 
 
@@ -104,7 +104,7 @@ async def shutdown_queue(queue: NotificationQueue):
             try:
                 await asyncio.wait_for(queue._nc.close(), timeout=3)
             except TimeoutError:
-                # Don't block shutdown if NATS is slow to close
+
                 pass
             except Exception:
                 pass
@@ -132,8 +132,8 @@ async def _enqueue(
     try:
         await queue.enqueue(notification.model_dump())
     except asyncio.QueueFull:
-        # Bounded queues reject new work instead of evicting queued work. Callers
-        # such as scheduled jobs must keep running, so drop and log instead.
+
+
         logger.warning("Notification queue is full, dropping a %s notification", notification.type)
 
 

@@ -9,7 +9,7 @@ from app.db.models import Settings
 from . import GetTestDB, TestSession, client
 
 
-# Disable caching for all tests
+
 def dummy_cached(*args, **kwargs):
     def wrapper(func):
         return func
@@ -27,8 +27,8 @@ def mock_db_session(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("app.operation.subscription.GetDB", GetTestDB)
     monkeypatch.setattr("app.subscription.client_templates.GetDB", GetTestDB)
     monkeypatch.setattr("app.subscription.sub_update_buffer.GetDB", GetTestDB)
-    # get_secret_key is cached, so through the app engine it would leave a pooled
-    # connection on a TestClient loop that is closed after the request.
+
+
     monkeypatch.setattr("app.utils.jwt.GetDB", GetTestDB)
     return db_session
 
@@ -475,7 +475,7 @@ def access_token() -> str:
 def disable_cache(monkeypatch: pytest.MonkeyPatch):
     def dummy_cached(*args, **kwargs):
         def wrapper(func):
-            return func  # bypass caching
+            return func
 
         return wrapper
 

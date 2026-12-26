@@ -111,7 +111,7 @@ def test_add_groups_to_users(access_token):
 
 
 def test_bulk_add_wireguard_group_allocates_existing_user_peer_ips(access_token):
-    # Users must belong to a group at create time; start with a non-WG group, then bulk-add WG.
+
     starter_core, starter_groups = setup_groups(access_token, 1)
     starter_group = starter_groups[0]
     users: list[dict] = []
@@ -307,13 +307,13 @@ def test_update_users_proxy_settings(access_token):
 
 
 def test_bulk_expire_with_range(access_token):
-    # Setup
+
     core = create_core(access_token)
     group = create_group(access_token, name=unique_name("bulk_range_group"))
 
-    # Create two users, both expired, but at different times
-    # User 1: expired 2 days ago
-    # User 2: expired 10 days ago
+
+
+
 
     now = dt.now(UTC).replace(microsecond=0)
     expire1 = now - td(days=2)
@@ -322,8 +322,8 @@ def test_bulk_expire_with_range(access_token):
     user1 = create_user(access_token, group_ids=[group["id"]], payload={"username": unique_name("exp_range1")})
     user2 = create_user(access_token, group_ids=[group["id"]], payload={"username": unique_name("exp_range2")})
 
-    # Manually set them to expired status by setting expire date in the past
-    # Note: the API might return slightly different formatted strings, so we use isoformat
+
+
     client.put(
         f"/api/user/{user1['username']}",
         headers={"Authorization": f"Bearer {access_token}"},
@@ -336,7 +336,7 @@ def test_bulk_expire_with_range(access_token):
     )
 
     try:
-        # Bulk modify expire for those expired between 1 and 3 days ago (should only target user1)
+
         expired_after = now - td(days=3)
         expired_before = now - td(days=1)
 
@@ -344,23 +344,23 @@ def test_bulk_expire_with_range(access_token):
             "/api/users/bulk/expire",
             headers={"Authorization": f"Bearer {access_token}"},
             json={
-                "amount": 3600,  # Add 1 hour
+                "amount": 3600,
                 "expire_after": expired_after.isoformat(),
                 "expire_before": expired_before.isoformat(),
             },
         )
         assert response.status_code == status.HTTP_200_OK
 
-        # Verify user1 was updated
+
         resp1 = client.get(f"/api/user/{user1['username']}", headers={"Authorization": f"Bearer {access_token}"})
         new_expire1 = dt.fromisoformat(resp1.json()["expire"])
-        # Should be approximately expire1 + 1 hour
+
         assert (new_expire1 - expire1).total_seconds() == 3600
 
-        # Verify user2 was NOT updated
+
         resp2 = client.get(f"/api/user/{user2['username']}", headers={"Authorization": f"Bearer {access_token}"})
         new_expire2 = dt.fromisoformat(resp2.json()["expire"])
-        # Should be exactly expire2 (or very close)
+
         assert abs((new_expire2 - expire2).total_seconds()) < 1
 
     finally:
@@ -742,7 +742,7 @@ def test_bulk_set_owner_moves_admin_traffic_only_for_changed_owners(access_token
         assert get_admin_used_traffic(old_owner["username"]) == 5 * gb
         assert get_admin_used_traffic(new_owner["username"]) == 6 * gb
 
-        # users[0] already belongs to new_owner: only users[1] moves, so only its traffic is added.
+
         bulk_set_owner([user["id"] for user in users], new_owner["username"])
         assert get_admin_used_traffic(old_owner["username"]) == 0
         assert get_admin_used_traffic(new_owner["username"]) == 11 * gb

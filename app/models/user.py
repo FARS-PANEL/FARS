@@ -60,7 +60,7 @@ class UserWithValidator(User):
     @field_validator("on_hold_expire_duration")
     @classmethod
     def validate_timeout(cls, v):
-        # Check if expire is 0 or None and timeout is not 0 or None
+
         if v in (0, None):
             return None
         return v
@@ -80,7 +80,7 @@ class UserWithValidator(User):
     @field_validator("proxy_settings")
     @classmethod
     def validate_wireguard_keys(cls, value: ProxyTable | None):
-        # Strict on input only: responses load stored rows through ProxyTable, which may hold keys saved before this.
+
         if value is not None:
             value.wireguard.check_input_keys()
         return value
@@ -88,7 +88,7 @@ class UserWithValidator(User):
     @field_validator("next_plan")
     @classmethod
     def validate_next_plan(cls, value: NextPlanModel | None):
-        # Bound on input only: responses reuse NextPlanModel and must still load rows stored before this check.
+
         expire = value.expire if value is not None else None
         if expire is not None and not 0 <= expire <= MAX_ON_HOLD_EXPIRE_DURATION_SECONDS:
             raise ValueError(f"next_plan expire must be between 0 and {MAX_ON_HOLD_EXPIRE_DURATION_SECONDS} seconds")
@@ -161,7 +161,7 @@ class UserResponse(UserNotificationResponse):
 
 
 class SubscriptionUserResponse(UserResponse):
-    # A shareable subscription token must not expose connection credentials in metadata.
+
     proxy_settings: ProxyTable = Field(default_factory=ProxyTable, exclude=True)
     admin: AdminContactInfo | None = Field(default=None, exclude=True)
     note: str | None = Field(None, exclude=True)
@@ -182,7 +182,7 @@ class UsersResponseWithInbounds(SubscriptionUserResponse):
 
 
 class UserListItem(UserResponse):
-    # None when the device count was not loaded, for example without hwids.read
+
     hwid_count: int | None = Field(default=None, ge=0)
 
 
@@ -503,7 +503,7 @@ class BulkUsersFromTemplate(BulkCreationBase, CreateUserFromTemplate):
     @field_validator("username")
     @classmethod
     def validate_username(cls, v):
-        # Skip validation if username is None (for random strategy)
+
         if v is None:
             return v
         return UserValidator.validate_username(username=v, len_check=False)

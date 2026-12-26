@@ -12,7 +12,7 @@ export default function RouteGuard({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     if (!admin) {
       hasNavigatedRef.current = false
-      return // Wait for admin data to load
+      return 
     }
 
     if (canAccessRoute(admin, location.pathname)) {
@@ -28,7 +28,7 @@ export default function RouteGuard({ children }: { children: React.ReactNode }) 
     navigate(firstAllowedRoute(admin), { replace: true })
   }, [admin, location.pathname, navigate])
 
-  // Reset navigation flag when pathname changes (after navigation completes)
+
   useEffect(() => {
     hasNavigatedRef.current = false
   }, [location.pathname])

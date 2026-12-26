@@ -115,7 +115,7 @@ def _serialize_user_for_node(
     if ProxyProtocol.masque in allowed_protocols:
         proxy_kwargs["masque_pass"] = user_settings.get("masque", {}).get("password")
 
-    # Compatible nodes interpret these reserved tags as user traffic policies.
+
     if inbounds and speed_limit:
         inbounds = [*inbounds, f"\x00fars-speed:{speed_limit}"]
     if inbounds and ip_limit:
@@ -140,7 +140,7 @@ async def core_users(
     dialect = db.bind.dialect.name
     inbound_tags = list(dict.fromkeys(inbound_tags or []))
 
-    # Quote each tag before aggregation so punctuation in a tag cannot split it.
+
     if dialect == "postgresql":
         encoded_tag = cast(func.to_json(ProxyInbound.tag), Text)
         inbound_agg = func.string_agg(encoded_tag.distinct(), ",").label("inbound_tags")
@@ -156,8 +156,8 @@ async def core_users(
             User.ip_limit,
             inbound_agg,
         )
-        # Users without a matching enabled inbound are omitted from the payload below.
-        # Inner joins let the database prune unrelated memberships before aggregation.
+
+
         .join(users_groups_association, User.id == users_groups_association.c.user_id)
         .join(
             Group,
@@ -174,7 +174,7 @@ async def core_users(
                 ProxyInbound.tag.in_(inbound_tags) if inbound_tags else True,
             ),
         )
-        # Exclude users whose admin role blocks user sync for the admin's current status.
+
         .outerjoin(Admin, Admin.id == User.admin_id)
         .outerjoin(AdminRole, AdminRole.id == Admin.role_id)
         .where(User.status.in_([UserStatus.active, UserStatus.on_hold]))

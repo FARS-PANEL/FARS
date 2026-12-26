@@ -36,10 +36,10 @@ def _chunk_serialized_users_for_nats(users: list[dict]) -> list[list[dict]]:
     current_bytes = envelope_bytes
 
     for user in users:
-        # Reuse the wire encoder so JSON escaping and the command envelope are counted exactly.
+
         single_user_bytes = len(encode_node_command("update_users", {"users": [user]}))
         user_bytes = single_user_bytes - envelope_bytes
-        candidate_bytes = current_bytes + user_bytes + (1 if current else 0)  # JSON array comma
+        candidate_bytes = current_bytes + user_bytes + (1 if current else 0)
         if current and (len(current) >= max_batch_size or candidate_bytes > max_payload_bytes):
             chunks.append(current)
             current = []
@@ -177,8 +177,8 @@ class CurrentStateReader:
     def __init__(self, gather_seconds: float = 0.005, max_ids_per_query: int = 400, query_timeout: float = 20.0):
         self._gather_seconds = gather_seconds
         self._max_ids = max(1, max_ids_per_query)
-        # A hung database call must fail its own batch, not block every later
-        # request behind it; waiters see a TimeoutError and their delivery is requeued.
+
+
         self._query_timeout = query_timeout
         self._pending: dict[int, list[asyncio.Future]] = {}
         self._task: asyncio.Task | None = None
@@ -202,7 +202,7 @@ class CurrentStateReader:
                 chunk = user_ids[start : start + self._max_ids]
                 for proto in await core_users(db, user_ids=chunk):
                     result[int(proto.email)] = proto
-                # Users a core must not carry are removals that keep their stored credentials.
+
                 if missing := [user_id for user_id in chunk if result[user_id] is None]:
                     for proto in await removal_users(db, missing):
                         result[int(proto.email)] = proto
@@ -211,10 +211,10 @@ class CurrentStateReader:
     async def _run(self) -> None:
         while True:
             await asyncio.sleep(self._gather_seconds)
-            # Snapshot the requests registered so far; later ones wait for the
-            # next query. Nothing awaits between an empty check and returning,
-            # so a request registered after this point always finds a task to
-            # start or a loop that will pick it up.
+
+
+
+
             pending, self._pending = self._pending, {}
             if not pending:
                 return

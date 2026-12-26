@@ -57,8 +57,8 @@ def _string_list(value) -> list[str]:
         return [str(value)]
 
 
-# Finalmask layer types that only the server applies. Xray v26.10.21 added "filter" for tcp and udp
-# masks (allowed and blocked source IPs): older clients reject the whole config, and the lists are the admin's.
+
+
 _SERVER_ONLY_FINALMASK_TYPES = frozenset({"filter"})
 
 
@@ -143,7 +143,7 @@ async def _prepare_subscription_inbound_data(
         TypeError: The host's inbound tag does not resolve in the core manager.
         ValueError: A port cannot be parsed or merged settings fail model validation.
     """
-    # Get inbound configuration
+
     inbound_config = await core_manager.get_inbound_by_tag(host.inbound_tag)
     protocol = inbound_config["protocol"]
 
@@ -160,12 +160,12 @@ async def _prepare_subscription_inbound_data(
         if not masque_remote_dns:
             masque_remote_dns = [dns.strip() for dns in _string_list(inbound_config.get("remote_dns")) if dns.strip()]
 
-    # The host FinalMask model only accepts client mask types; the inbound finalmask is the server's config
+
     final_mask_settings = (
         host.final_mask_settings if host.final_mask_settings else _client_finalmask(inbound_config.get("finalmask"))
     )
     if isinstance(final_mask_settings, FinalMask):
-        # Dump with aliases once, so builders and the NATS KV copy see Xray field names
+
         final_mask_settings = final_mask_settings.model_dump(by_alias=True, exclude_none=True, mode="json")
     finalmask_link = _normalize_finalmask_link(final_mask_settings)
 
@@ -224,14 +224,14 @@ async def _prepare_subscription_inbound_data(
     host_list = _string_list(host.host) if host.host else _string_list(inbound_config.get("host", []))
     address_list = _string_list(host.address) if host.address else []
 
-    # Get Reality fields from inbound if applicable
+
     reality_pbk = inbound_config.get("pbk", "")
     reality_sid = inbound_config.get("sid", "")
     reality_sids = inbound_config.get("sids", [])
     mldsa65_verify = inbound_config.get("mldsa65Verify")
-    reality_spx = inbound_config.get("spx") or ""  # Convert None to empty string
+    reality_spx = inbound_config.get("spx") or ""
 
-    # Merge TLS settings: host overrides inbound defaults
+
     tls_value = None if host.security == ProxyHostSecurity.inbound_default else host.security.value
     if tls_value is None:
         tls_value = inbound_config.get("tls", "none")
@@ -251,7 +251,7 @@ async def _prepare_subscription_inbound_data(
 
     ais = host.allowinsecure if host.allowinsecure is not None else inbound_config.get("allowinsecure", False)
 
-    # Create TLS config once with merged data
+
     tls_config = TLSConfig(
         tls=tls_value if tls_value != "none" else None,
         sni=sni_list,
@@ -274,45 +274,45 @@ async def _prepare_subscription_inbound_data(
         cipher_suites=host.cipher_suites,
     )
 
-    # Merge port: host overrides inbound (store as list for random selection)
+
     if host.port:
-        # Host port is always an int
+
         port_list = [host.port]
     else:
-        # Inbound port can be int or comma-separated string like "8080,8443,9090"
+
         inbound_port = inbound_config.get("port")
         if inbound_port:
             if isinstance(inbound_port, int):
                 port_list = [inbound_port]
             elif isinstance(inbound_port, str):
-                # Parse comma-separated string
+
                 port_list = [int(p.strip()) for p in inbound_port.split(",") if p.strip()]
             else:
                 port_list = []
         else:
             port_list = []
 
-    # Get shadowsocks specific fields from inbound
+
     is_2022 = inbound_config.get("is_2022", False)
     ss_method = inbound_config.get("method", "")
     ss_password = inbound_config.get("password", "")
 
-    # Get VLESS encryption from inbound
+
     encryption = inbound_config.get("encryption", "none")
 
-    # Get flow from inbound for subscription generation.
+
     inbound_flow = inbound_config.get("flow", "")
     if inbound_flow == "none":
         inbound_flow = ""
 
-    # Network comes from inbound, NOT from checking which transport exists on host!
-    # Host can have ALL transport configs, inbound determines which one is used
 
-    # Get header_type from inbound (will be used for QUIC, TCP)
+
+
+
     inbound_header_type = inbound_config.get("header_type", "none")
 
-    # Create transport config based on network type from inbound
-    # Always create the config, merge host settings with inbound defaults (host overrides inbound)
+
+
     if network in ("xhttp", "splithttp"):
         xs = ts.xhttp_settings if ts else None
         mode = inbound_config.get("mode", "")
@@ -485,7 +485,7 @@ async def _prepare_subscription_inbound_data(
             random_user_agent=host.random_user_agent,
         )
     elif network in ("tcp", "raw", "http", "h2"):
-        # TCP/HTTP/H2 all use TCP transport
+
         tcps = ts.tcp_settings if ts else None
         header_type = inbound_header_type
         if tcps:
@@ -512,7 +512,7 @@ async def _prepare_subscription_inbound_data(
             xmux=ms.xmux.model_dump(by_alias=True, exclude_none=True) if ms and ms.xmux else None,
         )
     else:
-        # Unknown network type, default to TCP
+
         transport_config = TCPTransportConfig(
             path=path,
             host=host_list,
@@ -529,7 +529,7 @@ async def _prepare_subscription_inbound_data(
         protocol=protocol,
         masque_remote_dns=masque_remote_dns,
         address=address_list,
-        port=port_list,  # Store the LIST for random selection!
+        port=port_list,
         network=network,
         tls_config=tls_config,
         transport_config=transport_config,
@@ -555,12 +555,12 @@ async def _prepare_subscription_inbound_data(
 
 
 class HostManager:
-    # setup() trusts a stored snapshot of prepared hosts over the DB. Bump the key when a release changes
-    # what unchanged hosts prepare to, so NATS installs rebuild instead of serving the old data.
-    # v3: the inbound finalmask no longer carries server-only "filter" layers ("state_v2" is taken by PR #1020).
-    # v4: a disabled, deleted or unserved xHTTP download host is no longer embedded in its parent.
-    # v5: a disabled xHTTP download host can still supply settings to its parent.
-    # v6: rebuild shared inbound metadata using stable core ID precedence.
+
+
+
+
+
+
     STATE_CACHE_KEY = "state_v6"
     KV_BUCKET_NAME = "host_manager_state"
 
@@ -588,7 +588,7 @@ class HostManager:
         if not self._kv:
             return
         state = await self._snapshot_state()
-        # Serialize state to JSON using Pydantic model_dump
+
         serializable_state = {
             str(host_id): (host_data.model_dump() if isinstance(host_data, SubscriptionInboundData) else host_data)
             for host_id, host_data in state.items()
@@ -609,14 +609,14 @@ class HostManager:
                 return False
 
             value = entry.value
-            # Deserialize state using JSON
+
             try:
                 cached_state = json.loads(value.decode("utf-8"))
             except json.JSONDecodeError, UnicodeDecodeError:
                 self._logger.warning("Failed to decode HostManager state as JSON, ignoring...")
                 return False
 
-            # Convert dict values back to SubscriptionInboundData models
+
             converted_state = {}
             for host_id_str, host_data in cached_state.items():
                 try:
@@ -668,10 +668,10 @@ class HostManager:
         await router.publish(MessageTopic.HOST, message)
 
     async def setup(self, db: AsyncSession):
-        # Register handler with global router
+
         router.register_handler(MessageTopic.HOST, self._handle_host_message)
 
-        # Initialize NATS if enabled
+
         if self._nats_enabled:
             self._nc, self._js, self._kv = await setup_nats_kv(self.KV_BUCKET_NAME)
 
@@ -695,9 +695,9 @@ class HostManager:
         if host.is_disabled or (host.inbound_tag not in inbounds_list):
             return None
 
-        # Handle downstream for xhttp. A disabled host can still supply download settings,
-        # although it is not served as a standalone host. Without an existing, served download host,
-        # clients use this host both ways: the inbound's own downloadSettings only apply to hosts without one.
+
+
+
         downstream_data = None
         has_download_host = False
         if (
@@ -726,11 +726,11 @@ class HostManager:
                 host, downstream_data, omit_download_settings=has_download_host and downstream_data is None
             )
         except Exception as exc:
-            # One broken host must not abort a full refresh or the startup rebuild
+
             self._logger.error(f'Skipping host "{host.id}", its subscription settings cannot be prepared: {exc!r}')
             return None
 
-        # Return subscription data directly
+
         return host.id, subscription_data
 
     async def add_host(self, db: AsyncSession, host: BaseHost):
@@ -743,7 +743,7 @@ class HostManager:
         async with self._lock:
             for host_id, host_data in prepared_hosts:
                 self._hosts.pop(host_id, None)
-                # Ensure we store SubscriptionInboundData models, not dicts
+
                 if isinstance(host_data, dict):
                     self._hosts[host_id] = SubscriptionInboundData.model_validate(host_data)
                 else:
@@ -788,21 +788,21 @@ class HostManager:
             else:
                 hosts_to_remove.append(host.id)
 
-        # Publish messages - all workers will process via listener
+
         for host_id, host_data in prepared_hosts:
-            # Convert model to dict for JSON serialization
+
             serialized_data = host_data.model_dump()
             await self._publish({"action": "add", "host": {"id": host_id, "data": serialized_data}})
         for host_id in hosts_to_remove:
             await self._publish({"action": "remove", "host_id": host_id})
 
-        # Keep local state in sync immediately, while still broadcasting via NATS.
+
         await self._add_prepared_hosts_local(prepared_hosts)
         async with self._lock:
             for host_id in hosts_to_remove:
                 self._hosts.pop(host_id, None)
 
-        # Persist state to NATS KV
+
         await self._persist_state()
         await self._reset_cache()
 
@@ -824,13 +824,13 @@ class HostManager:
             host_data = self._hosts.get(id)
             if host_data is None:
                 return None
-            # Convert model to dict for API compatibility
+
             return host_data.model_dump() if isinstance(host_data, SubscriptionInboundData) else host_data
 
     @cached(ttl=10)
     async def get_hosts(self) -> dict[int, SubscriptionInboundData]:
         async with self._lock:
-            # Return hosts sorted by priority (accessing from subscription_data model)
+
             sorted_hosts = dict(sorted(self._hosts.items(), key=lambda x: x[1].priority))
             return deepcopy(sorted_hosts)
 
@@ -850,6 +850,6 @@ async def initialize_hosts():
 async def shutdown_hosts():
     if runtime_settings.role == Role.NODE:
         return
-    # Close NATS connection
+
     if host_manager._nc:
         await host_manager._nc.close()

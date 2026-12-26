@@ -28,10 +28,10 @@ def get_telegram_channel(settings: NotificationSettings, entity: str) -> tuple[i
     entity_channel = getattr(settings.channels, entity, None)
 
     if entity_channel and entity_channel.telegram_chat_id:
-        # Use object-specific channel (chat_id + its topic_id)
+
         return entity_channel.telegram_chat_id, entity_channel.telegram_topic_id
     else:
-        # Use fallback (fallback chat_id + its topic_id)
+
         return settings.telegram_chat_id, settings.telegram_topic_id
 
 
@@ -86,8 +86,8 @@ def should_send_admin_notification(admin: AdminContactInfo, action: str) -> bool
         False
     """
     if not admin.notification_enable:
-        # None means receive all notifications (backward compatible)
+
         return True
 
-    # Check if the specific action is enabled in admin preferences
+
     return getattr(admin.notification_enable, action, True)

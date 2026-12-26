@@ -13,18 +13,18 @@ _YAML_OPTIONS = {"allow_unicode": True, "indent": 2, "sort_keys": False}
 
 yaml.add_representer(UUID, yml_uuid_representer)
 
-# libyaml's emitter is several times faster than PyYAML's pure-Python one, but it writes some input
-# differently: it escapes characters outside the Basic Multilingual Plane (emoji such as flags, common in
-# remarks) and puts those strings in double quotes, handles U+0085 and a CR differently, cannot encode lone
-# surrogates, writes empty keys and keys of 123 or more characters as simple keys and ends a top-level scalar
-# without "...". Astral characters are swapped for private-use characters (written as is by both emitters)
-# during the fast dump and swapped back afterwards, and the other inputs above use the pure-Python dumper.
-# The output is then byte-identical except for double-quoted strings wider than the 80-column line width,
-# which the two emitters fold at different points; both parse to the same value.
+
+
+
+
+
+
+
+
 _LIBYAML_UNSAFE = re.compile("[\r\x85\ud800-\udfff\ue000-\uf8ff]")
 _ASTRAL = re.compile("[\U00010000-\U0010ffff]")
-# The pure-Python emitter writes astral characters as is only outside double quotes, so a string holding one
-# must not contain anything that forces double quotes (control characters, line breaks, BOM, noncharacters).
+
+
 _NO_DOUBLE_QUOTES = re.compile("[\x20-\x7e\xa0-\u2027\u202a-\ud7ff\ue000-\ufefe\uff00-\ufffd\U00010000-\U0010fffe]*")
 _PLACEHOLDER_START, _PLACEHOLDER_END = 0xE000, 0xF8FF
 
