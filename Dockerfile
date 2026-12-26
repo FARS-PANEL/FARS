@@ -1,5 +1,9 @@
 ARG PYTHON_VERSION=3.14
 
+FROM python:3.12-slim-bookworm AS farsbot
+COPY sales-requirements.txt /tmp/sales-requirements.txt
+RUN python -m pip install --no-cache-dir -r /tmp/sales-requirements.txt
+
 FROM ghcr.io/astral-sh/uv:python$PYTHON_VERSION-bookworm-slim AS builder
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 
@@ -24,6 +28,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM python:$PYTHON_VERSION-slim-bookworm
 
 COPY --from=builder /build /code
+COPY --from=farsbot /usr/local/ /opt/fars-python/
+COPY sales_runtime.py /code/sales_runtime.py
+RUN PYTHONHOME=/opt/fars-python LD_LIBRARY_PATH=/opt/fars-python/lib /opt/fars-python/bin/python3.12 -c "import aiogram,httpx,aiosqlite,aiohttp,asyncssh,telethon"
 WORKDIR /code
 
 ENV PATH="/code/.venv/bin:$PATH"

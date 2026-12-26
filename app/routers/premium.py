@@ -100,3 +100,7 @@ async def activate(body: Activation, admin=Depends(get_current_session)):
 async def require_premium():
     if (await status())["state"] != "active":
         raise HTTPException(403, "FARS PANEL Premium required")
+
+
+async def require_split(admin=None):
+    await require_premium()

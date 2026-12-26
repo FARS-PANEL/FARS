@@ -31,6 +31,11 @@ class SettingsOperation(BaseOperation):
     async def modify_settings(self, db: AsyncSession, modify: SettingsSchema) -> SettingsSchema:
         db_settings = await get_settings(db)
         old_settings = SettingsSchema.model_validate(db_settings)
+        if modify.subscription and modify.subscription.hide_subscription_usage and not (
+            old_settings.subscription and old_settings.subscription.hide_subscription_usage
+        ):
+            from app.personal_subscription import require_feature
+            await require_feature()
 
         if modify.general and modify.general.custom_variables is not None:
             subscription = modify.subscription or Subscription.model_validate(db_settings.subscription)

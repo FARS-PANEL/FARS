@@ -28,4 +28,9 @@ async def get_general_settings(
 async def modify_settings(
     modify: SettingsSchema, db: AsyncSession = Depends(get_db), _=Depends(require_permission("settings", "update"))
 ):
-    return await settings_operator.modify_settings(db, modify)
+    from app import history as audit
+    saved = await audit.capture_preferences(db) if modify.subscription else None
+    result = await settings_operator.modify_settings(db, modify)
+    if saved:
+        await audit.record("settings",_,saved,await audit.capture_preferences(db))
+    return result

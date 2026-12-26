@@ -39,12 +39,8 @@ export function Language({ abovePopover = false }: { abovePopover?: boolean } = 
             <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => changeLanguage('fa')}>
               فارسی
             </Button>
-            <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => changeLanguage('zh')}>
-              简体中文
-            </Button>
-            <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => changeLanguage('ru')}>
-              Русский
-            </Button>
+            
+            
           </div>
         </PopoverContent>
       </Popover>
@@ -62,8 +58,8 @@ export function Language({ abovePopover = false }: { abovePopover?: boolean } = 
       <DropdownMenuContent align="start" side="top" className={abovePopover ? 'z-70' : undefined}>
         <DropdownMenuItem onClick={() => changeLanguage('en')}>English</DropdownMenuItem>
         <DropdownMenuItem onClick={() => changeLanguage('fa')}>فارسی</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => changeLanguage('zh')}>简体中文</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => changeLanguage('ru')}>Русский</DropdownMenuItem>
+        
+        
       </DropdownMenuContent>
     </DropdownMenu>
   )

@@ -1,5 +1,11 @@
 import asyncio
 
+from sqlalchemy import select
+from app.core.manager import core_manager
+from app.db.models import users_groups_association as links
+from app.db.split import check_split_access
+from app.db.crud.user import get_users_by_ids
+from app.db.crud.wireguard import get_users_accessible_tags
 from app import notification
 from app.db import AsyncSession
 from app.db.crud.bulk import add_groups_to_users, count_bulk_group_scope, remove_groups_from_users
@@ -71,8 +77,28 @@ class GroupOperation(BaseOperation):
             )
         return users
 
+    async def _validate_tags(self, tags):
+        available = set(await core_manager.get_inbounds())
+        for tag in tags:
+            if tag not in available:
+                await self.raise_error(f"{tag} not found", 400)
+
+    async def _member_batches(self, db, gid):
+        last = None
+        stmt = select(links.c.user_id).where(links.c.groups_id == gid).order_by(links.c.user_id).limit(1000)
+        while True:
+            ids = (await db.scalars(stmt if last is None else stmt.where(links.c.user_id > last))).all()
+            if not ids:
+                return
+            last = ids[-1]
+            yield ids
+
     async def create_group(self, db: AsyncSession, new_group: GroupCreate, admin: Admin) -> Group:
-        await self.check_inbound_tags(new_group.inbound_tags)
+        if new_group.split_inbounds:
+            await check_split_access(admin)
+        if new_group.split_inbounds and len(set(new_group.inbound_tags)) < 2:
+            await self.raise_error("Select at least two inbounds for even distribution", 400)
+        await self._validate_tags(new_group.inbound_tags)
         db_group = await create_group(db, new_group)
 
         group = GroupResponse.model_validate(db_group)
@@ -101,20 +127,26 @@ class GroupOperation(BaseOperation):
 
     async def modify_group(self, db: AsyncSession, group_id: int, modified_group: GroupModify, admin: Admin) -> Group:
         db_group = await self._get_group_with_access(db, group_id, admin)
+        split = modified_group.split_inbounds if "split_inbounds" in modified_group.model_fields_set else db_group.split_inbounds
+        tags = modified_group.inbound_tags if modified_group.inbound_tags is not None else db_group.inbound_tags
+        if split:
+            await check_split_access(admin)
+        if split and len(set(tags)) < 2:
+            await self.raise_error("Select at least two inbounds for even distribution", 400)
         if modified_group.inbound_tags is not None:
-            await self.check_inbound_tags(modified_group.inbound_tags)
+            await self._validate_tags(modified_group.inbound_tags)
         db_group = await modify_group(db, db_group, modified_group)
 
-        users = await get_users(
-            db,
-            query=UserListQuery(group_ids=[db_group.id]),
-            load_admin_role=True,
-            load_usage_logs=False,
-            load_group_inbounds=True,
-        )
-        await self._sync_users_allocations(db, users)
+        async for ids in self._member_batches(db, group_id):
+            users = await get_users_by_ids(db, ids, load_usage_logs=False)
+            await self._sync_users_allocations(db, users)
         await db.commit()
-        await sync_users(users)
+        async for ids in self._member_batches(db, group_id):
+            users = await get_users_by_ids(db, ids, load_admin_role=True, load_usage_logs=False)
+            effective = await get_users_accessible_tags(db, ids)
+            for user in users:
+                user.__dict__["_wireguard_inbounds"] = list(effective.get(user.id, ()))
+            await sync_users(users, await_dispatch=True)
 
         group = GroupResponse.model_validate(db_group)
 

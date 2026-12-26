@@ -888,6 +888,8 @@ class UserOperation(BaseOperation):
         toggle: UserStatusToggle,
         admin: AdminDetails,
     ) -> UserResponse:
+        from app import history as audit
+        saved = await audit.capture(db,db_user.id)
         old_status = db_user.status
         new_status = UserStatus.disabled if toggle.disabled else _resolve_enabled_user_status(db_user)
 
@@ -909,6 +911,8 @@ class UserOperation(BaseOperation):
             new_status_value = getattr(user.status, "value", user.status)
             logger.info(f'User "{user.username}" status changed from "{old_status_value}" to "{new_status_value}"')
 
+        if saved:
+            await audit.after_edit(db,admin,saved)
         return user
 
     async def _modify_user(
@@ -923,14 +927,20 @@ class UserOperation(BaseOperation):
         if not skip_role_limits:
             await self._enforce_manual_user_write_access(admin, db)
 
+        from app import history as audit
+        saved = await audit.capture(db, db_user.id)
         # Canonical node payload before anything is prepared or written.
         before = await node_payload_signature(db_user)
         validated_groups = await self._prepare_modified_user(
             db, db_user, modified_user, admin, skip_role_limits=skip_role_limits
         )
-        return await self._apply_modified_user(
+        changed = await self._apply_modified_user(
             db, db_user, modified_user, admin, validated_groups=validated_groups, before=before
         )
+
+        if saved:
+            await audit.after_edit(db,admin,saved)
+        return changed
 
     async def modify_user(
         self, db: AsyncSession, username: str, modified_user: UserModify, admin: AdminDetails
@@ -971,7 +981,10 @@ class UserOperation(BaseOperation):
 
     async def _remove_user(self, db: AsyncSession, db_user: User, admin: AdminDetails) -> dict:
         user = await self.validate_user(db_user, include_subscription_url=False)
+        from app import history as audit
+        saved = await audit.capture(db, db_user.id)
         await remove_user(db, db_user)
+        await audit.record("delete",admin,saved,{})
         await sync_remove_user(user)
 
         asyncio.create_task(notification.remove_user(user, admin))

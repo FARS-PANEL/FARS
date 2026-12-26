@@ -6,6 +6,8 @@ from app.models.settings import Application, ConfigFormat
 from app.models.stats import UserUsageStatsList
 from app.models.user import SubscriptionUserResponse
 from app.operation import OperatorType
+from app.settings import subscription_settings
+from fastapi import HTTPException
 from app.operation.subscription import SubscriptionOperation
 from config import subscription_env_settings
 
@@ -13,6 +15,11 @@ from .dependencies import get_subscription_headers, get_subscription_usage_query
 
 router = APIRouter(tags=["Subscription"], prefix=f"/{subscription_env_settings.path}")
 subscription_operator = SubscriptionOperation(operator_type=OperatorType.API)
+
+
+async def public_stats_allowed():
+    if (await subscription_settings()).hide_subscription_usage:
+        raise HTTPException(404, "Not found", headers={"Cache-Control":"private, no-store"})
 
 
 @router.get("/{token}/")
@@ -55,7 +62,7 @@ async def user_subscription_headers(
     return Response(headers=response_headers)
 
 
-@router.get("/{token}/info", response_model=SubscriptionUserResponse)
+@router.get("/{token}/info", dependencies=[Depends(public_stats_allowed)], response_model=SubscriptionUserResponse)
 async def user_subscription_info(request: Request, token: str, db: AsyncSession = Depends(get_db)):
     """Retrieves detailed information about the user's subscription."""
     user_data, response_headers = await subscription_operator.user_subscription_info(
@@ -64,7 +71,7 @@ async def user_subscription_info(request: Request, token: str, db: AsyncSession 
     return JSONResponse(content=user_data.model_dump(mode="json"), headers=response_headers)
 
 
-@router.get("/{token}/raw")
+@router.get("/{token}/raw", dependencies=[Depends(public_stats_allowed)])
 async def user_subscription_raw(request: Request, token: str, db: AsyncSession = Depends(get_db)):
     return await subscription_operator.user_subscription_raw(db, token=token, request_url=str(request.url))
 
@@ -77,7 +84,7 @@ async def user_subscription_apps(token: str, db: AsyncSession = Depends(get_db))
     return await subscription_operator.user_subscription_apps(db, token)
 
 
-@router.get("/{token}/usage", response_model=UserUsageStatsList)
+@router.get("/{token}/usage", dependencies=[Depends(public_stats_allowed)], response_model=UserUsageStatsList)
 async def get_sub_user_usage(
     token: str,
     query=Depends(get_subscription_usage_query),

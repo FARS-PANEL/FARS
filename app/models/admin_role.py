@@ -99,6 +99,9 @@ class HwidsPermissions(_ResourcePermissions):
 
 
 class RoleLimits(BaseModel):
+    sales_ip: int | None = Field(default=None,ge=1,le=1000)
+    sales_speed: int | None = Field(default=None,ge=1,le=1000000000)
+    sales_hwid: int | None = Field(default=None,ge=1,le=2147483647)
     max_users: int | None = None
     data_limit_min: int | None = None
     data_limit_max: int | None = None

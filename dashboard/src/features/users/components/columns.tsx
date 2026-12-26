@@ -1,3 +1,4 @@
+import { FarsCounts } from './user-card'
 import { isRecent } from './use-online'
 import { UserListItem, UserStatus } from '@/service/api'
 import type { ColumnDef, Row, Table } from '@tanstack/react-table'
@@ -145,6 +146,7 @@ export const setupColumns = ({
                 <span className="text-muted-foreground/70 hidden shrink-0 font-mono text-[10px] md:inline">#{row.original.id}</span>
                 {onlineTimeText && <span className="text-muted-foreground hidden shrink-0 text-[10px] font-normal md:inline">{onlineTimeText}</span>}
               </div>
+              <FarsCounts user={row.original} fa={document.documentElement.dir==='rtl'} />
               {showCreatedBy && row.original.admin?.username && (
                 <span className="text-muted-foreground flex items-center gap-x-0.5 overflow-hidden text-xs font-normal">
                   <span className="hidden sm:block">{t('created')}</span>

@@ -848,3 +848,94 @@ async def bulk_modify_users_proxy_settings(
     _: AdminDetails = Depends(require_scope_all("users", "update")),
 ):
     return await user_operator.bulk_modify_proxy_settings(db, bulk_model)
+
+from fastapi import Response as CounterResponse
+from app.personal_subscription import require_feature as require_counter_license
+
+@router.get("/{user_id}/connection-counts", dependencies=[Depends(require_counter_license)])
+async def connection_counts(user_id: int, response: CounterResponse, db: AsyncSession = Depends(get_db),
+                            admin: AdminDetails = Depends(require_permission("users", "read"))):
+    from app.operation.user import _has_permission
+    from app.db.crud.hwid import get_user_hwid_count
+    from .node import node_operator
+    import ipaddress
+    response.headers["Cache-Control"] = "private, no-store"
+    user = await user_operator.get_validated_user_by_id(db,user_id,admin,load_usage_logs=False,join_groups=True,load_lifetime_used_traffic=False)
+    devices = await get_user_hwid_count(db,user_id) if _has_permission(admin,"hwids","read") else None
+    recent_devices = None
+    if devices == 0:
+        from datetime import UTC, datetime, timedelta
+        from sqlalchemy import text
+        recent_devices = await db.scalar(text("""
+            SELECT COUNT(DISTINCT TRIM(hwid)) FROM user_subscription_updates
+            WHERE user_id = :uid AND created_at >= :since
+              AND LOWER(TRIM(hwid)) NOT IN ('', 'unknown', 'none', 'null', 'undefined', '0', '-')
+        """), {"uid": user_id, "since": datetime.now(UTC).replace(tzinfo=None) - timedelta(days=30)})
+    partial = False
+    ip_state = "denied"
+    count = None
+    if _has_permission(admin,"nodes","stats"):
+        import asyncio
+        from fastapi import HTTPException
+        try:
+            async with asyncio.timeout(5):
+                result = await node_operator.get_user_ip_list_all_nodes(db=db,user_id=user_id,observe=True)
+        except (HTTPException, RuntimeError, OSError) as error:
+            return {"ips":None,"devices":devices,"recent_devices":recent_devices,"ip_state":"timeout" if isinstance(error,TimeoutError) else "error"}
+        unique = set()
+        complete = bool(result.nodes)
+        for row in result.nodes.values():
+            if row is None:
+                complete = False
+                continue
+            for key,connections in row.ips.items():
+                if connections <= 0:
+                    continue
+                value = key.strip()
+                if value.startswith(("tcp:", "udp:")):
+                    value = value[4:].removeprefix("//")
+                if value.startswith("[") and "]" in value:
+                    value = value[1:value.index("]")]
+                elif value.count(":")==1 and value.rsplit(":",1)[1].isdigit():
+                    value = value.rsplit(":",1)[0]
+                try:
+                    addr = ipaddress.ip_address(value)
+                except ValueError:
+                    complete = False
+                    continue
+                unique.add(getattr(addr,"ipv4_mapped",None) or addr)
+        # A missing list is not proof of zero connected addresses.
+        from datetime import UTC, datetime
+        from fastapi import HTTPException
+        import asyncio
+        recent = user.online_at and (datetime.now(UTC)-user.online_at.replace(tzinfo=UTC)).total_seconds() <= 120
+        count = len(unique) if unique or complete else None
+        partial = not complete
+        observed = getattr(result, "recent_count", None)
+        if observed and len(unique) < observed:
+            return {"ips": observed, "devices": devices, "recent_devices":recent_devices,
+                    "partial": True, "ip_state":"observed"}
+        if not unique and recent:
+            # One failed RPC must not discard successful replies from other nodes.
+            positives = []
+            missing = len(result.nodes)
+            deadline = asyncio.get_running_loop().time() + 4
+            for nid in result.nodes:
+                remaining = deadline - asyncio.get_running_loop().time()
+                if remaining <= 0:
+                    break
+                try:
+                    async with asyncio.timeout(min(remaining, 1.25)):
+                        stats = await node_operator.get_user_online_stats_by_node(db, nid, user_id)
+                    value = stats.get(nid, stats.get(str(nid)))
+                    if type(value) is int and value >= 0:
+                        missing -= 1
+                        if value:
+                            positives.append(value)
+                except (HTTPException, RuntimeError, OSError):
+                    continue
+            # The same client may appear on several nodes.
+            partial = bool(missing or len(positives) > 1)
+            count = max(positives, default=0 if result.nodes and not missing else None)
+        ip_state = "ok" if count is not None else ("missing" if result.nodes else "empty")
+    return {"ips":count,"devices":devices,"ip_state":ip_state,"partial":partial,"recent_devices":recent_devices}

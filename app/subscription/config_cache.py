@@ -50,6 +50,7 @@ def make_sub_config_key(
         expire_key,
         tuple(inbounds),
         proxy_key,
+        bool(getattr(user, "_hide_usage", False)),
     )
 
 

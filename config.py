@@ -42,7 +42,7 @@ class DatabaseSettings(EnvSettings):
     @field_validator("url")
     @classmethod
     def validate_supported_database(cls, value: str) -> str:
-        if not runtime_settings.testing and not value.startswith(("mysql://", "mysql+")):
+        if not value.startswith(("mysql://", "mysql+asyncmy://")):
             raise ValueError("FARS PANEL requires MySQL (SQLALCHEMY_DATABASE_URL).")
         if value.startswith("mysql://"):
             return "mysql+asyncmy://" + value.removeprefix("mysql://")

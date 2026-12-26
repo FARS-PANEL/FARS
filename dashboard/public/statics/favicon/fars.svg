@@ -1,28 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1280" width="1280" height="1280">
-  <title>FARS PANEL</title>
-  <defs>
-    <clipPath id="frame"><rect width="1280" height="1280" rx="314"/></clipPath>
-    <radialGradient id="base" cx=".49" cy=".48" r=".72">
-      <stop stop-color="#001594"/><stop offset=".73" stop-color="#002bdb"/><stop offset="1" stop-color="#004cf6"/>
-    </radialGradient>
-    <linearGradient id="wave" x1="0" x2="1" y1=".5" y2=".3">
-      <stop stop-color="#0018af" stop-opacity="0"/><stop offset=".8" stop-color="#0036df"/><stop offset="1" stop-color="#006bff"/>
-    </linearGradient>
-    <linearGradient id="top" x1=".35" y1=".75" x2="1" y2="0">
-      <stop stop-color="#0024c9" stop-opacity="0"/><stop offset=".8" stop-color="#0054ff"/><stop offset="1" stop-color="#00baff"/>
-    </linearGradient>
-    <linearGradient id="dot" x2="0" y2="1"><stop stop-color="#99d5ff"/><stop offset="1" stop-color="#7dc9fd"/></linearGradient>
-    <filter id="soft"><feGaussianBlur stdDeviation="9"/></filter>
-    <filter id="shadow" x="-35%" y="-35%" width="180%" height="180%"><feDropShadow dx="-12" dy="20" stdDeviation="28" flood-color="#00035b" flood-opacity=".5"/></filter>
-  </defs>
-  <g clip-path="url(#frame)">
-    <path fill="url(#base)" d="M0 0H1280V1280H0z"/>
-    <path fill="url(#wave)" d="M380 0H1280V520Q1120 830 380 832Z"/>
-    <path fill="url(#top)" d="M0 0H1246Q1080 600 0 498Z"/>
-    <rect width="1280" height="1280" rx="314" fill="none" stroke="#009cff" stroke-width="16" opacity=".8" filter="url(#soft)"/>
-    <g filter="url(#shadow)">
-      <path fill="#fdfdfd" d="M408 220H924Q961 220 961 257V354Q961 393 923 393H553Q534 393 534 412V514Q534 532 553 532H817Q855 532 855 570V671Q855 709 817 709H553Q534 709 534 728V1034Q534 1072 496 1072H354Q316 1072 316 1034V312Q316 220 408 220Z"/>
-      <rect x="744" y="842" width="246" height="173" rx="32" fill="url(#dot)"/>
-    </g>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254" width="1254" height="1254">
+<rect width="1254" height="1254" rx="190" fill="black"/>
+<g fill="none" stroke="white" stroke-width="12" stroke-linejoin="round" stroke-linecap="round">
+<path d="M344 421 336 395 520 241 898 373 1014 477 1008 503 991 521 991 715 1022 721 1028 755 1056 759 1064 802 1092 808 1103 858 1133 861 1145 920 1183 923 1192 995 956 1008H59L76 917H137L151 845H198L209 791 258 789 267 737 316 735 322 694 353 692 353 475 331 450 327 423Z" stroke-width="16"/>
+<path d="M345 421 524 265 721 389 1014 477M433 345 628 334M584 304V336M530 341V404M344 421 721 389M331 450 732 422 1008 503M353 475 724 447 991 521M732 422 724 447V683M475 467V558M353 565 724 544M409 564V690M645 549V684M502 688V594L563 591V687M724 561 991 620M830 477V583M907 601V705"/>
+<path d="M353 692 767 682 991 715M316 735 803 725 1028 755M258 789 852 776 1064 802M198 845 898 836 1103 858M137 917 957 915 1145 920M456 690V732M767 682V725M955 710V746M385 735 382 786M662 728V780M807 726V777M998 751V794M598 784 596 839M852 776V837M1033 798 1038 851M333 844 328 915M719 840V915M898 836V915M1085 856 1088 920M251 918 244 1007M646 917 644 1006M956 915V1008"/>
+</g></svg>

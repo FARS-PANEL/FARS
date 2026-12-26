@@ -381,8 +381,13 @@ class NodeOperation(BaseOperation):
             batch_wireguard_users = (
                 backend_type == service.BackendType.WIREGUARD and len(users) >= WIREGUARD_BATCHED_START_THRESHOLD
             )
+            raw_config = core.to_str()
+            if core.type == CoreType.xray:
+                from app.traffic_policy import runtime
+                raw_config = _ip_stats_config(raw_config)
+                raw_config = await asyncio.to_thread(runtime, raw_config, getattr(db_node, "core_config_id", None) or 1)
             start_kwargs = {
-                "config": core.to_str(),
+                "config": raw_config,
                 "backend_type": backend_type,
                 # Starting WireGuard with thousands of peers makes the lifecycle RPC
                 # exceed its short timeout. Bring up the interface first, then apply
@@ -879,8 +884,8 @@ class NodeOperation(BaseOperation):
     async def get_user_ip_list_by_node(self, db: AsyncSession, node_id: int, user_id: int) -> UserIPList:
         return await self._get_user_ip_list_impl(db, node_id, user_id)
 
-    async def get_user_ip_list_all_nodes(self, db: AsyncSession, user_id: int) -> UserIPListAll:
-        return await self._get_user_ip_list_all_impl(db, user_id)
+    async def get_user_ip_list_all_nodes(self, db: AsyncSession, user_id: int, *, observe: bool = False) -> UserIPListAll:
+        return await self._get_user_ip_list_all_impl(db, user_id, observe=observe)
 
     async def _get_node_user_ip_list_safe(self, node_id: int, email: str) -> dict[str, int] | None:
         """Wrapper method that returns None instead of raising exceptions"""
@@ -1315,7 +1320,7 @@ class NodeOperation(BaseOperation):
         except RuntimeError as exc:
             await self.handle_rpc_error(exc)
 
-    async def _get_user_ip_list_all_local(self, db: AsyncSession, user_id: int) -> UserIPListAll:
+    async def _get_user_ip_list_all_local(self, db: AsyncSession, user_id: int, *, observe: bool = False) -> UserIPListAll:
         db_user = await get_user_by_id(db, user_id)
         if db_user is None:
             await self.raise_error(message="User not found", code=404)
@@ -1323,6 +1328,9 @@ class NodeOperation(BaseOperation):
         nodes = await node_manager.get_healthy_nodes()
         email = f"{db_user.id}"
 
+        if observe:
+            from app.recent_ips import sample
+            observed = sample(nodes, user_id)
         ip_list_tasks = {id: asyncio.create_task(self._get_node_user_ip_list_safe(id, email)) for id, _ in nodes}
 
         await asyncio.gather(*ip_list_tasks.values(), return_exceptions=True)
@@ -1330,15 +1338,15 @@ class NodeOperation(BaseOperation):
         results = {}
         for node_id, task in ip_list_tasks.items():
             if task.exception() or task.result() is None:
-                continue
+                results[node_id] = None
             else:
                 results[node_id] = UserIPList(ips=task.result())
 
-        return UserIPListAll(nodes=results)
+        return UserIPListAll(nodes=results, recent_count=observed if observe else None)
 
-    async def _get_user_ip_list_all_remote(self, db: AsyncSession, user_id: int) -> UserIPListAll:
+    async def _get_user_ip_list_all_remote(self, db: AsyncSession, user_id: int, *, observe: bool = False) -> UserIPListAll:
         try:
-            data = await node_nats_client.request("get_user_ip_list_all", {"user_id": user_id})
+            data = await node_nats_client.request("get_user_ip_list_all", {"user_id": user_id,"observe":observe})
             return UserIPListAll.model_validate(data)
         except RuntimeError as exc:
             await self.handle_rpc_error(exc)
@@ -1634,3 +1642,21 @@ class NodeOperation(BaseOperation):
             raise errors[0]
 
         return self._build_bulk_action_response(updated_nodes)
+
+def _ip_stats_config(raw):
+    import json
+    cfg=json.loads(raw)
+    cfg.setdefault("stats", {})
+    levels=cfg.setdefault("policy", {}).setdefault("levels", {})
+    levels.setdefault("0", {})
+    for inbound in cfg.get("inbounds", []):
+        settings=inbound.get("settings") or {}
+        if isinstance(settings,dict) and isinstance(settings.get("userLevel"),int):
+            levels.setdefault(str(settings["userLevel"]), {})
+    for policy in levels.values():
+        if isinstance(policy,dict):
+            policy["statsUserOnline"]=True
+    services=(cfg.get("api") or {}).get("services")
+    if isinstance(services,list) and "StatsService" not in services:
+        services.append("StatsService")
+    return json.dumps(cfg,ensure_ascii=False)

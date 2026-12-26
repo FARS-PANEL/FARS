@@ -7,7 +7,7 @@ from app.db.models import Admin, AdminHostName, ProxyHost
 
 async def get_admin_host_names(db: AsyncSession, admin_id: int) -> dict[int, str]:
     rows = await db.execute(
-        select(AdminHostName.host_id, AdminHostName.name).where(AdminHostName.admin_id == admin_id)
+        select(AdminHostName.host_id, AdminHostName.name).where(AdminHostName.admin_id == admin_id, Admin.id == AdminHostName.admin_id, (Admin.role_id == 1) | Admin.can_rename_configs.is_(True))
     )
     return {row.host_id: row.name for row in rows}
 

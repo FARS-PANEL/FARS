@@ -37,7 +37,9 @@ async def get_inbounds_by_tags(db: AsyncSession, tags: list[str]) -> list[ProxyI
     """
     Retrieves or creates inbounds by their tags using efficient bulk upsert.
     """
-    inbounds_map = await upsert_inbounds(db, tags)
+    inbounds_map = {}
+    for start in range(0, len(tags), 5000):
+        inbounds_map.update(await upsert_inbounds(db, tags[start:start + 5000]))
     # Return in the same order as input tags
     return [inbounds_map[tag] for tag in tags]
 
@@ -93,6 +95,7 @@ async def create_group(db: AsyncSession, group: GroupCreate) -> Group:
         name=group.name,
         inbounds=await get_inbounds_by_tags(db, group.inbound_tags),
         is_disabled=group.is_disabled,
+        split_inbounds=group.split_inbounds,
     )
     db.add(db_group)
     await db.commit()
@@ -233,8 +236,14 @@ async def modify_group(db: AsyncSession, db_group: Group, modified_group: GroupM
         Group: The updated Group object.
     """
 
+    from app.db.split import allocate
+    changed = False
+    if "split_inbounds" in modified_group.model_fields_set:
+        changed = db_group.split_inbounds != modified_group.split_inbounds
+        db_group.split_inbounds = modified_group.split_inbounds
     if modified_group.inbound_tags is not None:
         inbounds = await get_inbounds_by_tags(db, modified_group.inbound_tags)
+        changed = changed or (db_group.split_inbounds and set(db_group.inbound_tags) != set(modified_group.inbound_tags))
         db_group.inbounds = inbounds
     if db_group.name != modified_group.name:
         db_group.name = modified_group.name
@@ -243,6 +252,8 @@ async def modify_group(db: AsyncSession, db_group: Group, modified_group: GroupM
 
     # No commit: the caller allocates WireGuard addresses for the members first and commits both together.
     await db.flush()
+    if changed:
+        await allocate(db, [db_group.id], reset=True)
     await db.refresh(db_group)
     await load_group_attrs(db, db_group)
     return db_group

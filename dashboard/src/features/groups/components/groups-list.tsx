@@ -75,6 +75,7 @@ export default function GroupsList({ isDialogOpen, onOpenChange }: GroupsListPro
     form.reset({
       name: group.name,
       inbound_tags: group.inbound_tags || [],
+      split_inbounds: (group as typeof group & { split_inbounds?: boolean }).split_inbounds ?? false,
       is_disabled: group.is_disabled,
     })
     onOpenChange(true)

@@ -1,6 +1,8 @@
 from fastapi import APIRouter
 
 from . import (
+    domain_home,
+    sales_bot,
     premium,
     admin,
     admin_role,
@@ -22,9 +24,20 @@ from . import (
     user_template,
 )
 
+from . import assistant
+
 api_router = APIRouter()
 
+from . import personal, suite, traffic
+
 routers = [
+    personal.router,
+    suite.router,
+    suite.display,
+    traffic.router,
+    domain_home.router,
+    sales_bot.router,
+    assistant.router,
     premium.router,
     home.router,
     admin.router,

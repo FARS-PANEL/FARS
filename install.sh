@@ -12,10 +12,10 @@ if [[ -z ${BASH_SOURCE[0]:-} && ( ${1:-} == install || ${1:-} == node ) ]]; then
       apt-get update -qq
       DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3
     fi
-    echo 'FARS PANEL 1.3.3 | Downloading verified release...'
+    echo 'FARS PANEL 1.4.0 | Downloading verified release...'
     curl -fsSL --retry 3 --connect-timeout 15 --max-time 600 --proto '=https' --proto-redir '=https' \
-      https://github.com/FARS-PANEL/FARS/releases/download/v1.3.3/FARS-PANEL-1.3.3.zip -o "$work/release.zip"
-    digest=$(curl -fsSL --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/FARS-PANEL/FARS/main/FARS-PANEL-1.3.3.zip.sha256)
+      https://github.com/FARS-PANEL/FARS/releases/download/v1.4.0/FARS-PANEL-1.4.0.zip -o "$work/release.zip"
+    digest=$(curl -fsSL --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/FARS-PANEL/FARS/main/FARS-PANEL-1.4.0.zip.sha256)
     [[ $digest =~ ^[0-9a-f]{64}$ ]] || exit 1
     (cd "$work" && echo "$digest  release.zip" | sha256sum -c --status -)
     python3 -m zipfile -e "$work/release.zip" "$work"
@@ -24,7 +24,7 @@ if [[ -z ${BASH_SOURCE[0]:-} && ( ${1:-} == install || ${1:-} == node ) ]]; then
     if [[ $1 == node ]]; then
       if [[ ${2:-} == --help || ${2:-} == -h ]]; then bash "$root/install-node.sh" --help; exit 0; fi
       install -d -m 0700 /opt/fars-node-bundles
-      base=$(mktemp -d /opt/fars-node-bundles/v1.3.3.XXXXXXXX)
+      base=$(mktemp -d /opt/fars-node-bundles/v1.4.0.XXXXXXXX)
       mkdir -p "$base/deploy/installer"
       cp "$root/fars-ui.sh" "$root/install-node.sh" "$base/"
       cp "$root/deploy/installer/prerequisites.sh" "$base/deploy/installer/"
@@ -94,9 +94,9 @@ image=mysql:8.4
 
 install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
 panel_port=${FARS_PANEL_PORT:-8000}
-ref=${FARS_REF:-v1.3.3}
+ref=${FARS_REF:-v1.4.0}
 [[ $install_dir == /* && $install_dir != / ]] || die 'FARS_INSTALL_DIR must be an absolute installation directory.'
-[[ $panel_port =~ ^[1-9][0-9]{0,4}$ && $panel_port -le 65535 ]] || die 'Invalid FARS_PANEL_PORT.'
+[[ $panel_port =~ ^[1-9][0-9]{0,4}$ && $panel_port -le 65535 && $panel_port != 80 && $panel_port != 443 ]] || die 'Choose a panel port other than 80 or 443.'
 [[ $ref =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ && $ref != *..* ]] || die 'Invalid FARS_REF.'
 
 command_dir=${FARS_COMMAND_DIR:-/usr/local/bin}
@@ -205,7 +205,7 @@ finish_install() {
   exit "$rc"
 }
 trap finish_install EXIT
-ui_banner 'FARS PANEL' 1.3.3 >&3
+ui_banner 'FARS PANEL' 1.4.0 >&3
 ui_step 1 Prerequisites >&3
 
 prepare_low_memory_host() (
@@ -306,9 +306,32 @@ if [[ -f $install_dir/.installer.env && -x $install_dir/compose.sh && -n $source
   exit 0
 fi
 
+panel_project_rows() {
+  local format=$1 rows
+  rows=$(docker ps -a --filter label=com.docker.compose.service=fars-panel \
+    --format "{{.State}}|{{.Label \"com.docker.compose.oneoff\"}}|$format") || return 1
+  awk -F '[|]' -v wanted="${FARS_COMPOSE_PROJECT:-}" -v path="${FARS_INSTALL_DIR:-}" '
+    BEGIN { sub(/\/$/, "", path) }
+    tolower($2)=="true" {next}
+    {
+      state=$1
+      sub(/^[^|]*[|][^|]*[|]/,"")
+      count=split($0,f,"\t")
+      if (!length(f[1]) || (wanted!="" && f[1]!=wanted)) next
+      sub(/\/$/, "", f[2])
+      if (count>1 && path!="" && f[2]!=path && f[2]!=path "/deploy/installer") next
+      if(state=="running" || state=="restarting" || state=="paused") live[++n]=$0
+      else other[++m]=$0
+    }
+    END {
+      if(n) {for(i=1;i<=n;i++)print live[i]}
+      else {for(i=1;i<=m;i++)print other[i]}
+    }
+  ' <<< "$rows"
+}
+
 if [[ ! -f $install_dir/.installer.env ]]; then
-  projects=$(docker ps -a --filter label=com.docker.compose.service=fars-panel \
-    --format '{{.Label "com.docker.compose.project"}}' | sort -u)
+  projects=$(panel_project_rows '{{.Label "com.docker.compose.project"}}' | sort -u)
   if [[ -n $projects ]]; then
     if [[ $projects == *$'\n'* && -z ${FARS_COMPOSE_PROJECT:-} ]]; then
       die 'Multiple FARS PANEL projects found. Set FARS_COMPOSE_PROJECT to the installation to update.'
@@ -360,7 +383,7 @@ if [[ ! -f $install_dir/.installer.env ]]; then
   elif [[ -n $source_dir ]]; then
     die 'Run install.sh from the complete extracted FARS PANEL bundle.'
   else
-    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag, such as v1.3.3.'
+    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag, such as v1.4.0.'
     release_zip="FARS-PANEL-${ref#v}.zip"
     step "Downloading the prepared FARS PANEL release $ref"
     curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 --proto '=https' --proto-redir '=https' \
@@ -465,15 +488,15 @@ PYTHON
     ui_step 4 'Panel settings'
     while true; do
       label='Local panel port'
-      if (( ${#args[@]} )); then label='Public HTTPS port'; fi
+      if (( ${#args[@]} )); then label='Public HTTPS port (HTTP-01 uses 80, 443 stays free)'; fi
       ui_ask "$label" "$panel_port" value || exit 1
       value=${value:-$panel_port}
-      if [[ $value =~ ^[1-9][0-9]{0,4}$ && $value -le 65535 && $value != 80 ]] &&
+      if [[ $value =~ ^[1-9][0-9]{0,4}$ && $value -le 65535 && $value != 80 && $value != 443 ]] &&
          python3 -c 'import socket,sys;socket.socket().bind(("0.0.0.0",int(sys.argv[1])))' "$value" 2>/dev/null; then
         panel_port=$value
         break
       fi
-      echo "  Reserved, busy or invalid port."
+      echo "  Ports 80 and 443 are reserved. Choose another available port."
     done
     while true; do
       ui_ask 'Panel path' /dashboard/ value || exit 1
@@ -616,12 +639,9 @@ if $fresh_install; then
     *) security='Local HTTP' ;;
   esac
   ui_box 'FARS PANEL installed' "Panel   $panel_url" "SSL     $security" 'Command fars-panel'
-  ui_step 5 'Node (optional)'
-  if [[ -t 0 ]] && ui_ask 'Install optional node now?' y/N node && [[ $node == [yY] ]]; then
-    combined_log_ref=$(mktemp "$work/node-log.XXXXXXXX")
-    FARS_PANEL_COMBINED=1 bash "$install_dir/install-node.sh" install 5>"$combined_log_ref"
+  ui_step 5 'Local node'
+  bash "$install_dir/setup-cores.sh" || { echo 'Panel installed, core setup incomplete. Check setup-cores.sh output.' >&2; exit 1; }
 
-  fi
 fi
 printf '  Management: sudo fars-panel\n  Owner key: sudo fars-panel owner-key\n'
 ui_done

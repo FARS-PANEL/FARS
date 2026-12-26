@@ -67,7 +67,30 @@ users_groups_association = Table(
     Base.metadata,
     fk_id_table_column("user_id", "users.id", primary_key=True),
     fk_id_table_column("groups_id", "groups.id", primary_key=True),
+    Column("assigned_inbound", BigInteger, nullable=True),
 )
+
+
+class MembershipRoute:
+    pass
+
+
+Base.registry.map_imperatively(MembershipRoute, users_groups_association)
+Index("ix_group_assignment", users_groups_association.c.groups_id, users_groups_association.c.assigned_inbound)
+
+
+def route_matches():
+    return or_(Group.split_inbounds.is_(False),
+               users_groups_association.c.assigned_inbound == inbounds_groups_association.c.inbound_id)
+
+
+def group_tags(user, group, inbounds):
+    if not getattr(group, "split_inbounds", False):
+        return [i.tag for i in inbounds]
+    routes = user.__dict__.get("membership_routes", ())
+    chosen = next((r.assigned_inbound for r in routes if r.groups_id == group.id), None)
+    return [i.tag for i in inbounds if i.id == chosen]
+
 
 # The association primary keys are ordered from the owning entity to the group.
 # Reverse indexes keep group-centric joins, counts, and bulk deletes from scanning
@@ -283,6 +306,11 @@ class User(Base, CreatedAtUTCMixin):
         uselist=False, back_populates="user", cascade="all, delete-orphan", init=False
     )
     hwids: Mapped[list[UserHWID]] = relationship(back_populates="user", cascade="all, delete-orphan", init=False)
+    membership_routes: Mapped[list[MembershipRoute]] = relationship(
+        MembershipRoute, viewonly=True, lazy="selectin", init=False, repr=False, compare=False,
+        primaryjoin=lambda: and_(User.id == users_groups_association.c.user_id,
+                                 users_groups_association.c.assigned_inbound.is_not(None)),
+    )
     groups: Mapped[list[Group]] = relationship(secondary=users_groups_association, back_populates="users", init=False)
     proxy_settings: Mapped[dict[str, Any]] = mapped_column(
         JSON(True), server_default=text("'{}'"), default_factory=dict
@@ -374,8 +402,10 @@ class User(Base, CreatedAtUTCMixin):
                     break
                 if group.is_disabled:
                     continue
-                for inbound in group.__dict__.get("inbounds") or []:
-                    inbound_tags.add(inbound.tag)
+                if getattr(group, "split_inbounds", False) and "membership_routes" not in self.__dict__:
+                    inbounds_loaded = False
+                    break
+                inbound_tags.update(group_tags(self, group, group.inbounds))
             if inbounds_loaded:
                 return list(inbound_tags)
 
@@ -385,7 +415,7 @@ class User(Base, CreatedAtUTCMixin):
                 select(ProxyInbound.tag)
                 .select_from(users_groups_association)
                 .join(Group, users_groups_association.c.groups_id == Group.id)
-                .join(inbounds_groups_association, Group.id == inbounds_groups_association.c.group_id)
+                .join(inbounds_groups_association, (Group.id == inbounds_groups_association.c.group_id) & route_matches())
                 .join(ProxyInbound, inbounds_groups_association.c.inbound_id == ProxyInbound.id)
                 .where(users_groups_association.c.user_id == self.id, Group.is_disabled.is_(False))
                 .distinct()
@@ -398,8 +428,7 @@ class User(Base, CreatedAtUTCMixin):
         for group in loaded_groups or []:
             if group.is_disabled:
                 continue
-            for inbound in group.__dict__.get("inbounds") or []:
-                included_tags.add(inbound.tag)
+            included_tags.update(group_tags(self, group, group.__dict__.get("inbounds") or []))
         return list(included_tags)
 
     @property
@@ -917,6 +946,7 @@ class Group(Base, IdMixin):
         secondary=template_group_association, back_populates="groups", init=False
     )
     is_disabled: Mapped[bool] = mapped_column(server_default="0", default=False)
+    split_inbounds: Mapped[bool] = mapped_column(server_default="0", default=False)
     _total_users_query: Mapped[int | None] = query_expression(repr=False)
 
     @hybrid_property

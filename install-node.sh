@@ -13,10 +13,10 @@ if [[ -z ${BASH_SOURCE[0]:-} && ( ${1:-} == install || ${1:-} == node ) ]]; then
       apt-get update -qq
       DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3
     fi
-    echo 'FARS PANEL 1.3.3 | Downloading verified release...'
+    echo 'FARS PANEL 1.4.0 | Downloading verified release...'
     curl -fsSL --retry 3 --connect-timeout 15 --max-time 600 --proto '=https' --proto-redir '=https' \
-      https://github.com/FARS-PANEL/FARS/releases/download/v1.3.3/FARS-PANEL-1.3.3.zip -o "$work/release.zip"
-    digest=$(curl -fsSL --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/FARS-PANEL/FARS/main/FARS-PANEL-1.3.3.zip.sha256)
+      https://github.com/FARS-PANEL/FARS/releases/download/v1.4.0/FARS-PANEL-1.4.0.zip -o "$work/release.zip"
+    digest=$(curl -fsSL --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/FARS-PANEL/FARS/main/FARS-PANEL-1.4.0.zip.sha256)
     [[ $digest =~ ^[0-9a-f]{64}$ ]] || exit 1
     (cd "$work" && echo "$digest  release.zip" | sha256sum -c --status -)
     python3 -m zipfile -e "$work/release.zip" "$work"
@@ -25,7 +25,7 @@ if [[ -z ${BASH_SOURCE[0]:-} && ( ${1:-} == install || ${1:-} == node ) ]]; then
     if [[ $1 == node ]]; then
       if [[ ${2:-} == --help || ${2:-} == -h ]]; then bash "$root/install-node.sh" --help; exit 0; fi
       install -d -m 0700 /opt/fars-node-bundles
-      base=$(mktemp -d /opt/fars-node-bundles/v1.3.3.XXXXXXXX)
+      base=$(mktemp -d /opt/fars-node-bundles/v1.4.0.XXXXXXXX)
       mkdir -p "$base/deploy/installer"
       cp "$root/fars-ui.sh" "$root/install-node.sh" "$base/"
       cp "$root/deploy/installer/prerequisites.sh" "$base/deploy/installer/"
@@ -84,7 +84,7 @@ if [[ -f $base/fars-ui.sh && -t 1 ]]; then
   . "$base/fars-ui.sh"
   node_ui=1
   UI_TOTAL=5
-  ui_banner 'FARS NODE' 1.3.3 >&3
+  ui_banner 'FARS NODE' 1.4.0 >&3
 fi
 exec >>"$log" 2>&1
 node_stage 1 Prerequisites 'System packages and Docker'
@@ -207,7 +207,7 @@ proto=choice('Protocol   1) gRPC   2) REST',['grpc','rest'],get('PROTOCOL','grpc
 crt=data/'server.crt';priv=data/'server.key'
 existing=crt.exists() or priv.exists()
 mode=choice('SSL   1) Auto (Y)   2) Own PEM   3) Off (N, local only)'+('   4) Keep' if existing else ''),['auto','own','off']+(['keep'] if existing else []),'keep' if existing else get('TLS','auto'))
-bind='0.0.0.0'
+bind=os.environ.get('FARS_LOCAL_BIND','0.0.0.0')
 if mode=='off':
     bind='127.0.0.1'
     print('  Local only. Remote panel requires TLS.',file=out)
@@ -290,7 +290,7 @@ change('controller/rest/service.go',[('"net/http"','"net"\n\t"net/http"'),('list
 	}''')])
 
 GOCONFIG
-# Repair only the original v1.3.3 release descriptor before building.
+# Repair only the original v1.4.0 release descriptor before building.
 pb="$source_dir/common/service.pb.go"
 if [[ $(sha256sum "$pb" | cut -d' ' -f1) == bc75bcecb954bb3065aeb569856a2191f8c7257fc2e3a69b0026636940f58b41 ]]; then
   sed -i 's|B#Z!github.com/FARS-PANEL|B4Z2github.com/FARS-PANEL|' "$pb"
@@ -400,7 +400,7 @@ def val(k):return env['FARS_NODE_'+k]
 def check(management):
     port=int(val('API_PORT' if management else 'PORT'))
     grpc=not management and val('PROTOCOL')=='grpc'
-    sock=socket.create_connection(('127.0.0.1',port),3)
+    sock=socket.create_connection((val('BIND') if val('BIND')!='0.0.0.0' else '127.0.0.1',port),3)
     try:
         if val('TLS')!='off':
             ctx=ssl.create_default_context(cafile=str(data/'server.crt'))

@@ -1,3 +1,5 @@
+from starlette.concurrency import run_in_threadpool
+from .domain_home import homepage
 from fastapi import APIRouter, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 
@@ -10,6 +12,9 @@ router = APIRouter()
 
 @router.get("/", response_class=HTMLResponse)
 async def base(request: Request):
+    page = await run_in_threadpool(homepage, request)
+    if page is not None:
+        return page
     if DASHBOARD_ROUTE and dashboard_settings.matches_host(request.headers.get("host", "")):
         return RedirectResponse(dashboard_settings.public_url, status_code=302, headers={"Cache-Control": "no-store"})
     return render_template(template_settings.home_page_template)

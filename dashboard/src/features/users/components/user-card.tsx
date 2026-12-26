@@ -1,3 +1,5 @@
+import * as React from 'react'
+
 import { useOnline } from './use-online'
 import type { CSSProperties } from 'react'
 import { useId } from 'react'
@@ -64,6 +66,7 @@ export function UserCard({ user, expanded, toggle, selected, onSelect, showOwner
           {cap > 0 && <span>{number.format(percent)}%</span>}
         </div>
       </div>
+      <FarsCounts user={user} fa={i18n.dir()==='rtl'} />
       <div id={detailsId} hidden={!expanded}>
         {expanded && (
           <div className="users-card-details">
@@ -82,4 +85,58 @@ export function UserCard({ user, expanded, toggle, selected, onSelect, showOwner
       </div>
     </article>
   )
+}
+
+export function FarsCounts({user,fa}:{user:UserListItem,fa:boolean}){
+ const root=React.useRef<HTMLDivElement>(null)
+ const [visible,setVisible]=React.useState(false)
+ React.useEffect(()=>{
+  if(!root.current||!window.IntersectionObserver){setVisible(true);return}
+  const ob=new IntersectionObserver(([x])=>setVisible(x.isIntersecting))
+  ob.observe(root.current)
+  return ()=>ob.disconnect()
+ },[])
+ const [licensed,license]=React.useState(()=>document.documentElement.hasAttribute('data-post137'))
+ const [numbers,setNumbers]=React.useState<{ips:number|null,partial?:boolean,ip_state?:string,recent_devices?:number|null,devices:number|null}|null>(null)
+ React.useEffect(()=>{
+  const watch=()=>license(document.documentElement.hasAttribute('data-post137'))
+  const observer=new MutationObserver(watch)
+  observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-post137']})
+  watch()
+  return ()=>observer.disconnect()
+ },[])
+ React.useEffect(()=>{
+  if(!licensed||!visible||!user.id){setNumbers(null);return}
+  let closed=false,timer:number,controller:AbortController
+  const load=async()=>{
+   if(closed)return
+   if(!document.hidden){
+    const token=localStorage.getItem('token')
+    controller=new AbortController()
+    const timeout=setTimeout(()=>controller.abort(),12000)
+    try{
+     if(!token)throw Error()
+     const r=await fetch('/api/user/'+user.id+'/connection-counts',{cache:'no-store',signal:controller.signal,headers:{Authorization:'Bearer '+token}})
+     const data=r.ok?await r.json():{ips:null,devices:user.hwid_count??null,ip_state:"HTTP "+r.status}
+     if(!closed&&token===localStorage.getItem('token'))setNumbers(data)
+    }catch{if(!closed)setNumbers({ips:null,devices:user.hwid_count??null,ip_state:"error"})}finally{clearTimeout(timeout)}
+   }
+   if(!closed)timer=window.setTimeout(load,30000)
+  }
+  load()
+  return ()=>{closed=true;controller?.abort();clearTimeout(timer)}
+ },[licensed,visible,user.id])
+ const state=numbers?.ip_state
+  const noSample=state==='missing'
+  const ips=numbers?.ips ?? (noSample ? 0 : null)
+  const registered=numbers ? numbers.devices : user.hwid_count
+  const history=registered===0 ? numbers?.recent_devices : null
+  const estimate=registered===0 && history===0 && ips!=null && ips>0
+  const devices=estimate ? ips : (history || registered)
+  const deviceLabel=estimate ? (fa?'تخمین دستگاه از IP':'Est. devices by IP') : history ? (fa?'شناسه‌های ۳۰ روز اخیر':'HWIDs · 30 days') : (fa?'دستگاه ثبت‌شده':'Registered devices')
+  const ipLabel=noSample || state==='observed' ? (fa?'آی‌پی ۲ دقیقهٔ اخیر':'IPs · last 2 min') : (fa?'آی‌پی آنلاین':'Online IPs')
+  function item(label:string,value:number|null|undefined,device:boolean){
+  return <div><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" fill="none">{device?<><path d="M14 17H3V5h16v4M1 20h12"/><rect x="15" y="10" width="7" height="12" rx="1.6"/></>:<><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></>}</svg><span><b>{value == null ? '—' : value.toLocaleString(fa?'fa':'en',{useGrouping:false})}</b>{label}</span></div>
+ }
+ return <div ref={root} className="fars-counts" dir={fa?'rtl':'ltr'}>{item(ipLabel,ips,false)}{item(deviceLabel,devices,true)}</div>
 }

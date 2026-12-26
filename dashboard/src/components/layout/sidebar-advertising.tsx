@@ -17,7 +17,9 @@ export function AdvertisingFrame({ title, html }: { title: string; html: string 
 }
 
 export function SidebarAdvertising() {
-  const { title, message, url } = useAdvertising()
+  const ad = useAdvertising()
+  if (!ad) return null
+  const { title, message, url } = ad
 
   return (
     <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`${title}، ${message}`} dir="rtl" lang="fa" className="drawer-ad">

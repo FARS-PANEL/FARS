@@ -129,7 +129,7 @@ const DashboardStatistics = ({ resourceData, usersData }: { resourceData: System
                 <Icon />
                 {label}
               </h3>
-              <strong dir="ltr">{text}</strong>
+              <strong dir="auto">{text}</strong>
             </div>
             <div className="fd-meter">
               <Gauge icon={Icon} value={pct} />

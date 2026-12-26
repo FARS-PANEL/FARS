@@ -436,7 +436,7 @@ export const Login: FC = () => {
         </div>
       </div>
       <div className="fl-mark">
-        <img src="/statics/favicon/fars.svg" alt="" />
+        <img src="/statics/favicon/fars.svg?v=gated7" alt="" />
       </div>
       <b className="fl-brand">FARS PANEL</b>
       <main className="fl-card">

@@ -595,6 +595,8 @@ async def test_record_user_usages_updates_users_and_admins(
             api_key="key3",
             core_config_id=None,
         )
+        node_one.usage_coefficient = 2
+        node_zero.usage_coefficient = 0
         session.add_all([node_one, node_two, node_zero])
         await session.flush()
         node_one_id, node_two_id, node_zero_id = node_one.id, node_two.id, node_zero.id
@@ -744,6 +746,8 @@ async def test_usage_cycles_match_a_reference_model(monkeypatch: pytest.MonkeyPa
             for index in range(3)
         ]
         system = System(uplink=0, downlink=0)
+        for node, rate in zip(nodes, (1, 1.5, 0)):
+            node.usage_coefficient = rate
         session.add_all([*users, *nodes, system])
         await session.flush()
         user_admin = {user.id: user.admin_id for user in users}
@@ -1594,3 +1598,10 @@ async def test_node_and_outbound_history_share_one_bucket(monkeypatch: pytest.Mo
         node_bucket = await session.scalar(select(NodeUsage.created_at))
         outbound_bucket = await session.scalar(select(NodeOutboundUsage.created_at))
         assert node_bucket.replace(tzinfo=UTC) == outbound_bucket.replace(tzinfo=UTC)
+
+
+def test_exact_decimal_billing():
+    row = {"uid": 1, "value": 100}
+    assert list(record_usages._weighted_user_deltas([row], 0.29)) == [(1, 29)]
+    assert list(record_usages._weighted_user_deltas([dict(row, user_coefficient=0)], 2)) == [(1, 0)]
+    assert list(record_usages._weighted_user_deltas([dict(row, admin_coefficient=0.1)], 0.7)) == [(1, 80)]

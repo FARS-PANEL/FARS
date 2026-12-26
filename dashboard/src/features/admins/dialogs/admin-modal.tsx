@@ -278,6 +278,7 @@ export default function AdminModal({ isDialogOpen, onOpenChange, editingAdminId,
       const usageCoefficient = typeof values.usage_coefficient === 'number' ? values.usage_coefficient : 1
       const editData = {
         ...(canGrantConfigNames && form.formState.dirtyFields.can_rename_configs ? { can_rename_configs: Boolean(values.can_rename_configs) } : {}),
+        ...(canGrantConfigNames && form.formState.dirtyFields.can_subscription ? { can_subscription: Boolean(values.can_subscription) } : {}),
         ...(canRestrictUsers && form.formState.dirtyFields.deny_user_edit ? { deny_user_edit: Boolean(values.deny_user_edit) } : {}),
         ...(canRestrictUsers && form.formState.dirtyFields.deny_user_delete ? { deny_user_delete: Boolean(values.deny_user_delete) } : {}),
         ...(canSetUsageCoefficient && form.formState.dirtyFields.usage_coefficient ? { usage_coefficient: usageCoefficient } : {}),
@@ -344,6 +345,7 @@ export default function AdminModal({ isDialogOpen, onOpenChange, editingAdminId,
           role_id: creatingSubAdmin ? inheritedRoleId : values.role_id,
           ...(inheritsRole ? {} : { permission_overrides: normalizePermissionOverrides(values.permission_overrides) }),
           ...(canGrantConfigNames ? { can_rename_configs: Boolean(values.can_rename_configs) } : {}),
+          ...(canGrantConfigNames ? { can_subscription: Boolean(values.can_subscription) } : {}),
           ...(canRestrictUsers ? { deny_user_edit: Boolean(values.deny_user_edit), deny_user_delete: Boolean(values.deny_user_delete) } : {}),
           ...(canGrantSubAdmins ? { can_manage_sub_admins: Boolean(values.can_manage_sub_admins) } : {}),
         }
@@ -618,8 +620,23 @@ export default function AdminModal({ isDialogOpen, onOpenChange, editingAdminId,
                           <FormItem className="flex items-center gap-3 rounded-md border p-3">
                             <FormControl><Checkbox checked={Boolean(field.value)} onCheckedChange={value => field.onChange(value === true)} /></FormControl>
                             <div>
-                              <FormLabel>{t('admins.renameConfigs')}</FormLabel>
-                              <FormDescription>{t('admins.renameConfigsHelp')}</FormDescription>
+                              <FormLabel>{'My Hosts'}</FormLabel>
+                              <FormDescription>{/^fa/i.test(localStorage.i18nextLng || document.documentElement.lang) ? 'رایگان · تغییر نام هاست کاربران خود' : 'Free · Customize host names for your users.'}</FormDescription>
+                            </div>
+                          </FormItem>
+                        )}
+                      />
+                    )}
+                    {canGrantConfigNames && (
+                      <FormField
+                        control={form.control}
+                        name="can_subscription"
+                        render={({ field }) => (
+                          <FormItem className="flex items-center gap-3 rounded-md border p-3">
+                            <FormControl><Checkbox checked={Boolean(field.value)} onCheckedChange={value => field.onChange(value === true)} /></FormControl>
+                            <div>
+                              <FormLabel>{'My Subscription · Premium'}</FormLabel>
+                              <FormDescription>{/^fa/i.test(localStorage.i18nextLng || document.documentElement.lang) ? 'تنظیم اشتراک با پریمیوم فعال' : 'Allow subscription settings with an active Premium plan.'}</FormDescription>
                             </div>
                           </FormItem>
                         )}

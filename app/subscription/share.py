@@ -330,6 +330,10 @@ def setup_format_variables(user: UsersResponseWithInbounds, custom_variables: li
         },
     )
 
+    if getattr(user, "_hide_usage", False):
+        for key in ("DATA_USAGE","DATA_LIMIT","DATA_LEFT","DAYS_LEFT","EXPIRE_DATE",
+                    "JALALI_EXPIRE_DATE","TIME_LEFT","USAGE_PERCENTAGE"):
+            format_variables[key] = "—"
     return apply_custom_format_variables(format_variables, custom_variables)
 
 

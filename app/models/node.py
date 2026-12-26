@@ -44,7 +44,7 @@ class Node(BaseModel):
     address: str
     port: int = 62050
     api_port: int = 62051
-    usage_coefficient: float = Field(ge=0, default=1.0)
+    usage_coefficient: float = Field(ge=0, allow_inf_nan=False, default=1.0)
     connection_type: NodeConnectionType
     server_ca: str
     keep_alive: int
@@ -185,7 +185,7 @@ class NodeModify(_NodeRequest):
     port: int | None = Field(default=None)
     api_port: int | None = Field(default=None)
     status: NodeStatus | None = Field(default=None)
-    usage_coefficient: float | None = Field(default=None, ge=0)
+    usage_coefficient: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     server_ca: str | None = Field(default=None)
     connection_type: NodeConnectionType | None = Field(default=None)
     keep_alive: int | None = Field(default=None)
@@ -360,7 +360,8 @@ class UserIPList(BaseModel):
 class UserIPListAll(BaseModel):
     """User IP lists for all nodes"""
 
-    nodes: dict[int, UserIPList | None]  # {node_id: UserIPList | None}
+    nodes: dict[int, UserIPList | None]
+    recent_count: int | None = None  # {node_id: UserIPList | None}
 
 
 class NodeCoreUpdate(BaseModel):

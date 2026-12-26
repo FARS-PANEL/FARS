@@ -98,7 +98,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       <header className="sticky top-0 z-30 shrink-0 px-3 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 lg:hidden">
         <div className="border-foreground/15 bg-card/95 supports-[backdrop-filter]:bg-card/65 mx-auto flex max-w-md items-center gap-2 rounded-2xl border p-1.5 shadow-lg supports-[backdrop-filter]:backdrop-blur-lg supports-[backdrop-filter]:backdrop-saturate-150">
           <SidebarTriggerWithBadge showUpdateBadge={canReadSystem && hasUpdate} className="border-foreground/10 bg-foreground/5 size-10 rounded-full border" />
-          <a
+          {!advertising ? <span className="flex-1" /> : <a
             href={advertising.url}
             aria-label={`${advertising.title}، ${advertising.message}`}
             lang="fa"
@@ -118,7 +118,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 </span>
               </>
             )}
-          </a>
+          </a>}
           <Button asChild variant="ghost" size="icon" className="border-foreground/10 bg-foreground/5 size-10 shrink-0 rounded-full border">
             <a href={REPO_URL} target="_blank" rel="noopener noreferrer" aria-label="GitHub">
               <GithubIcon className="size-5" aria-hidden="true" />
@@ -151,7 +151,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                       className={cn('relative w-full justify-center !gap-0 transition-opacity duration-200 ease-in-out', showCollapseButton ? 'pointer-events-none opacity-0' : 'opacity-100')}
                     >
                       <a href={REPO_URL} target="_blank">
-                        <img src="/statics/favicon/fars.svg" alt="FARS PANEL Logo" className="h-6 w-6 flex-shrink-0 object-contain" />
+                        <img src="/statics/favicon/fars.svg?v=gated7" alt="FARS PANEL Logo" className="h-6 w-6 flex-shrink-0 object-contain" />
                       </a>
                     </SidebarMenuButton>
                     {/* Expand button - fades in on hover */}
@@ -179,7 +179,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 ) : (
                   <div className={cn('relative flex h-10 items-center gap-2 px-1', !isMobile && (isRTL ? 'pl-10' : 'pr-10'))}>
                     <a href={REPO_URL} target="_blank" rel="noopener noreferrer" aria-label="FARS PANEL">
-                      <img className="drawer-logo" src="/statics/favicon/fars.svg" alt="" />
+                      <img className="drawer-logo" src="/statics/favicon/fars.svg?v=gated7" alt="" />
                     </a>
                     <div className="min-w-0 flex-1">
                       <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className="block truncate text-sm font-semibold">

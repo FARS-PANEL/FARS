@@ -61,6 +61,18 @@ def _stored_overrides(admin: Admin) -> RoleLimits | None:
     return RoleLimits.model_validate(admin.permission_overrides) if admin.permission_overrides else None
 
 
+def _sales_grant(admin):
+    if not admin.custom_api_key_id:return False
+    import json
+    from pathlib import Path
+    try:
+        from app.routers.sales_bot import data_dir
+        grant=json.loads((data_dir()/".sales-grant").read_text())
+        return grant==[admin.id,admin.custom_api_key_id]
+    except (OSError,ValueError):
+        return False
+
+
 class AdminOperation(BaseOperation):
     @staticmethod
     def _is_owner_admin(db_admin: Admin) -> bool:
@@ -130,13 +142,14 @@ class AdminOperation(BaseOperation):
             new_admin.deny_user_edit is not None
             or new_admin.deny_user_delete is not None
             or new_admin.can_rename_configs is not None
+            or new_admin.can_subscription is not None
         ):
             await self.raise_error(message="Only the owner can change per-admin user permissions.", code=403)
         if new_admin.role_id == 1:
             await self.raise_error(
                 message="Owner role cannot be assigned via this endpoint. Use the setup flow.", code=403
             )
-        if new_admin.usage_coefficient is not None and not admin.is_owner:
+        if new_admin.usage_coefficient is not None and not admin.is_owner and not _sales_grant(admin):
             await self.raise_error(message="admins.usageCoefficient.ownerOnly", code=403)
         if new_admin.can_manage_sub_admins and not admin.is_owner:
             await self.raise_error(message="admins.delegation.ownerOnly", code=403)
@@ -180,6 +193,8 @@ class AdminOperation(BaseOperation):
             if existing_admins:
                 await self.raise_error(message="Telegram ID is already assigned to another admin.", code=409, db=db)
 
+        if new_admin.can_subscription and not await premium_active():
+            await self.raise_error(message="My Subscription requires Premium", code=403, db=db)
         try:
             db_admin = await create_admin(
                 db, new_admin, parent_admin_id=parent_id, created_by_username=admin.username
@@ -188,6 +203,7 @@ class AdminOperation(BaseOperation):
             await self.raise_error(message="Admin already exists", code=409, db=db)
 
         logger.info(f'New admin "{db_admin.username}" with id "{db_admin.id}" added by admin "{admin.username}"')
+        grant(db_admin.id, new_admin.can_subscription)
         new_admin_details = build_admin_details(db_admin, include_loaded_metrics=True)
         asyncio.create_task(notification.create_admin(new_admin_details, admin.username))
         return new_admin_details
@@ -230,9 +246,10 @@ class AdminOperation(BaseOperation):
         if not current_admin.is_owner and (
             modified_admin.deny_user_edit is not None or modified_admin.deny_user_delete is not None
             or modified_admin.can_rename_configs is not None
+            or modified_admin.can_subscription is not None
         ):
             await self.raise_error(message="Only the owner can change per-admin user permissions.", code=403, db=db)
-        if modified_admin.usage_coefficient is not None and not current_admin.is_owner:
+        if modified_admin.usage_coefficient is not None and not current_admin.is_owner and not _sales_grant(current_admin):
             await self.raise_error(message="admins.usageCoefficient.ownerOnly", code=403, db=db)
         if modified_admin.can_manage_sub_admins is not None and (
             not current_admin.is_owner or db_admin.parent_admin_id is not None or db_admin.role_id == 1
@@ -326,6 +343,8 @@ class AdminOperation(BaseOperation):
             if existing_admins:
                 await self.raise_error(message="Telegram ID is already assigned to another admin.", code=409, db=db)
 
+        if modified_admin.can_subscription and not await premium_active():
+            await self.raise_error(message="My Subscription requires Premium", code=403, db=db)
         old_users_sync_blocked = await admin_users_sync_blocked(db_admin)
         db_admin = await update_admin(db, db_admin, modified_admin)
 
@@ -334,6 +353,7 @@ class AdminOperation(BaseOperation):
 
         logger.info(f'Admin "{db_admin.username}" with id "{db_admin.id}" modified by admin "{current_admin.username}"')
 
+        grant(db_admin.id, modified_admin.can_subscription)
         modified_admin_details = build_admin_details(db_admin, include_loaded_metrics=True)
         asyncio.create_task(notification.modify_admin(modified_admin_details, current_admin.username))
         return modified_admin_details
@@ -377,6 +397,7 @@ class AdminOperation(BaseOperation):
         await self._ensure_admins_removable(db, [db_admin.id], current_admin)
         try:
             await remove_admin(db, db_admin)
+            clear_personal(db_admin.id)
         except IntegrityError:
             await self.raise_error(message="admins.delegation.hasChildren", code=409, db=db)
         if current_admin:
@@ -618,6 +639,8 @@ class AdminOperation(BaseOperation):
         await self._ensure_admins_removable(db, admin_ids, admin)
         try:
             await remove_admins(db, admin_ids)
+            for key in admin_ids:
+                clear_personal(key)
         except IntegrityError:
             await self.raise_error(message="admins.delegation.hasChildren", code=409, db=db)
 
@@ -722,3 +745,7 @@ class AdminOperation(BaseOperation):
         for db_admin in db_admins:
             await self._remove_all_users_for_admin(db, db_admin, admin)
         return self._build_bulk_action_response(db_admins)
+
+from app.personal_subscription import grant, premium_active
+
+from app.personal_subscription import clear_personal

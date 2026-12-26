@@ -526,7 +526,13 @@ async def node_health_check():
     # Return before the next tick. A slow node (a long Start, a dead link) keeps
     # its check running and is skipped until it ends, instead of making the whole
     # run overrun its interval and the scheduler skip every other node with it.
-    _, pending = await asyncio.wait(tasks, timeout=job_settings.core_health_check_interval * 0.8)
+    try:
+        _, pending = await asyncio.wait(tasks, timeout=job_settings.core_health_check_interval * 0.8)
+    except asyncio.CancelledError:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        return
     if pending:
         logger.debug("Health check run left %d slow node check(s) running", len(pending))
 

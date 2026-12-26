@@ -261,7 +261,7 @@ class NodeWorkerService(BaseRpcService):
         if not user_id:
             raise RuntimeError("user_id is required")
         async with GetDB() as db:
-            user_ips = await self._node_operator.get_user_ip_list_all_nodes(db, user_id)
+            user_ips = await self._node_operator.get_user_ip_list_all_nodes(db, user_id, observe=data.get("observe") is True)
         return user_ips.model_dump()
 
     async def _update_node_api(self, data: dict) -> dict:

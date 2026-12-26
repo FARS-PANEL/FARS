@@ -44,7 +44,7 @@ const emptyApplicationDefaults: SubscriptionApplicationFormData = {
   name: '',
   icon_url: '',
   import_url: '',
-  description: { fa: '', en: '', ru: '', zh: '' },
+  description: { fa: '', en: '' },
   recommended: false,
   show_when_hwid_enabled: false,
   platform: 'android',

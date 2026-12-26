@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 import { queryClient } from '@/utils/query-client'
 import useDynamicErrorHandler from '@/hooks/use-dynamic-errors.ts'
 import type { GroupFormValues } from '@/features/groups/forms/group-form'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
 interface GroupModalProps {
   isDialogOpen: boolean
@@ -27,6 +27,8 @@ interface GroupModalProps {
 
 export default function GroupModal({ isDialogOpen, onOpenChange, form, editingGroup, editingGroupId }: GroupModalProps) {
   const { t } = useTranslation()
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(0)
   const handleError = useDynamicErrorHandler()
   const addGroupMutation = useCreateGroup()
   const modifyGroupMutation = useModifyGroup()
@@ -109,12 +111,24 @@ export default function GroupModal({ isDialogOpen, onOpenChange, form, editingGr
                   </FormItem>
                 )}
               />
+              <button type="button" className="fp-split" role="switch"
+                aria-checked={!!form.watch('split_inbounds')}
+                onClick={() => form.setValue('split_inbounds', !form.getValues('split_inbounds'), { shouldDirty: true })}>
+                <strong className="fp-split-label">{document.documentElement.dir === 'rtl' ? 'تقسیم مساوی اینباندها' : 'Distribute inbounds evenly'}
+                  <small>{document.documentElement.dir === 'rtl' ? 'هر عضو فقط یک اینباند از این گروه می‌گیرد.' : 'Each member gets one inbound from this group.'}</small>
+                </strong>
+                <i aria-hidden="true" />
+              </button>
               <FormField
                 control={form.control}
                 name="inbound_tags"
                 render={({ field }) => {
                   const currentTags = field.value || []
-                  const allSelected = inbounds && inbounds.length > 0 && inbounds.every(inbound => currentTags.includes(inbound))
+                  const selected = new Set(currentTags)
+                  const matches = (inbounds || []).filter(tag => tag.toLowerCase().includes(search.toLowerCase()))
+                  const last = Math.max(0, Math.ceil(matches.length / 100) - 1)
+                  const pos = Math.min(page, last)
+                  const allSelected = inbounds && inbounds.length > 0 && inbounds.every(inbound => selected.has(inbound))
                   const handleSelectAll = () => {
                     if (allSelected) {
                       field.onChange([])
@@ -133,8 +147,8 @@ export default function GroupModal({ isDialogOpen, onOpenChange, form, editingGr
                             </Button>
                           </div>
                         )}
-                        <Command className="mb-3 rounded-md border">
-                          <CommandInput placeholder={t('searchInbounds')} disabled={isLoadingInbounds} />
+                        <Command shouldFilter={false} className="mb-3 rounded-md border">
+                          <CommandInput value={search} onValueChange={value => { setSearch(value); setPage(0) }} placeholder={t('searchInbounds')} disabled={isLoadingInbounds} />
                           {!isLoadingInbounds && <CommandEmpty>{t('noInboundsFound')}</CommandEmpty>}
                           <CommandGroup dir="ltr" className="max-h-40 overflow-auto">
                             {isLoadingInbounds ? (
@@ -147,23 +161,29 @@ export default function GroupModal({ isDialogOpen, onOpenChange, form, editingGr
                                 ))}
                               </div>
                             ) : (
-                              inbounds?.map(inbound => (
+                              matches.slice(pos * 100, pos * 100 + 100).map(inbound => (
                                 <CommandItem
                                   key={inbound}
                                   onSelect={() => {
-                                    const newTags = currentTags.includes(inbound) ? currentTags.filter(tag => tag !== inbound) : [...currentTags, inbound]
+                                    const newTags = selected.has(inbound) ? currentTags.filter(tag => tag !== inbound) : [...currentTags, inbound]
                                     field.onChange(newTags)
                                   }}
                                 >
-                                  <div className={cn('mr-2 h-4 w-4 rounded-sm border', currentTags.includes(inbound) ? 'border-primary bg-primary' : 'border-muted')} />
+                                  <div className={cn('mr-2 h-4 w-4 rounded-sm border', selected.has(inbound) ? 'border-primary bg-primary' : 'border-muted')} />
                                   {inbound}
                                 </CommandItem>
                               ))
                             )}
                           </CommandGroup>
                         </Command>
+                        {last > 0 && <div dir="ltr" className="flex items-center justify-between">
+                          <button type="button" disabled={!pos} onClick={() => setPage(pos - 1)}>‹</button>
+                          <span>{pos + 1} / {last + 1}</span>
+                          <button type="button" disabled={pos === last} onClick={() => setPage(pos + 1)}>›</button>
+                        </div>}
                         <div className="flex flex-wrap gap-2">
-                          {currentTags.map(tag => (
+                          {currentTags.length > 12 && <span>+{currentTags.length - 12}</span>}
+                          {currentTags.slice(0, 12).map(tag => (
                             <Badge key={tag} variant="secondary" className="flex items-center gap-1">
                               {tag}
                               <X

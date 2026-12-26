@@ -148,6 +148,7 @@ export default function AdminsPage() {
       expires_in_days: admin.expires_at ? Math.max(0, Math.ceil((Date.parse(admin.expires_at) - Date.now()) / 86_400_000)) : null,
       can_manage_sub_admins: admin.can_manage_sub_admins ?? false,
       can_rename_configs: admin.can_rename_configs ?? false,
+      can_subscription: (admin as typeof admin & {can_subscription?: boolean}).can_subscription ?? false,
       deny_user_edit: admin.deny_user_edit ?? false,
       deny_user_delete: admin.deny_user_delete ?? false,
       is_disabled: admin.status === 'disabled' || admin.is_disabled || undefined,

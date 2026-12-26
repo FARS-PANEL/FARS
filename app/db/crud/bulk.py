@@ -272,6 +272,8 @@ async def add_groups_to_users(db: AsyncSession, bulk_model: BulkGroup) -> tuple[
     # No commit: the caller reconciles WireGuard addresses first and commits both together.
     await db.flush()
 
+    from app.db.split import allocate
+    await allocate(db, bulk_model.group_ids)
     # Return users that actually had groups added
     return await _reload_group_users(db, affected_user_ids), count_effctive_users
 

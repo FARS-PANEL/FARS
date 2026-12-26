@@ -330,3 +330,20 @@ dialog.fn-box.premium-dialog{margin:auto;width:min(92vw,410px);max-height:85dvh;
 dialog.premium-dialog p{white-space:pre-line;padding:12px 0}
 dialog.premium-dialog .fn-primary{width:100%;margin-top:14px;justify-content:center}
 dialog.premium-dialog .fn-primary:disabled{opacity:.55}
+
+button.fp-split{display:flex;width:100%;gap:12px;align-items:center;justify-content:space-between;text-align:start;padding:11px 12px;border:1px solid #7996cf55;border-radius:13px;background:#7693da0d;color:inherit;font-weight:600;font-size:14px;line-height:1.55}
+.fp-split small{display:block;font-size:12px;font-weight:400;opacity:.8;margin-top:3px}
+.fp-split i{display:flex;direction:ltr;flex:none;width:38px;height:22px;border-radius:15px;background:#677898;padding:3px}
+.fp-split i:after{content:"";width:16px;height:16px;background:white;border-radius:50%;box-shadow:0 1px 3px #12234766}
+button.fp-split[aria-checked=true]{border-color:#548bfa99;background:#4581fa18}
+.fp-split[aria-checked=true] i{background:linear-gradient(110deg,#2563eb,#7843ed);justify-content:flex-end}
+
+html:not([data-premium="yes"]) button.fp-split{display:none!important}
+
+html body button.fp-split[role=switch] > .fp-split-label,
+html body button.fp-split[role=switch] > .fp-split-label small {
+ display:block; min-width:0; background:transparent!important; color:inherit!important;
+ box-shadow:none!important; white-space:normal; overflow-wrap:anywhere; text-align:start;
+}
+.fp-split-label{font-weight:600;flex:1}
+.fp-split-label small{font-weight:400;opacity:.88}

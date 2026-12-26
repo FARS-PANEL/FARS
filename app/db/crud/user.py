@@ -29,6 +29,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.sql.functions import coalesce
 
 from app.db.compiles_types import DateDiff, ElapsedSeconds
+from app.db.split import assign_users
 from app.db.models import (
     Admin,
     AdminStatus,
@@ -46,6 +47,7 @@ from app.db.models import (
     UserStatusCreate,
     UserSubscriptionUpdate,
     UserUsageResetLogs,
+    route_matches,
     inbounds_groups_association,
     users_groups_association,
 )
@@ -88,7 +90,7 @@ from .wireguard import (
     release_users_allocations,
     sync_user_allocations,
     sync_users_allocations,
-    tags_from_groups,
+
 )
 
 _ONLINE_USERS_WINDOW = timedelta(minutes=2)
@@ -176,6 +178,7 @@ def _build_user_select_stmt(
     if load_groups:
         if join_groups:
             groups_loader = joinedload(User.groups)
+            options.append(joinedload(User.membership_routes))
         else:
             groups_loader = selectinload(User.groups)
             if load_group_inbounds:
@@ -337,7 +340,7 @@ async def get_wireguard_subscription_user(
         select(ProxyInbound.tag)
         .select_from(users_groups_association)
         .join(Group, users_groups_association.c.groups_id == Group.id)
-        .join(inbounds_groups_association, Group.id == inbounds_groups_association.c.group_id)
+        .join(inbounds_groups_association, (Group.id == inbounds_groups_association.c.group_id) & route_matches())
         .join(ProxyInbound, inbounds_groups_association.c.inbound_id == ProxyInbound.id)
         .where(users_groups_association.c.user_id == user_id, Group.is_disabled.is_(False))
         .distinct()
@@ -1160,6 +1163,14 @@ async def get_users_count_metrics(
     return status_counts, int(row.online or 0)
 
 
+def _sales_caps(user,admin):
+    caps=getattr(admin,"permission_overrides",None) or {}
+    for key,attr in (("sales_ip","ip_limit"),("sales_speed","speed_limit_bytes_per_second"),("sales_hwid","hwid_limit")):
+        cap=caps.get(key)
+        if cap and (not getattr(user,attr,None) or getattr(user,attr)>cap):
+            setattr(user,attr,cap)
+
+
 async def create_user(
     db: AsyncSession, new_user: UserCreate, groups: list[Group], admin: Admin, *, commit: bool = True
 ) -> User:
@@ -1188,9 +1199,11 @@ async def create_user(
 
     db_user.proxy_settings = new_user.proxy_settings.dict()
 
+    _sales_caps(db_user,admin)
     db.add(db_user)
     await db.flush()
-    await sync_user_allocations(db, db_user, accessible_tags=await tags_from_groups(groups))
+    await assign_users(db, [db_user], groups)
+    await sync_user_allocations(db, db_user)
 
     if new_user.next_plan:
         db_user.next_plan = NextPlan(user_id=db_user.id, **new_user.next_plan.model_dump())
@@ -1221,12 +1234,13 @@ async def create_users_bulk(
         db_user.on_hold_timeout = new_user.on_hold_timeout or None
         db_user.hwid_limit = new_user.hwid_limit if new_user.hwid_limit is not None else None
         db_user.proxy_settings = new_user.proxy_settings.dict()
+        _sales_caps(db_user,admin)
         db_users.append(db_user)
 
     db.add_all(db_users)
     await db.flush()
-    group_tags = await tags_from_groups(groups)
-    await sync_users_allocations(db, db_users, tags_by_user={user.id: group_tags for user in db_users})
+    await assign_users(db, db_users, groups)
+    await sync_users_allocations(db, db_users)
 
     next_plans: list[NextPlan] = []
     for db_user, new_user in zip(db_users, new_users):
@@ -1341,7 +1355,8 @@ async def modify_user(
         db_user.proxy_settings = modify.proxy_settings.dict()
     if modify.group_ids is not None:
         db_user.groups = groups or await get_groups_by_ids(db, modify.group_ids, load_users=False, load_inbounds=True)
-        await sync_user_allocations(db, db_user, accessible_tags=await tags_from_groups(db_user.groups))
+        await assign_users(db, [db_user], db_user.groups)
+        await sync_user_allocations(db, db_user)
 
     if modify.status is not None:
         if modify.status == UserStatus.active and db_user.status == UserStatus.disabled:
@@ -1396,6 +1411,8 @@ async def modify_user(
 
     if modify.hwid_limit is not None:
         db_user.hwid_limit = modify.hwid_limit
+    if db_user.admin_id is not None:
+        _sales_caps(db_user,await db.get(Admin,db_user.admin_id))
 
     if "next_plan" in modify.model_fields_set:
         if modify.next_plan is not None:
@@ -1566,7 +1583,8 @@ async def reset_user_by_next(db: AsyncSession, db_user: User, *, clean_chart_dat
         await db_user.next_plan.awaitable_attrs.user_template
         await db_user.next_plan.user_template.awaitable_attrs.groups
         db_user.groups = db_user.next_plan.user_template.groups
-        await sync_user_allocations(db, db_user, accessible_tags=await tags_from_groups(db_user.groups))
+        await assign_users(db, [db_user], db_user.groups)
+        await sync_user_allocations(db, db_user)
         db_user.data_limit = db_user.next_plan.user_template.data_limit + (
             0 if not db_user.next_plan.add_remaining_traffic else remaining_traffic
         )

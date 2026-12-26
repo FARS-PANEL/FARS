@@ -73,3 +73,13 @@ def test_cache_generation_invalidation_changes_keys():
     clear_sub_config_cache()
     second = make_sub_config_key(user, "wireguard", False, False)
     assert first != second
+
+
+def test_private_usage_has_separate_cache_entries():
+    from types import SimpleNamespace
+    user = SimpleNamespace(id=42, data_limit=100000)
+    for fmt in ("links", "wireguard", "xray", "clash"):
+        user._hide_usage = False
+        public = make_sub_config_key(user, fmt, False, False)
+        user._hide_usage = True
+        assert make_sub_config_key(user, fmt, False, False) != public

@@ -18,6 +18,7 @@ from app.db.models import (
     ProxyInbound,
     User,
     WireGuardSubnet,
+    route_matches,
     inbounds_groups_association,
     users_groups_association,
 )
@@ -362,7 +363,7 @@ def _accessible_tags_stmt(*, tags: Iterable[str] | None = None, user_ids: Iterab
             Group,
             and_(Group.id == users_groups_association.c.groups_id, Group.is_disabled.is_(False)),
         )
-        .join(inbounds_groups_association, inbounds_groups_association.c.group_id == Group.id)
+        .join(inbounds_groups_association, (Group.id == inbounds_groups_association.c.group_id) & route_matches())
         .join(ProxyInbound, ProxyInbound.id == inbounds_groups_association.c.inbound_id)
     )
     if tags is not None:
@@ -385,7 +386,9 @@ async def get_users_accessible_tags(db: AsyncSession, user_ids: list[int]) -> di
     tags_by_user: dict[int, set[str]] = {}
     # asyncpg caps a statement at 32767 bind parameters, so a big group can't go into one IN (...).
     for start in range(0, len(user_ids), 10_000):
-        stmt = _accessible_tags_stmt(user_ids=user_ids[start : start + 10_000])
+        ids = user_ids[start : start + 10_000]
+        # route_matches handles both regular and assigned groups in a single join.
+        stmt = _accessible_tags_stmt(user_ids=ids)
         for user_id, tag in (await db.execute(stmt)).all():
             tags_by_user.setdefault(user_id, set()).add(tag)
     return tags_by_user

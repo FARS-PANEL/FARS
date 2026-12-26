@@ -7,6 +7,7 @@ from typing import Any, ClassVar
 from fastapi import HTTPException, Response
 from fastapi.responses import HTMLResponse
 
+from app.personal_subscription import apply_personal
 from app.db import AsyncSession, GetDB
 from app.db.crud.hwid import get_user_hwid_by_value, get_user_hwid_count, register_user_hwid
 from app.db.crud.user import get_user_usages, user_sub_update
@@ -119,11 +120,12 @@ class SubscriptionOperation(BaseOperation):
     }
 
     @staticmethod
-    async def validated_user(db_user: User) -> UsersResponseWithInbounds:
+    async def validated_user(db_user: User, *, hide_usage: bool = True) -> UsersResponseWithInbounds:
         with phase("subscription.user_model"):
             user = UsersResponseWithInbounds.model_validate(db_user.__dict__)
         with phase("subscription.inbounds"):
             user.inbounds = await db_user.inbounds()
+        object.__setattr__(user, "_hide_usage", hide_usage)
         user.host_name_admin_id = getattr(db_user, "admin_id", None)
         user.expire = db_user.expire
         user.lifetime_used_traffic = db_user.lifetime_used_traffic
@@ -238,6 +240,8 @@ class SubscriptionOperation(BaseOperation):
         }
         if extra_headers:
             headers.update(extra_headers)
+        if sub_settings.hide_subscription_usage:
+            headers.pop("subscription-userinfo", None)
         headers["Cache-Control"] = "no-store"
         return headers
 
@@ -528,7 +532,7 @@ class SubscriptionOperation(BaseOperation):
                 db, token, load_admin_role=True, wireguard_fast=wireguard_fast, **self._SUB_CONFIG_LOAD
             )
         role_hwid_settings = db_user.admin.role.hwid if db_user.admin and db_user.admin.role else None
-        user = await self.validated_user(db_user)
+        user = await self.validated_user(db_user, hide_usage=sub_settings.hide_subscription_usage)
         is_browser_request = "text/html" in accept_header
         is_subscription_page_request = is_browser_request and not sub_settings.disable_sub_template
         if is_subscription_page_request:
@@ -554,6 +558,16 @@ class SubscriptionOperation(BaseOperation):
             format_variables = await self.get_format_variables(user)
             formatted_announce = self._format_announce(sub_settings, format_variables)
 
+            if sub_settings.hide_subscription_usage:
+                from html import escape
+                content = escape("\n".join(links))
+                return HTMLResponse(
+                    '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+                    '<style>body{color-scheme:light dark;background:Canvas;color:CanvasText;padding:1rem}'
+                    'pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><h1>FARS PANEL</h1>'
+                    + ('<pre dir="ltr">' + content + '</pre>' if content else '<p>Private subscription · اشتراک خصوصی</p>'),
+                    headers={"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer",
+                             "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'"})
             return HTMLResponse(
                 render_template(
                     template,
@@ -604,10 +618,12 @@ class SubscriptionOperation(BaseOperation):
                         matched_rule, await self._get_rule_response_header_variables(user, client_type)
                     )
                 )
-                response_headers = self.sanitize_response_headers(response_headers)
+                response_headers = self.sanitize_response_headers(await apply_personal(user, response_headers, encode_title))
             except ValueError as exc:
                 await self.raise_error(message=str(exc), code=400)
 
+            if sub_settings.hide_subscription_usage:
+                response_headers = private_headers(response_headers)
             response_headers, body_lines = self._split_headers_for_placement(
                 response_headers, sub_settings.header_placement, client_type
             )
@@ -671,7 +687,7 @@ class SubscriptionOperation(BaseOperation):
                 wireguard_fast=client_type == ConfigFormat.wireguard,
                 **self._SUB_CONFIG_LOAD,
             )
-        user = await self.validated_user(db_user)
+        user = await self.validated_user(db_user, hide_usage=sub_settings.hide_subscription_usage)
 
         await self.validate_and_register_hwid(
             db,
@@ -695,12 +711,14 @@ class SubscriptionOperation(BaseOperation):
                     sub_settings, await self._get_rule_response_header_variables(user, client_type)
                 )
             )
-            response_headers = self.sanitize_response_headers(response_headers)
+            response_headers = self.sanitize_response_headers(await apply_personal(user, response_headers, encode_title))
         except ValueError as exc:
             await self.raise_error(message=str(exc), code=400)
         with phase("subscription.render"):
             conf, media_type = await self.fetch_config(user, client_type)
 
+        if sub_settings.hide_subscription_usage:
+            response_headers = private_headers(response_headers)
         response_headers, body_lines = self._split_headers_for_placement(
             response_headers, sub_settings.header_placement, client_type
         )
@@ -756,7 +774,7 @@ class SubscriptionOperation(BaseOperation):
     async def user_subscription_raw(self, db: AsyncSession, token: str, request_url: str = ""):
         sub_settings: SubSettings = await subscription_settings()
         db_user = await self.get_validated_sub(db, token, load_admin_role=True, **self._SUB_CONFIG_LOAD)
-        user = await self.validated_user(db_user)
+        user = await self.validated_user(db_user, hide_usage=sub_settings.hide_subscription_usage)
         is_hwid_enabled = await self.is_user_hwid_enabled(db_user)
 
         links = []
@@ -776,7 +794,7 @@ class SubscriptionOperation(BaseOperation):
                     sub_settings, await self._get_rule_response_header_variables(user, ConfigFormat.links)
                 )
             )
-            response_headers = self.sanitize_response_headers(response_headers)
+            response_headers = self.sanitize_response_headers(await apply_personal(user, response_headers, encode_title))
         except ValueError as exc:
             await self.raise_error(message=str(exc), code=400)
 
@@ -800,7 +818,7 @@ class SubscriptionOperation(BaseOperation):
             await self.raise_error(message="Client not supported", code=406)
 
         sub_settings: SubSettings = await subscription_settings()
-        user = await self.validated_user(db_user)
+        user = await self.validated_user(db_user, hide_usage=sub_settings.hide_subscription_usage)
 
         response_headers = self.create_response_headers(
             user, request_url, sub_settings, extension=client_config.get(client_type, {}).get("extension", "")
@@ -811,11 +829,13 @@ class SubscriptionOperation(BaseOperation):
                     sub_settings, await self._get_rule_response_header_variables(user, client_type)
                 )
             )
-            response_headers = self.sanitize_response_headers(response_headers)
+            response_headers = self.sanitize_response_headers(await apply_personal(user, response_headers, encode_title))
         except ValueError as exc:
             await self.raise_error(message=str(exc), code=400)
         conf, media_type = await self.fetch_config(user, client_type)
 
+        if sub_settings.hide_subscription_usage:
+            response_headers = private_headers(response_headers)
         response_headers, body_lines = self._split_headers_for_placement(
             response_headers, sub_settings.header_placement, client_type
         )
@@ -841,11 +861,11 @@ class SubscriptionOperation(BaseOperation):
         """Retrieves detailed information about the user's subscription."""
         sub_settings: SubSettings = await subscription_settings()
         db_user = await self.get_validated_sub(db, token=token, **self._SUB_INFO_LOAD)
-        user = await self.validated_user(db_user)
+        user = await self.validated_user(db_user, hide_usage=sub_settings.hide_subscription_usage)
 
         response_headers = self.create_info_response_headers(user, sub_settings)
         try:
-            response_headers = self.sanitize_response_headers(response_headers)
+            response_headers = self.sanitize_response_headers(await apply_personal(user, response_headers, encode_title, info=True))
         except ValueError as exc:
             await self.raise_error(message=str(exc), code=400)
         user_response = SubscriptionUserResponse.model_validate(db_user)
@@ -858,9 +878,9 @@ class SubscriptionOperation(BaseOperation):
         Get available applications for user's subscription.
         """
         db_user = await self.get_validated_sub(db, token=token, load_admin_role=True, **self._SUB_CONFIG_LOAD)
-        user = await self.validated_user(db_user)
-        is_hwid_enabled = await self.is_user_hwid_enabled(db_user)
         sub_settings: SubSettings = await subscription_settings()
+        user = await self.validated_user(db_user, hide_usage=sub_settings.hide_subscription_usage)
+        is_hwid_enabled = await self.is_user_hwid_enabled(db_user)
         format_variables = await self.get_format_variables(user)
         return self._make_apps_import_urls(
             sub_settings.applications,
@@ -897,7 +917,7 @@ class SubscriptionOperation(BaseOperation):
         """
         sub_settings: SubSettings = await subscription_settings()
         db_user = await self.get_validated_sub(db, token, load_admin_role=True, **self._SUB_CONFIG_LOAD)
-        user = await self.validated_user(db_user)
+        user = await self.validated_user(db_user, hide_usage=sub_settings.hide_subscription_usage)
         is_browser_request = "text/html" in accept_header
         is_subscription_page_request = is_browser_request and not sub_settings.disable_sub_template
         if is_subscription_page_request:
@@ -930,10 +950,12 @@ class SubscriptionOperation(BaseOperation):
                         matched_rule, await self._get_rule_response_header_variables(user, client_type)
                     )
                 )
-                response_headers = self.sanitize_response_headers(response_headers)
+                response_headers = self.sanitize_response_headers(await apply_personal(user, response_headers, encode_title))
             except ValueError as exc:
                 await self.raise_error(message=str(exc), code=400)
 
+            if sub_settings.hide_subscription_usage:
+                response_headers = private_headers(response_headers)
             response_headers, _ = self._split_headers_for_placement(
                 response_headers, sub_settings.header_placement, client_type
             )
@@ -965,3 +987,9 @@ class SubscriptionOperation(BaseOperation):
         )
 
         return await get_user_usages(db, db_user.id, start, end, query.period)
+
+def private_headers(headers):
+    result = {k:v for k,v in headers.items()
+              if k.lower().replace("_","-") not in {"subscription-userinfo","subscription-user-info","cache-control"}}
+    result["Cache-Control"] = "private, no-store"
+    return result

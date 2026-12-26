@@ -9,6 +9,7 @@ class Group(BaseModel):
     name: str = Field(min_length=3, max_length=64)
     inbound_tags: list[str] | None = []
     is_disabled: bool = False
+    split_inbounds: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 

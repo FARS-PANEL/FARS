@@ -12,7 +12,7 @@ i18n
     {
       debug: import.meta.env.NODE_ENV === 'development',
       returnNull: false,
-      fallbackLng: 'en',
+      fallbackLng: 'en', supportedLngs: ['fa','en'],
       interpolation: {
         escapeValue: false,
       },

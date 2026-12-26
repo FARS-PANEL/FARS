@@ -5,7 +5,9 @@ import { useAdvertising } from '@/hooks/use-advertising'
 import { ArrowUpRight, Play } from 'lucide-react'
 
 export function AdvertisingBanner() {
-  const { title, message, url, html } = useAdvertising()
+  const ad = useAdvertising()
+  if (!ad) return null
+  const { title, message, url, html } = ad
 
   return (
     <Popover>

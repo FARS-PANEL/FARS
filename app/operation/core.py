@@ -177,6 +177,13 @@ class CoreOperation(BaseOperation):
 
         return CoresSimpleResponse(cores=cores, total=total)
 
+    async def _check_traffic_routes(self, db, ids, config=None):
+        from app.traffic_policy import validate_change
+        try:
+            await asyncio.to_thread(validate_change, ids, config)
+        except ValueError as exc:
+            await self.raise_error(message=str(exc), code=409, db=db)
+
     async def modify_core(
         self, db: AsyncSession, core_id: int, modified_core: CoreCreate, admin: AdminDetails
     ) -> CoreModification:
@@ -199,6 +206,7 @@ class CoreOperation(BaseOperation):
             )
         except Exception as e:
             await self.raise_error(message=e, code=400, db=db)
+        await self._check_traffic_routes(db, [core_id], modified_core.config if validated_core.type == "xray" else None)
         await self._validate_wireguard_subnet(db, modified_core, exclude_core_id=db_core.id)
         try:
             db_core = await modify_core_config(db, db_core, modified_core)
@@ -225,6 +233,7 @@ class CoreOperation(BaseOperation):
         db_core = await self.get_validated_core_config(db, core_id)
         was_wg = bool(wg_core_interfaces(db_core))
 
+        await self._check_traffic_routes(db, [core_id])
         await remove_core_config(db, db_core)
         await core_manager.remove_core(db_core.id)
 
@@ -241,6 +250,7 @@ class CoreOperation(BaseOperation):
     ) -> RemoveCoresResponse:
         """Remove multiple cores by ID"""
         ids_list = list(bulk_cores.ids)
+        await self._check_traffic_routes(db, ids_list)
         db_cores_list, _ = await get_core_configs(db, CoreListQuery(ids=ids_list, limit=len(ids_list)))
 
         found_ids = {c.id for c in db_cores_list}

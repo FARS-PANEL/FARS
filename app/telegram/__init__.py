@@ -154,10 +154,19 @@ class TelegramBotManager:
 
     async def _start_long_polling(self):
         retry_period = 30
-        logger.info("Starting long polling")
+        waiting = False
         while True:
             try:
-                await self._dp.start_polling(self._bot, handle_signals=False)
+                info = await self._bot.get_webhook_info()
+                if info.url:
+                    if not waiting:
+                        logger.warning("Existing Telegram webhook preserved. Polling paused until webhook is removed.")
+                    waiting = True
+                    await asyncio.sleep(60)
+                    continue
+                waiting = False
+                logger.info("Starting long polling")
+                await self._dp.start_polling(self._bot, handle_signals=False, close_bot_session=False)
                 logger.info("Long polling stopped")
                 return
 
@@ -204,7 +213,7 @@ class TelegramBotManager:
                         webhook_address,
                         secret_token=settings.webhook_secret,
                         allowed_updates=["message", "callback_query", "inline_query"],
-                        drop_pending_updates=True,
+                        drop_pending_updates=False,
                     )
                     logger.info("Telegram bot started successfully.")
                 else:
@@ -231,12 +240,7 @@ class TelegramBotManager:
                     # Cancel the polling task
                     self._polling_task.cancel()
 
-                else:
-                    logger.info("Deleting webhook")
-                    try:
-                        await self._bot.delete_webhook(drop_pending_updates=True)
-                    except Exception as err:
-                        logger.error(f"Delete webhook - {err}")
+                    await asyncio.gather(self._polling_task, return_exceptions=True)
 
                 if self._bot.session:
                     await self._bot.session.close()

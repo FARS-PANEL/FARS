@@ -12,7 +12,8 @@ export interface SubscriptionGeneralSettingsSectionProps {
 }
 
 export function SubscriptionGeneralSettingsSection({ form }: SubscriptionGeneralSettingsSectionProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const fa = i18n.language.startsWith('fa')
   const customVariables = withCustomVariableDefaults(form.watch('custom_variables'))
 
   return (
@@ -169,6 +170,25 @@ export function SubscriptionGeneralSettingsSection({ form }: SubscriptionGeneral
               </FormControl>
               <FormDescription className="text-muted-foreground text-xs sm:text-sm">{t('settings.subscriptions.general.announceUrlDescription')}</FormDescription>
               <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        <FormField
+          control={form.control}
+          name="hide_subscription_usage"
+          render={({ field }) => (
+            <FormItem data-post137-only="privacy" className="bg-card hover:bg-accent/50 flex flex-row items-center justify-between space-y-0 rounded-lg border p-3 transition-colors sm:p-4 lg:col-span-2">
+              <div className="flex-1 space-y-0.5 pe-4">
+                <FormLabel className="flex cursor-pointer items-center gap-2 text-xs font-medium sm:text-sm">
+                  <Globe className="h-4 w-4 shrink-0" />
+                  <span className="break-words">{fa ? 'پنهان کردن حجم و زمان اشتراک' : 'Hide usage and expiry'}</span>
+                </FormLabel>
+                <FormDescription className="text-muted-foreground text-xs leading-relaxed sm:leading-normal">{fa ? 'حجم مصرفی، سهمیه و تاریخ انقضا را از خروجی لینک اشتراک حذف می‌کند. صفحه وب فقط لینک‌های مجاز را نشان می‌دهد. محدودیت‌ها همچنان اعمال می‌شوند.' : 'Hide traffic, quota and expiry in subscription responses. The web page shows only permitted links. Limits still apply.'}</FormDescription>
+              </div>
+              <FormControl>
+                <Switch checked={!!field.value} onCheckedChange={field.onChange} className="shrink-0" />
+              </FormControl>
             </FormItem>
           )}
         />

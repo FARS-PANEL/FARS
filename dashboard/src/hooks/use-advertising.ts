@@ -36,17 +36,21 @@ async function readAd(path: string) {
 
 export function useAdvertising() {
   const { data } = useQuery({
-    queryKey: ['advertising-html'],
+    queryKey: ['advertising-html',localStorage.token],
     queryFn: async () => {
-      const revision = Math.floor(Date.now() / 60_000)
+      const token=localStorage.token
+ if(!token)return null
+ const policy=await fetch('/api/suite/display',{cache:'no-store',headers:{Authorization:'Bearer '+token}})
+ if(!policy.ok||(await policy.json()).advertising!==true||localStorage.token!==token)return null
+ const revision = Math.floor(Date.now() / 60_000)
       return (await readAd(`${remoteRoot}/ad.html?v=${revision}`))
         ?? (await readAd(`${remoteRoot}/Ad.ntml?v=${revision}`))
-        ?? (await readAd(localConfig))
+        ?? (await readAd(localConfig)) ?? defaults
     },
     staleTime: 60_000,
     refetchInterval: 60_000,
     retry: false,
   })
 
-  return data ?? defaults
+  return data ?? null
 }

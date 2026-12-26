@@ -4,7 +4,7 @@ set -euo pipefail
 # Managed by the FARS PANEL installer
 
 install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
-script_version=1.3.3
+script_version=1.4.0
 script_file=${BASH_SOURCE[0]}
 command_dir=${FARS_COMMAND_DIR:-/usr/local/bin}
 
@@ -31,9 +31,9 @@ Usage: fars-panel [command]
   uninstall [--purge]   Remove containers; --purge also deletes persistent volumes
   install-script        Reinstall the global management command
   install-node [args]   Run the FARS PANEL node installer
-  backup [file.zip]     Back up the database, panel data and configuration
+  backup [file.zip]     Online MySQL + panel files and configuration
   backup-service [enable-telegram|delete|edit-telegram|status|run|disable]
-                        Manage scheduled backups (optional Telegram delivery)
+                        Manage online backups. Telegram default: keep 1. Set history: backup-service keep 1
   restore FILE.sql|FILE.zip [--check|--dry-run|--fresh|--data-only|--yes]
                         Validate, restore on a fresh install, or restore in place
   migrate-pasarguard FILE [--source=auto|mysql|mariadb|postgres|timescaledb|sqlite] [--check|--dry-run|--data-only]
@@ -44,6 +44,7 @@ Usage: fars-panel [command]
   public-port PORT      Change the managed HTTPS listener
   ssl-ip IP             Apply a self-signed certificate for an IPv4 address
   dependencies          Install missing host packages and prepare local build dependencies
+  setup-cores           Install local node
   version-script        Show the management script version
   completion            Install Bash completion
   owner-key             Generate a one-time owner setup key
@@ -58,12 +59,36 @@ require_installation() {
     die 'This operation requires an installation created by install.sh. Service commands also work with manual Compose installations.'
 }
 
+panel_project_rows() {
+  local format=$1 rows
+  rows=$(docker ps -a --filter label=com.docker.compose.service=fars-panel \
+    --format "{{.State}}|{{.Label \"com.docker.compose.oneoff\"}}|$format") || return 1
+  awk -F '[|]' -v wanted="${FARS_COMPOSE_PROJECT:-}" -v path="${FARS_INSTALL_DIR:-}" '
+    BEGIN { sub(/\/$/, "", path) }
+    tolower($2)=="true" {next}
+    {
+      state=$1
+      sub(/^[^|]*[|][^|]*[|]/,"")
+      count=split($0,f,"\t")
+      if (!length(f[1]) || (wanted!="" && f[1]!=wanted)) next
+      sub(/\/$/, "", f[2])
+      if (count>1 && path!="" && f[2]!=path && f[2]!=path "/deploy/installer") next
+      if(state=="running" || state=="restarting" || state=="paused") live[++n]=$0
+      else other[++m]=$0
+    }
+    END {
+      if(n) {for(i=1;i<=n;i++)print live[i]}
+      else {for(i=1;i<=m;i++)print other[i]}
+    }
+  ' <<< "$rows"
+}
+
 discover_compose() {
   local rows project workdir configs env_files format file
   local selected_project='' selected_dir='' selected_configs='' selected_env=''
   local -a config_paths env_paths
   format=$'{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.project.working_dir"}}\t{{.Label "com.docker.compose.project.config_files"}}\t{{.Label "com.docker.compose.project.environment_file"}}'
-  rows=$(docker ps -a --filter label=com.docker.compose.service=fars-panel --format "$format") ||
+  rows=$(panel_project_rows "$format") ||
     die 'Cannot read Docker projects. Check Docker access.'
   while IFS=$'\t' read -r project workdir configs env_files; do
     [[ -n $project && $workdir == /* && -n $configs ]] || continue
@@ -222,7 +247,7 @@ resolve_update_project() {
   [[ ! -f $install_dir/.installer.env || ! -x $install_dir/compose.sh || -n ${FARS_COMPOSE_PROJECT:-} ]] || return 0
   local -a candidates=() configs=()
   local format=$'{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.project.working_dir"}}\t{{.Label "com.docker.compose.project.config_files"}}'
-  previous=$(docker ps -a --filter label=com.docker.compose.service=fars-panel --format "$format" | sort -u)
+  previous=$(panel_project_rows "$format" | sort -u)
   [[ -n $previous ]] || die 'No FARS PANEL container was found.'
   if [[ -n ${FARS_COMPOSE_PROJECT:-} ]]; then
     previous=$(awk -F '\t' -v project="$FARS_COMPOSE_PROJECT" '$1 == project' <<< "$previous")
@@ -511,7 +536,7 @@ panel_image_reference() {
 }
 
 update_panel() (
-  local stage source_dir image=fars-panel:1.3.3 managed=true check=false relocated_project=false resolved_project='' containers
+  local stage source_dir image=fars-panel:1.4.0 managed=true check=false relocated_project=false resolved_project='' containers
   local -a ids=()
   if [[ ${1:-} == --check ]]; then check=true; shift; fi
   if [[ $# -eq 2 && $1 == --from ]]; then
@@ -547,6 +572,37 @@ update_panel() (
     [[ $(read_install_setting FARS_DATABASE) == mysql ]] ||
       die 'This release supports MySQL only. Migrate the database before updating.'
   fi
+  local target container project old role=child expected_role=child
+  target=$(sed -nE 's/^__version__ = "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p' "$stage/source/app/version.py")
+  [[ $target =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'Invalid version file.'
+  [[ ! -s $stage/source/sales.payload ]] || role=mother
+  [[ $role == "$expected_role" ]] || die 'Wrong release edition. Use the matching ZIP and manager.'
+  if $managed; then image=fars-panel:$target; project=fars-panel
+  else
+    project=${compose_options[3]}
+    [[ $image =~ ^fars-panel:[a-zA-Z0-9_.-]+$ ]] || die 'Expected a local FARS image tag.'
+  fi
+  active_panel() {
+    local rows
+    rows=$(docker ps --no-trunc --filter status=running --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=fars-panel --format '{{.ID}}|{{.Label "com.docker.compose.oneoff"}}') || return 1
+    awk -F'|' 'tolower($2)!="true" && length($1){print $1}' <<<"$rows"
+  }
+  container=$(active_panel) || die 'Cannot read Docker state.'
+  [[ -n $container ]] || die "No running panel in $project. Check docker compose ps -a."
+  [[ $container != *$'\n'* ]] || die "Multiple running panels in $project. No changes made."
+  old=$(docker inspect -f '{{.Image}}' "$container")
+  local live_role
+  live_role=$(docker exec "$container" sh -c 'if test -s /code/sales.payload; then echo mother; else echo child; fi')
+  [[ $role == "$live_role" ]] || die "Installed edition: $live_role. ZIP edition: $role. Stopped."
+  if ! $managed; then
+    [[ $(docker inspect -f '{{.Config.Image}}' "$container") == "$image" ]] || die 'Runtime tag differs from Compose. Check overrides.'
+    docker inspect -f '{{json .Mounts}}' "$container" | python3 -c '
+import sys,json
+m=json.load(sys.stdin)
+if any(x["Destination"].startswith("/code") for x in m): sys.exit("Code mounted over image. Stopped.")
+if not any(x["Destination"] in ("/var/lib/pasarguard","/var/lib/fars-panel") and x["RW"] for x in m): sys.exit("Missing persistent data mount.")'
+  fi
+  printf '\n[1/3] %s | %s | %s -> v%s\n' "$project" "$role" "${container:0:12}" "$target"
   # Validate the installed image before changing any files or containers.
   local current_image='' runtime_yaml="$install_dir/deploy/installer/compose.yml"
   if $managed; then
@@ -580,9 +636,18 @@ if not url or not url.startswith(("mysql://", "mysql+")):
   if [[ $env_root == */deploy/installer && -f ${env_root%/deploy/installer}/.installer.env ]]; then
     env_root=${env_root%/deploy/installer}
   fi
+  if ! $check; then
+    [[ -d $env_root ]] || die 'Missing installation directory.'
+    exec 9>>"$env_root/.archive.lock" || die 'Cannot open archive lock.'
+    flock -n 9 || die 'Update, backup or restore in progress. Retry later.'
+    [[ $(active_panel) == "$container" ]] || die 'Active panel changed. Retry update.'
+  fi
   local env_tool="$stage/source/deploy/refresh_env.py"
-  if [[ -f $env_tool && -f $env_root/.env ]]; then
+  if $managed && [[ -f $env_tool && -f $env_root/.env ]]; then
     python3 "$env_tool" "$env_root/.env" "$stage/source/.env.example" --check
+  fi
+  if [[ -s $stage/source/check_mysql.py ]]; then
+    docker exec -i -w /code "$container" python - --preflight < "$stage/source/check_mysql.py" || die 'MySQL preflight failed.'
   fi
   if $check; then
     printf 'Check complete. No update was applied.\n'
@@ -593,22 +658,39 @@ if not url or not url.startswith(("mysql://", "mysql+")):
       bash -c 'cd dashboard && bun install --frozen-lockfile && cd .. && bash build_dashboard.sh'
   fi
   [[ -f $stage/source/dashboard/build/index.html ]] || die 'The dashboard build did not complete.'
-  docker build --tag "$image" "$stage/source"
+  local candidate=fars-panel:candidate-$(date +%s)-$$ backup_tag=fars-panel:rollback-$(date +%s)-$$ built
+  printf '[2/3] Building and checking v%s before switching...\n' "$target"
+  docker build --tag "$candidate" "$stage/source"
+  built=$(docker image inspect -f '{{.Id}}' "$candidate")
+  docker run --rm --network none --entrypoint cat "$built" /code/app/version.py | cmp - "$stage/source/app/version.py" || die 'Incorrect build version.'
+  [[ $(active_panel) == "$container" ]] || die 'Active panel changed during build. Stopped.'
+  docker tag "$old" "$backup_tag"
+  printf 'Previous image: %s (image only, not a database backup)\n' "$backup_tag"
+  verify_new() {
+    local cid
+    cid=$(active_panel) || return 1
+    [[ -n $cid && $cid != *$'\n'* && $(docker inspect -f '{{.Image}}' "$cid") == "$built" ]] || return 1
+    docker exec "$cid" cat /code/app/version.py | cmp - "$stage/source/app/version.py" || return 1
+    for attempt in {1..30}; do
+      if docker exec "$cid" bash /code/healthcheck.sh; then return 0; fi
+      sleep 3
+    done
+    return 1
+  }
+  printf '[3/3] Switching panel and verifying health...\n'
+  docker tag "$built" "$image"
   if ! $managed; then
-    local container security terminal_repair=$stage/source/deploy/terminal/repair-compose-owner.sh
-    container=$(compose ps --all -q fars-panel)
-    [[ -n $container && $container != *$'\n'* ]] || die 'Expected exactly one existing panel container.'
-    if [[ -f $env_tool && -f $env_root/.env ]]; then
-      python3 "$env_tool" "$env_root/.env" "$stage/source/.env.example"
+    relocated_project=true
+    restart_panel() {
+      compose up -d --no-deps --force-recreate --no-build --pull never --wait --wait-timeout 240 fars-panel
+    }
+    if ! restart_panel || ! verify_new; then
+      printf 'Verification failed. Restoring previous image only. Check database migrations.\n' >&2
+      docker tag "$backup_tag" "$image" && restart_panel || die "Rollback failed. Saved image: $backup_tag"
+      die 'Previous image redeployed. Check service logs.'
     fi
     install_global_command "$stage/source/fars-panel"
-    if [[ -f $terminal_repair && -d /run/systemd/system ]] &&
-      security=$(docker info --format '{{json .SecurityOptions}}') &&
-      [[ $security != *rootless* && $security != *userns* ]]; then
-      bash "$terminal_repair" "$container"
-    else
-      compose up -d --no-deps --no-build --force-recreate --wait --wait-timeout 240 fars-panel
-    fi
+    printf 'Verified %s v%s. Manual Compose files preserved.\n' "$role" "$target"
     exit 0
   fi
   # Keep the existing TLS mounts, port bindings and operator settings.
@@ -647,8 +729,16 @@ SWITCH
     -f $install_dir/deploy/installer/enable-tools.sh ]]; then
     bash "$install_dir/deploy/installer/enable-tools.sh" "$install_dir"
   fi
-  compose up -d --no-build --force-recreate --wait --wait-timeout 240 fars-panel
-  compose up -d --no-build --wait --wait-timeout 240
+  compose up -d --no-build --pull never --no-deps --force-recreate --wait --wait-timeout 240 fars-panel
+  verify_new || die "Version or health verification failed. Previous image: $backup_tag"
+  # Retire only the bundled sidecar for this exact Compose project.
+  while read -r old_id; do
+    [[ -n $old_id ]] || continue
+    case "$(docker inspect -f '{{.Config.Image}}' "$old_id")" in
+      fars-openvpn:*) docker stop "$old_id" || echo 'Check retired sidecar manually' >&2 ;;
+    esac
+  done < <(docker ps -q --filter "label=com.docker.compose.project=$project-ovpn" --filter "label=com.docker.compose.service=openvpn")
+
   install_global_command "$install_dir/fars-panel" "$install_dir"
   if [[ -f $install_dir/.installer.env && -x $install_dir/compose.sh && -z ${FARS_COMPOSE_PROJECT:-} ]] &&
     grep -Fq 'deploy/phpmyadmin/compose.yml' "$install_dir/compose.sh"; then
@@ -670,7 +760,7 @@ update_and_recover() (
   printf 'The update did not bring the panel up successfully.\n' >&2
   resolve_update_project
   if [[ ! -f $install_dir/.installer.env || ! -x $install_dir/compose.sh || -n ${FARS_COMPOSE_PROJECT:-} ]]; then
-    die 'Automatic backup and restore recovery requires a managed panel installation.'
+    die 'Manual installation. No database recovery attempted. Check the update error above.'
   fi
   if ! confirm 'Create and verify a local backup, remove the panel container, and restore its data into a recreated panel?'; then
     printf 'Recovery declined. No container was removed by recovery.\n' >&2
@@ -760,7 +850,7 @@ volume_tool() {
   shift
   docker run --rm -i --network none \
     --mount "type=volume,source=fars-panel_${volume},target=/volume" \
-    --entrypoint /bin/sh fars-panel:1.3.3 "$@"
+    --entrypoint /bin/sh fars-panel:1.4.0 "$@"
 }
 
 recovery_source() {
@@ -1330,7 +1420,7 @@ portable_restore() (
   backup_context
   root=$backup_root
   exec 9>"$root/.archive.lock"
-  flock -n 9 || die 'A backup or restore is already running.'
+  flock -n 9 || die 'An update, backup or restore is already running.'
   if ! $data_only && [[ -f $stage/.env || -f $stage/panel-data.tar || -f $stage/fullchain.pem ]]; then
     recovery prepare "$stage" "$root/.env" "$mode" || die 'Cannot prepare panel files.'
   fi
@@ -1489,8 +1579,9 @@ sys.stdout.buffer.write(b"".join(value.encode() + b"\0" for value in fields))
 backup_manual() (
   local destination=$1 stage driver host database username metadata
   umask 077
-  stage=$(mktemp -d)
-  trap 'rm -rf -- "$stage"' EXIT
+  stage=$(mktemp -d) || die 'No temporary space.'
+  local publish=''
+  trap 'rm -rf -- "$stage"; if [[ -n $publish ]]; then rm -rf -- "$publish"; fi' EXIT
   metadata=$(compose exec -T fars-panel python -c '
 from config import database_settings
 from sqlalchemy.engine import make_url
@@ -1526,7 +1617,26 @@ print("|".join((url.get_backend_name(), url.host or "", url.database or "", url.
   mkdir -p -- "$(dirname -- "$destination")"
   compose exec -T fars-panel python -c "$(recovery_source)" capture >"$stage/panel-data.tar" ||
     die 'Cannot capture panel files or TLS certificates.'
-  recovery write "$backup_root" "$stage" "$destination" || die 'Could not create full backup.'
+  publish=$(mktemp -d "$(dirname -- "$destination")/.online.XXXXXXXX") || die 'Cannot stage ZIP.'
+  recovery write "$backup_root" "$stage" "$publish/data.zip" || die 'Cannot create online backup.'
+  python3 - "$publish/data.zip" "$destination" <<'VERIFY_BACKUP' || die 'Verification failed. Existing backups retained.'
+import sys,zipfile,os
+source,target=sys.argv[1:]
+with zipfile.ZipFile(source) as z:
+    if z.testzip() or z.read("format") != b"fars-panel-logical-v2\n":
+        sys.exit("Invalid archive")
+    if not z.getinfo(".env").file_size or not z.getinfo("panel-data.tar").file_size:
+        sys.exit("Missing panel data")
+    tables=set()
+    with z.open("database.sql") as stream:
+        for line in stream:
+            if line.startswith(b"CREATE TABLE `"):
+                tables.add(line.split(b"`",2)[1])
+    if not {b"users",b"admins"}.issubset(tables):
+        sys.exit("Missing panel tables in MySQL dump")
+with open(source,'rb') as f: os.fsync(f.fileno())
+os.link(source,target)
+VERIFY_BACKUP
   printf '%s\n' "$destination"
 )
 
@@ -1537,9 +1647,9 @@ backup() (
   local destination=${1:-"$backup_root/backups/fars-panel-$(date -u +%Y%m%dT%H%M%S%N).zip"}
   local stage database previous=''
   [[ ! -e $destination && ! -L $destination ]] || die 'Backup destination already exists.'
-  if $manual_backup; then
+  if $manual_backup || [[ ${FARS_INTERNAL_SNAPSHOT:-} != physical ]]; then
     exec 9>"$backup_root/.archive.lock"
-    flock -n 9 || die 'A backup is already running.'
+    flock -n 9 || die 'An update, backup or restore is already running.'
     backup_manual "$destination"
     return
   fi
@@ -1560,7 +1670,7 @@ backup() (
   local -a volumes=(panel-data database-data)
   if [[ ${FARS_ARCHIVE_LOCK_HELD:-0} != 1 ]]; then
     exec 9>"$install_dir/.archive.lock"
-    flock -n 9 || die 'A backup or restore is already running.'
+    flock -n 9 || die 'An update, backup or restore is already running.'
   fi
   local volume
   for volume in "${volumes[@]}"; do
@@ -1628,8 +1738,8 @@ sys.exit(0 if zipfile.is_zipfile(p) and "database-data.tar" in zipfile.ZipFile(p
       confirm 'Restore the backup and replace the current database, data and settings?' || exit 1
     fi
     exec 9>"$install_dir/.archive.lock"
-    flock -n 9 || die 'A backup or restore is already running.'
-    snapshot=$(FARS_ARCHIVE_LOCK_HELD=1 bash "$script_file" backup) || die 'Could not create the pre-restore backup.'
+    flock -n 9 || die 'An update, backup or restore is already running.'
+    snapshot=$(FARS_INTERNAL_SNAPSHOT=physical FARS_ARCHIVE_LOCK_HELD=1 bash "$script_file" backup) || die 'Could not create the pre-restore backup.'
     printf 'Pre-restore backup: %s\n' "$snapshot"
   fi
   require_installation
@@ -1675,10 +1785,23 @@ sys.exit(0 if zipfile.is_zipfile(p) and "database-data.tar" in zipfile.ZipFile(p
 )
 
 backup_service() {
+  local keep=24
   local operation=${1:-} cron_marker='# fars-panel-backup-service'
   local chat_pattern='^(-?[0-9]+|@[A-Za-z0-9_]{5,})$'
   backup_context
   local service_config=$backup_root/.backup-telegram.env file token chat schedule command_path
+  local policy=$backup_root/.online-keep
+  if [[ -r $service_config ]]; then keep=1; fi
+  if [[ -f $policy ]]; then keep=$(cat "$policy"); fi
+  if [[ $operation == keep ]]; then
+    compose exec -T fars-panel python -c 'import asyncio,sys; from app.personal_subscription import premium_active; sys.exit(0 if asyncio.run(premium_active()) else 1)' || die 'Custom backup retention requires active Premium.'
+    [[ ${2:-} =~ ^[1-9][0-9]{0,3}$ ]] || die 'Use keep 1..9999'
+    local setting
+    setting=$(mktemp "$backup_root/.keep.XXXXXXXX") || die 'Cannot save retention'
+    printf '%s\n' "$2" >"$setting" && mv -fT "$setting" "$policy" || die 'Cannot save retention'
+    printf 'Local scheduled backup limit: %s\n' "$2"
+    return 0
+  fi
   if [[ -z $operation ]]; then
     select_menu 'FARS PANEL — Backup service' \
       'Enable Telegram — Set the bot, owner ID and interval' \
@@ -1789,7 +1912,11 @@ backup_service() {
       printf 'Telegram test message sent.\n'
       ;;
     run)
-      file=$(backup) || die 'Backup failed; no document was sent.'
+      [[ $keep =~ ^[1-9][0-9]{0,3}$ ]] || die 'Invalid online backup retention'
+      exec 8>"$backup_root/.scheduled.lock"
+      flock -n 8 || die 'Scheduled backup already running'
+      local target="$backup_root/backups/fars-panel-online-$(date -u +%Y%m%dT%H%M%S%N).zip"
+      file=$(FARS_INTERNAL_SNAPSHOT=online backup "$target") || die 'Backup failed; no document was sent.' 
       [[ -f $file ]] || die 'Backup did not produce an archive; no document was sent.'
       printf 'Backup created: %s\n' "$file"
       if [[ -r $service_config ]]; then
@@ -1806,7 +1933,7 @@ backup_service() {
         local delivery
         local reply_markup='{"inline_keyboard":[[{"text":"رزرو تبلیغات در پنل","url":"https://t.me/FARSPANELVPN"}]]}'
         delivery=$(printf 'url = "https://api.telegram.org/bot%s/sendDocument"\n' "$token" |
-          curl -fsS --config - --form-string "chat_id=$chat" --form-string "caption=$caption" \
+          curl -fsS --connect-timeout 15 --max-time 300 --config - --form-string "chat_id=$chat" --form-string "caption=$caption" \
             --form-string "reply_markup=$reply_markup" --form "document=@$file") ||
           die "Telegram delivery failed. The backup remains at $file."
         if ! python3 -c '
@@ -1821,17 +1948,35 @@ sys.exit(not delivered)
 ' <<< "$delivery"; then
           die "Telegram did not confirm delivery. The backup remains at $file."
         fi
-        rm -- "$file" || die "Telegram received the backup, but the local file could not be removed: $file"
-        printf 'Backup delivered to Telegram and removed from the server.\n'
+        printf 'Telegram delivery confirmed.\n'
       fi
+      if [[ $keep != 24 ]] && ! compose exec -T fars-panel python -c 'import asyncio,sys; from app.personal_subscription import premium_active; sys.exit(0 if asyncio.run(premium_active()) else 1)'; then
+        if ((keep < 24)); then keep=24; fi
+      fi
+      python3 - "$file" "$keep" <<'ROTATE'
+import sys,re,zipfile
+from pathlib import Path
+current=Path(sys.argv[1])
+older=[]
+for f in current.parent.iterdir():
+    if f==current or f.is_symlink() or not f.is_file(): continue
+    if not re.fullmatch(r'fars-panel-online-[0-9]{8}T[0-9]{15}\.zip',f.name):continue
+    try:
+        with zipfile.ZipFile(f) as z:
+            if z.getinfo('format').file_size < 128 and z.read('format')==b'fars-panel-logical-v2\n':older.append(f)
+    except (OSError,zipfile.BadZipFile,KeyError,RuntimeError):continue
+for f in sorted(older,reverse=True)[int(sys.argv[2])-1:]:f.unlink()
+ROTATE
       ;;
     enable|enable-minutes|disable|status)
       if [[ $operation == status ]]; then
+        printf 'Scheduled local backup limit: %s\n' "$keep"
         if ! command -v crontab >/dev/null; then
           printf 'Scheduled backups are unavailable because crontab is missing.\n'
         else
           crontab -l 2>/dev/null | grep -F "$cron_marker" || printf 'Scheduled backups are disabled.\n'
         fi
+        printf 'Online MySQL. Local scheduled backup limit: %s\n' "$keep"
         if [[ -r $service_config ]]; then printf 'Telegram backup delivery is configured.\n'
         else printf 'Telegram backup delivery is not configured.\n'; fi
         return 0
@@ -1870,7 +2015,7 @@ sys.exit(not delivered)
 
 public_port_change() (
   set -euo pipefail
-  [[ $EUID == 0 && $# == 1 && $1 =~ ^[1-9][0-9]{0,4}$ && $1 -le 65535 && $1 != 80 ]] || die 'Usage: sudo bash fars-panel public-port PORT (80 reserved)'
+  [[ $EUID == 0 && $# == 1 && $1 =~ ^[1-9][0-9]{0,4}$ && $1 -le 65535 && $1 != 80 && $1 != 443 ]] || die 'Usage: sudo bash fars-panel public-port PORT (80 and 443 reserved)'
   local new=$1 env="$install_dir/.installer.env" manager="$install_dir/fars-panel"
   [[ -f $env && ! -L $env && -x $install_dir/compose.sh && -f $manager ]] || die 'Managed installation required'
   umask 077
@@ -1878,8 +2023,17 @@ public_port_change() (
   flock -n 8 || die 'Port change already in progress'
   local old local_port config domain backup path
   old=$(sed -n 's/^FARS_HTTPS_PORT=//p' "$env")
-  old=${old:-443}
+  # Legacy listener lookup only, for moving older installations off 443.
   local_port=$(sed -n 's/^PANEL_PORT=//p' "$env")
+  if [[ -z $old ]]; then
+    old=443
+    for candidate in 8000 8001; do
+      for existing in /etc/nginx/conf.d/fars-panel-*.conf; do
+        [[ -f $existing && ! -L $existing ]] || continue
+        if grep -Fxq "    listen $candidate ssl;" "$existing" && grep -Fxq "        proxy_pass https://127.0.0.1:$local_port;" "$existing"; then old=$candidate; fi
+      done
+    done
+  fi
   [[ $old =~ ^[0-9]+$ && $local_port =~ ^[0-9]+$ ]] || die 'Invalid installation metadata'
   [[ $old != "$new" ]] || { echo "Already configured on $new"; exit 0; }
   local files=() f
@@ -1939,14 +2093,22 @@ public_port_change() (
 configure_public_https() (
   local domain=$1 cert_dir=$2 upstream port stage directory=/etc/nginx/conf.d
   local config=$directory/fars-panel-$1.conf upstream_name=$1
-  local public=443 path=/dashboard/
+  local public='' path=/dashboard/
+  local binding
+  binding=$(compose port fars-panel 8000) || return 1
   if [[ -f $install_dir/.installer.env ]]; then
     public=$(sed -n 's/^FARS_HTTPS_PORT=//p' "$install_dir/.installer.env")
-    public=${public:-443}
     path=$(sed -n 's/^DASHBOARD_PATH=//p' "$install_dir/.env")
     path=${path:-/dashboard/}
   fi
-  [[ $public =~ ^[1-9][0-9]{0,4}$ && $public -le 65535 ]] || return 1
+  if [[ -z $public ]]; then
+    public=8000
+    if [[ $binding == 127.0.0.1:8000 ]]; then public=8001; fi
+  fi
+  [[ $public =~ ^[1-9][0-9]{0,4}$ && $public -le 65535 && $public != 443 && $public != 80 ]] || {
+    echo "Choose a non-reserved HTTPS port with fars-panel public-port PORT." >&2
+    return 1
+  }
   local trust=/etc/ssl/certs/ca-certificates.crt
   local -a probe_options=(--resolve "$domain:$public:127.0.0.1")
   if [[ ${3:-public} == private ]]; then
@@ -1954,7 +2116,7 @@ configure_public_https() (
     upstream_name=fars-panel
     probe_options=(--cacert "$trust" --connect-to "$domain:$public:127.0.0.1:$public")
   fi
-  upstream=$(compose port fars-panel 8000) || return 1
+  upstream=$binding
   [[ $upstream =~ ^127\.0\.0\.1:([0-9]+)$ ]] || {
     printf 'Automatic HTTPS requires a localhost panel port; detected %s.\n' "$upstream" >&2
     return 1
@@ -1968,9 +2130,14 @@ configure_public_https() (
     apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nginx || return 1
   fi
   if [[ -e $config || -L $config ]] || nginx -T 2>/dev/null | awk -v domain="$domain" '
-    $1 == "server_name" { for (i=2;i<=NF;i++) {sub(/;$/, "", $i); if ($i==domain) found=1} }
+    /^# configuration file / {acme=($4 ~ /^\/etc\/nginx\/conf\.d\/fars-acme-/)}
+    !acme && $1 == "server_name" { for (i=2;i<=NF;i++) {sub(/;$/, "", $i); if ($i==domain) found=1} }
     END {exit !found}
   '; then
+    if [[ -f $config ]] && grep -Eq '^[[:space:]]*listen[[:space:]]+443([[:space:]]|;)' "$config"; then
+      echo 'Legacy HTTPS listener on 443. Move it first with fars-panel public-port PORT.' >&2
+      return 1
+    fi
     printf 'Existing Nginx configuration for %s was kept.\n' "$domain"
   else
     stage=$(mktemp) || return 1
@@ -2027,12 +2194,84 @@ validate_tls_domain() {
     die 'Enter a public DNS name without a protocol, port, or path.'
 }
 
+# Only the HTTP-01 challenge is served here. Never bind a TLS validation port.
+http01_certbot() (
+  local domain=$1 root=/var/www/fars-acme config stage probe challenge created=0
+  shift
+  validate_tls_domain "$domain"
+  local -a opts=(--preferred-challenges http-01 --http-01-port 80)
+  exec 9>/run/lock/fars-http01.lock
+  flock -w 60 9 || die "Another HTTP-01 request is in progress"
+  local listener
+  listener=$(ss -H -ltn 'sport = :80') || die 'Cannot inspect TCP port 80'
+  if [[ -z $listener ]]; then
+    run_certbot "$@" --standalone "${opts[@]}"
+    exit $?
+  fi
+  if ! command -v nginx >/dev/null || ! systemctl is-active --quiet nginx; then
+    die 'HTTP-01 requires TCP 80. Another service is using it. No service was stopped.'
+  fi
+  config="/etc/nginx/conf.d/fars-acme-$domain.conf"
+  challenge="$root/.well-known/acme-challenge"
+  install -d -m 755 "$root" "$root/.well-known" "$challenge"
+  stage=$(mktemp /etc/nginx/conf.d/.fars-acme.XXXXXXXX)
+  probe=$(mktemp "$challenge/probe.XXXXXXXXXXXX")
+  cleanup_http01(){
+    local rc=$?
+    rm -f -- "$probe"
+    if (( rc != 0 && created )) && cmp -s "$stage" "$config"; then
+      rm -f -- "$config"
+      nginx -t && systemctl reload nginx || true
+    fi
+    rm -f -- "$stage"
+    return "$rc"
+  }
+  trap cleanup_http01 EXIT
+  {
+    echo 'server {'
+    echo '    listen 80;'
+    if [[ -s /proc/net/if_inet6 ]]; then echo '    listen [::]:80;'; fi
+    cat <<EOF
+    server_name $domain;
+    location ^~ /.well-known/acme-challenge/ {
+        root $root;
+        default_type text/plain;
+        try_files \$uri =404;
+    }
+    location / { return 404; }
+}
+EOF
+  } > "$stage"
+  if [[ -e $config || -L $config ]]; then
+    [[ ! -L $config ]] && cmp -s "$stage" "$config" || die "Custom configuration kept: $config"
+  else
+    ln "$stage" "$config" || die 'Cannot install HTTP-01 route'
+    created=1
+    nginx -t && systemctl reload nginx || die 'Cannot enable HTTP-01 on port 80'
+  fi
+  printf '%s' "${probe##*/}" > "$probe"
+  chmod 644 "$probe"
+  local i
+  for i in {1..10}; do
+    if [[ $(curl -fsS --noproxy '*' --max-time 2 --resolve "$domain:80:127.0.0.1" "http://$domain/.well-known/acme-challenge/${probe##*/}" 2>/dev/null) == "${probe##*/}" ]]; then
+      run_certbot "$@" --webroot -w "$root" "${opts[@]}"
+      exit $?
+    fi
+    sleep 0.3
+  done
+  die 'Port 80 did not serve the challenge. Check existing HTTP virtual hosts.'
+)
+
 run_certbot() {
   if command -v certbot >/dev/null; then
     certbot "$@"
   else
     mkdir -p -- /etc/letsencrypt
-    docker run --rm --network host --mount type=bind,source=/etc/letsencrypt,target=/etc/letsencrypt \
+    local -a mounts=()
+    if [[ " $* " == *" --webroot "* ]]; then
+      mounts+=(--mount type=bind,source=/var/www/fars-acme,target=/var/www/fars-acme)
+    fi
+    docker run --rm --network host "${mounts[@]}" --mount type=bind,source=/etc/letsencrypt,target=/etc/letsencrypt \
       certbot/certbot:v4.0.0 "$@"
   fi
 }
@@ -2115,7 +2354,7 @@ panel_web_job_worker() {
           ;;
         renew)
           [[ -r /etc/letsencrypt/renewal/$domain.conf ]] || die 'No Certbot certificate by that name.'
-          run_certbot renew --cert-name "$domain" --non-interactive --preferred-challenges http-01
+          http01_certbot "$domain" renew --cert-name "$domain" --non-interactive || return 1
           publish_inbound_certificate "$domain"
           printf 'To reload the panel certificate, choose Apply to panel.\n'
           ;;
@@ -2143,7 +2382,7 @@ issue_ssl() (
     die 'Enter a valid contact email address.'
   printf 'Requesting a Let’s Encrypt certificate for %s. HTTP validation requires public TCP port 80.\n' "$domain"
   local -a request=(
-    certonly --standalone --non-interactive --agree-tos --keep-until-expiring
+    certonly --non-interactive --agree-tos --keep-until-expiring
     --cert-name "$domain" --domain "$domain" "--email=$email"
   )
   cert_dir=/etc/letsencrypt/live/$domain
@@ -2151,7 +2390,11 @@ issue_ssl() (
     openssl x509 -in "$cert_dir/fullchain.pem" -noout -checkend 0 >/dev/null; then
     printf 'Using the existing valid certificate.\n'
   else
-    run_certbot "${request[@]}"
+    # Install the managed proxy first so subsequent renewals can reuse its HTTP webroot.
+    if [[ ${3:-} == --panel && -z $(ss -H -ltn 'sport = :80') ]] && ! command -v nginx >/dev/null; then
+      apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nginx || return 1
+    fi
+    http01_certbot "$domain" "${request[@]}" || return 1
   fi
   cert_dir=/etc/letsencrypt/live/$domain
   printf 'Certificate issued or reused at %s.\n' "$cert_dir"
@@ -2441,7 +2684,10 @@ show_menu() {
       8)
         printf 'Local ZIP path: '
         if IFS= read -r choice && [[ -n $choice ]]; then
-          bash "$script_file" repair "$choice" || true
+          if bash "$script_file" update --check --from "$choice" &&
+            confirm 'Backup ready? Apply this trusted local ZIP and restart the panel?'; then
+            bash "$script_file" update --from "$choice" || printf 'Update failed. See the diagnostic above.\n' >&2
+          fi
         fi
         ;;
       9) bash "$script_file" backup || true ;;
@@ -2505,6 +2751,7 @@ run_command() {
     repair) update_and_recover "$@" ;;
     uninstall) uninstall_panel "$@" ;;
     install-script) reinstall_command "$@" ;;
+    setup-cores) bash "$install_dir/setup-cores.sh" "$@" ;;
     install-node) run_node_installer "$@" ;;
     backup) backup "$@" ;;
     backup-service) backup_service "$@" ;;

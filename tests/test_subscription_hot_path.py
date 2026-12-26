@@ -89,7 +89,11 @@ async def test_inbounds_skips_sql_when_groups_and_inbounds_are_loaded(db_session
 
 
 @pytest.mark.asyncio
-async def test_validated_user_uses_lifetime_expression(db_session):
+async def test_validated_user_uses_lifetime_expression(db_session, monkeypatch):
+    from app.operation import subscription
+    async def local_settings():
+        return subscription.HWIDSettings(enabled=False)
+    monkeypatch.setattr(subscription, "hwid_settings", local_settings)
     session, user_id, _engine = db_session
     db_user = await get_user_by_id(
         session,

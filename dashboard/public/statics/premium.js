@@ -1,4 +1,7 @@
+(()=>{const s=document.createElement('style');s.textContent='[data-sidebar=content]>.master-entry,[data-sidebar=content]>[data-farsai]{display:flex!important;align-items:center!important;justify-content:flex-start!important;box-sizing:border-box!important;flex:none!important;gap:9px!important;margin:0 1px!important;padding:4px 6px!important;height:34px!important;min-height:34px!important;color:inherit!important;background:transparent!important;box-shadow:none!important;border:none!important;border-radius:9px!important;cursor:pointer!important;font:inherit!important;font-size:13px!important;font-weight:400!important;white-space:nowrap!important;line-height:20px!important}\n[data-sidebar=content]>.master-entry{margin-top:8px!important}\n[data-sidebar=content]>[data-farsai]{margin-top:0!important}\n[data-sidebar=content]>.master-entry:is(:hover,:focus-visible),[data-sidebar=content]>[data-farsai]:is(:hover,:focus-visible){background:rgba(95,134,221,.18)!important}\n[data-sidebar=content]>.master-entry+*,[data-sidebar=content]>[data-farsai]+*{margin-block-start:2px}\n';document.head.append(s)})();
 (()=>{
+const farsFa=()=>/^fa/i.test(localStorage.getItem('i18nextLng')||document.documentElement.lang||(document.documentElement.dir==='rtl'?'fa':'en'));
+
 const dialog=document.createElement('dialog')
 dialog.className='master-license-dialog'
 dialog.setAttribute('aria-label','FARS PANEL Premium')
@@ -45,18 +48,18 @@ output{color:var(--red);display:block;text-align:center}#toast{position:absolute
 @media(min-width:850px){.actions button{padding:8px 6px;gap:4px}.mother .columns{display:grid;grid-template-columns:340px minmax(0,1fr);gap:14px;align-items:start}.mother .card{position:sticky;top:0}.stats b{font-size:22px}}
 @media(max-width:390px){header{padding:10px;gap:7px}h2{font-size:14px}.logo{width:35px;height:35px}.card,article{padding:11px}.chips button{font-size:11px;padding:5px 7px}.step{grid-template-columns:29px 1fr 29px}.actions button{padding:7px}.body{padding:10px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
-</style><div class="wrap" dir="rtl"><header><span class="logo">${ic('spark')}</span><div><h2 dir="ltr">FARS PANEL Premium</h2><small id="subtitle"></small></div><button id="close" aria-label="بستن">${ic('x')}</button></header><div class="body"></div><div id="toast" role="status"></div></div>`
+.wrap{box-sizing:border-box;height:100%!important;max-height:100%!important;border:0!important;border-radius:0!important;padding-inline:max(0px,calc((100vw - 1200px)/2))}.body{flex:1;min-height:0}header{flex:none}:host{--fp-accent:#488bf6;--fp-ring:color-mix(in srgb,var(--fp-accent) 32%,transparent)}.wrap{background-color:#070b16}:host-context(html:not(.dark)) .wrap{background-color:#edf3ff}:is(main,dialog,.wrap){background-image:radial-gradient(ellipse at 95% 0%,#6366f11c,transparent 50%),radial-gradient(ellipse at 0% 40%,#06b6d413,transparent 48%);overflow-wrap:anywhere}:is(.wrap,main,dialog) :is(.card,fieldset,.tools,.graph,.blocks>section,.routes>article,.stats>div){min-width:0;border-radius:16px;border:1px solid var(--fp-ring);background-image:linear-gradient(145deg,#5689ff0e,transparent);box-shadow:inset 0 1px #ffffff12,0 6px 20px #0716330c}.wrap{background-color:#070b16}:host-context(html:not(.dark)) .wrap{background-color:#edf3ff}:is(main,dialog,.wrap) :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),textarea,select){max-width:100%;min-width:0;border-radius:11px}:is(button,a,input,textarea,select):focus-visible{outline:2px solid var(--fp-accent);outline-offset:2px}button:disabled{opacity:.6;cursor:not-allowed}button:is(.primary,[type=submit],[aria-pressed=true]):enabled{color:white;background:linear-gradient(120deg,#1d58ce,#6541cc);box-shadow:0 4px 14px #305ed42a}:is(.bar,.tools,header){gap:8px;min-width:0}.wrap{background-color:#070b16}:host-context(html:not(.dark)) .wrap{background-color:#edf3ff}:is(main,dialog,.wrap) :is(h1,h2,legend){font-weight:700;line-height:1.55;border-inline-start:3px solid var(--fp-accent);padding-inline-start:10px}:is(.scroll,pre){max-width:100%;overflow-x:auto;scrollbar-width:thin}tbody tr:hover{background:#5287fa14}:is(.stats,.graph) strong{font-variant-numeric:tabular-nums}@media(hover:hover) and (prefers-reduced-motion:no-preference){button:enabled{transition:filter .15s,box-shadow .15s}button:enabled:hover{filter:brightness(1.09);box-shadow:0 0 0 2px var(--fp-ring)}}@media(max-width:600px){main .grid{grid-template-columns:minmax(0,1fr)}.tools,.bar{flex-wrap:wrap}main fieldset{margin-inline:0;padding:12px}button:not([hidden]){min-height:36px}dialog input,main input,textarea,select{font-size:16px}.stats>div{overflow-wrap:anywhere}}#routes>article,#blocks>article{background:linear-gradient(145deg,#4488ff12,#8862ff08);border:1px solid var(--fp-ring);border-radius:16px;box-shadow:0 6px 18px #0114360c;min-width:0}#scroll{scrollbar-color:#6484b0 transparent;scrollbar-width:thin}#scroll #cores{border-color:var(--fp-ring);border-radius:12px}#scroll+#footer,main>footer:has(#save){box-shadow:0 -8px 18px #02152e08}@media(max-height:720px){.mother .card{position:static}}.wrap :is(.body,.card,.stats>div){min-width:0;overflow-wrap:anywhere}</style><div class="wrap" dir="rtl"><header><img src="/statics/favicon/fars.svg?v=gated7" alt="" width="44" height="44" style="display:block;flex:none;object-fit:contain;direction:ltr"><div><h2 dir="ltr">FARS PANEL Premium</h2><small id="subtitle"></small></div><button id="close" aria-label="${farsFa()?'بستن':'Close'}">${ic('x')}</button></header><div class="body"></div><div id="toast" role="status"></div></div>`
 const style=document.createElement('style')
 style.textContent='.master-license-dialog::backdrop{background:#03060ebb;backdrop-filter:blur(5px)}'
 document.head.append(style)
 let timeout
 function toast(text){$('#toast').textContent=text;clearTimeout(timeout);timeout=setTimeout(()=>$('#toast').textContent='',2500)}
 $('#close').onclick=()=>dialog.close()
-const nf=n=>Number(n).toLocaleString('fa-IR')
-const date=n=>new Date(n*1000).toLocaleDateString('fa-IR-u-ca-persian',{year:'numeric',month:'2-digit',day:'2-digit'})
+const nf=n=>Number(n).toLocaleString((farsFa()?'fa-IR':'en-US'))
+const date=n=>new Date(n*1000).toLocaleDateString((farsFa()?'fa-IR-u-ca-persian':'en-GB'),{year:'numeric',month:'2-digit',day:'2-digit'})
 const doc=document.documentElement
 const token=()=>localStorage.getItem('token')||''
-const fa=()=>doc.lang.startsWith('fa')||doc.dir==='rtl'
+const fa=farsFa
 const tr=(a,b)=>fa()?a:b
 let last='',owner=false,seq=0,sending=false
 $('.body').innerHTML=`<div class="card" style="text-align:center"><div class="logo" style="margin:2px auto 10px">${ic('shield')}</div><h3 id="state"></h3><small id="desc"></small><div class="meta" hidden></div></div><div class="card" id="benefits"><h3></h3><div id="features"></div></div>
@@ -114,7 +117,7 @@ $('#reload').onclick=()=>refresh()
 dialog.onclose=()=>{key.value=''}
 function open(){
  document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
- setTimeout(()=>{if(!dialog.open){dialog.showModal();refresh()}},220)
+ setTimeout(()=>{if(!dialog.open){window.farsOpenPage(dialog,'.master-entry');refresh()}},220)
 }
 
 function mount(){
@@ -124,7 +127,7 @@ function mount(){
   const b=document.createElement('button')
   b.type='button';b.className='master-entry'
   b.style.cssText='margin:8px 10px 2px;padding:12px 5px;box-shadow:0 6px 16px #454dd848,inset 0 1px #ffffff50;border-radius:12px;color:white;background:linear-gradient(115deg,#2563eb,#7c3aed);font:600 13px system-ui;cursor:pointer;flex:none'
-  b.textContent='✦ FARS PANEL Premium'
+  b.innerHTML='<svg aria-hidden="true" style="box-sizing:border-box;padding:4px;flex:none;border-radius:8px;background:#392b19" width="24" height="24" viewBox="0 0 24 24"><path d="M3 6l5 4 4-7 4 7 5-4-2 11H5L3 6ZM6 21h12" fill="none" stroke="#ffbf3e" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg><span dir="ltr">FARS PANEL Premium</span>'
   b.onclick=open;el.prepend(b)
  }
 }

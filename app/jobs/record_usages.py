@@ -1,5 +1,8 @@
 import asyncio
 import random
+from decimal import Decimal
+from functools import lru_cache
+from math import isfinite
 import time
 from collections import defaultdict
 from datetime import UTC, datetime as dt, timedelta as td
@@ -521,16 +524,22 @@ def _get_time_bucket(now: dt | None = None) -> dt:
     return now.replace(minute=(now.minute // 10) * 10, second=0, microsecond=0)
 
 
+@lru_cache(maxsize=2048)
+def _billing_rate(rates):
+    # The panel adds custom rates. One is neutral and any zero is free.
+    if 0 in rates:
+        return 0
+    custom = [Decimal(str(r)) for r in rates if r != 1]
+    total = sum(custom) if custom else 1
+    return int(total) if total == int(total) else total
+
+
 def _weighted_user_deltas(params: list[dict], node_coefficient: float):
-    totals: dict[int, int | float] = defaultdict(int)
+    totals = defaultdict(int)
     for param in params:
-        rates = (
-            node_coefficient,
-            param.get("inbound_coefficient", 1.0),
-            param.get("admin_coefficient", 1.0),
-            param.get("user_coefficient", 1.0),
-        )
-        rate = 0 if 0 in rates else sum(rate for rate in rates if rate != 1) or 1
+        rates = (node_coefficient, param.get("inbound_coefficient", 1),
+                 param.get("admin_coefficient", 1), param.get("user_coefficient", 1))
+        rate = _billing_rate(rates)
         value = param["value"]
         totals[int(param["uid"])] += value if rate == 1 else value * rate
     return ((uid, int(total)) for uid, total in totals.items())
@@ -896,9 +905,11 @@ async def _node_usage_coefficient(node: PasarGuardNode, node_id: int) -> float:
     return coeff
 
 
-async def _collect_node_user_usage(node: PasarGuardNode, node_id: int) -> tuple[int, float, list]:
+async def _collect_node_user_usage(node: PasarGuardNode, node_id: int, current_rate: float | None = None) -> tuple[int, float, list]:
     """Fetch coefficient and user stats under one RPC slot so extra+stats overlap."""
     async with API_SEM:
+        if current_rate is not None:
+            return node_id, current_rate, await get_users_stats(node, node_id)
         coeff_result, stats_result = await asyncio.gather(
             _node_usage_coefficient(node, node_id),
             get_users_stats(node, node_id),
@@ -1003,25 +1014,42 @@ async def calculate_users_usage(api_params: dict, usage_coefficient: dict) -> li
     return [{"uid": uid, "value": value} for uid, value in users_usage.items()]
 
 
-async def _load_inbound_usage_coefficients(node_ids: list[int]) -> dict[int, dict[str, float]]:
+async def _load_billing_rates(node_ids: list[int]):
     """Read billing metadata before resetting counters on any node."""
-    coefficients = {}
+    coefficients, node_rates = {}, {}
     async with GetDB() as db:
         for batch in _chunked(node_ids, USER_ADMIN_LOOKUP_BATCH_SIZE):
             rows = await db.execute(
-                select(Node.id, CoreConfig.config)
-                .join(CoreConfig, CoreConfig.id == func.coalesce(Node.core_config_id, 1))
+                select(Node.id, Node.usage_coefficient, CoreConfig.config)
+                .outerjoin(CoreConfig, CoreConfig.id == func.coalesce(Node.core_config_id, 1))
                 .where(Node.id.in_(batch))
             )
-            for node_id, config in rows:
-                inbounds = config.get("inbounds")
+            for node_id, rate, config in rows:
+                if rate is None or not isfinite(rate) or rate < 0:
+                    logger.error("Skipping invalid node billing rate for %s", node_id)
+                    continue
+                inbounds = (config or {}).get("inbounds")
+                by_tag = {}
+                invalid = False
+                for inbound in inbounds if isinstance(inbounds, list) else ():
+                    if not isinstance(inbound, dict) or "usageCoefficient" not in inbound:
+                        continue
+                    tag = inbound.get("tag")
+                    if not tag:
+                        continue
+                    value = inbound["usageCoefficient"]
+                    if (not isinstance(tag, str) or isinstance(value, bool)
+                            or not isinstance(value, (int, float)) or not 0 <= value <= 1000):
+                        invalid = True
+                        break
+                    by_tag[tag] = value
+                if invalid:
+                    logger.error("Invalid inbound billing rate on node %s; counters left untouched", node_id)
+                    continue
+                node_rates[node_id] = rate
                 if isinstance(inbounds, list):
-                    coefficients[node_id] = {
-                        inbound["tag"]: inbound["usageCoefficient"]
-                        for inbound in inbounds
-                        if isinstance(inbound, dict) and inbound.get("tag") and "usageCoefficient" in inbound
-                    }
-    return coefficients
+                    coefficients[node_id] = by_tag
+    return coefficients, node_rates
 
 
 async def _record_user_usages_impl():
@@ -1046,9 +1074,10 @@ async def _record_user_usages_impl():
     logger.debug(f"Starting user usage recording for {len(nodes)} nodes")
 
     try:
-        inbound_coefficients = await _load_inbound_usage_coefficients([node_id for node_id, _ in nodes])
+        inbound_coefficients, node_rates = await _load_billing_rates([node_id for node_id, _ in nodes])
+        nodes = [(nid, node) for nid, node in nodes if nid in node_rates]
         collected = await asyncio.gather(
-            *[_collect_node_user_usage(node, node_id) for node_id, node in nodes],
+            *[_collect_node_user_usage(node, node_id, node_rates[node_id]) for node_id, node in nodes],
             return_exceptions=True,
         )
         usage_coefficient = {}

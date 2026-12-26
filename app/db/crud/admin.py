@@ -111,6 +111,7 @@ def build_admin_details(
 
     return AdminDetails(
         id=db_admin.id,
+        can_subscription=granted(db_admin.id),
         can_rename_configs=db_admin.can_rename_configs,
         deny_user_edit=deny_user_edit,
         deny_user_delete=deny_user_delete,
@@ -216,7 +217,7 @@ async def create_admin(
         Admin: The created admin object.
     """
     db_admin = Admin(
-        **admin.model_dump(exclude={"password", "expires_in_days"}, exclude_none=True),
+        **admin.model_dump(exclude={"password", "expires_in_days", "can_subscription"}, exclude_none=True),
         parent_admin_id=parent_admin_id,
         created_by_username=created_by_username,
         expires_at=_expiry_date(admin.expires_in_days),
@@ -952,3 +953,5 @@ async def remove_admins(db: AsyncSession, admin_ids: list[int]) -> None:
     await db.execute(delete(AdminUsageLogs).where(AdminUsageLogs.admin_id.in_(admin_ids)))
     await db.execute(delete(Admin).where(Admin.id.in_(admin_ids)))
     await db.commit()
+
+from app.personal_subscription import granted

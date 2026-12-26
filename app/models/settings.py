@@ -321,6 +321,7 @@ class Subscription(BaseModel):
     announce: str = Field(default="", max_length=128)
     announce_url: str = Field(default="")
     response_headers: dict[str, Any] = Field(default_factory=dict)
+    hide_subscription_usage: bool = False
     header_placement: HeaderPlacement = Field(default=HeaderPlacement.header)
     # Rules To Seperate Clients And Send Config As Needed
     rules: list[SubRule]

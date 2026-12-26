@@ -40,6 +40,7 @@ export function getPlatformNavigation(admin: AdminDetails | null) {
     ...(admin?.id != null ? [{ title: 'mobileNav.personalNotifications', url: '/notifications', icon: Bell }] : []),
   ]
   const serverNavItems = [
+    ...(isOwner(admin) ? [{ title: document.documentElement.dir === 'rtl' ? 'صفحهٔ اصلی دامنه' : 'Domain homepage', url: '/?tool=domain-home', icon: LayoutTemplate }] : []),
     ...(isOwner(admin) && canAccessServerTool(admin, 'terminal')
       ? [
           { title: 'serverTerminal.recovery', url: '/terminal?tool=recovery', icon: ArchiveRestore },

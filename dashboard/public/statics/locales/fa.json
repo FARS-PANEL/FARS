@@ -10,7 +10,6 @@
   "polish.groups": "گروه‌ها",
   "polish.admins": "مدیران",
   "polish.disconnected": "ارتباط با جریان گزارش‌ها قطع شد. ممکن است اطلاعات نمایش‌داده‌شده قدیمی باشند.",
-
   "serverTerminal.recovery": "بکاپ و بازیابی",
   "usersRedesign": {
     "all": "همه",
@@ -34,11 +33,11 @@
     "inboundCore": "هستهٔ Xray",
     "retryInboundCores": "تلاش دوباره برای بارگیری هسته‌های Xray",
     "inboundsAndHosts": "اینباندها و هاست‌ها",
-  "coreSettings": "تنظیمات هسته",
-  "xraySettings": "تنظیمات Xray",
-  "wireGuardSettings": "تنظیمات WireGuard",
-  "inbounds": "اینباندها",
-  "inboundsError": "خواندن اینباندها ناموفق بود"
+    "coreSettings": "تنظیمات هسته",
+    "xraySettings": "تنظیمات Xray",
+    "wireGuardSettings": "تنظیمات WireGuard",
+    "inbounds": "اینباندها",
+    "inboundsError": "خواندن اینباندها ناموفق بود"
   },
   "serverTerminal.certificates": "گواهی‌های SSL",
   "serverTerminal.releases": "نسخه‌های پنل",
@@ -52,8 +51,8 @@
   "serverTerminal.copyCommand": "کپی دستور",
   "serverTerminal.commandCopied": "دستور کپی شد.",
   "serverTerminal.copyUnavailable": "دستور نمایش‌داده‌شده را دستی کپی کن.",
-  "mobileNav.personalTools": "ابزارهای من",
-  "mobileNav.serverTools": "ابزارهای سرور",
+  "mobileNav.personalTools": "فضای کاری من",
+  "mobileNav.serverTools": "مرکز سرور",
   "advertising.title": "تبلیغات",
   "advertising.contact": "جهت تبلیغات به دایرکت کانال پیام بدید.",
   "serverTerminal.rootDescription": "با حساب روت به میزبان پنل وصل می‌شوید.",
@@ -69,7 +68,7 @@
   "personalNotifications.saved": "تنظیمات ذخیره شد.",
   "personalNotifications.unsaved": "تغییرات ذخیره‌نشده داری.",
   "personalNotifications.discard": "لغو تغییرات",
-  "mobileNav.personalNotifications": "اعلان‌های من",
+  "mobileNav.personalNotifications": "اعلان‌ها",
   "mobileNav.personalNotificationsHelp": "اعلان‌های مربوط به کاربران خودتان را برای تلگرام و دیسکورد تنظیم کنید.",
   "mobileNav.personalNotificationsError": "تنظیمات اعلان‌ها ذخیره نشد.",
   "language.title": "زبان",
@@ -146,7 +145,15 @@
       "week": "هفتگی",
       "month": "ماهانه",
       "year": "سالانه"
-    }
+    },
+    "durationHours_one": "{{count}} ساعت",
+    "durationHours_other": "{{count}} ساعت",
+    "durationMinutes_one": "{{count}} دقیقه",
+    "durationMinutes_other": "{{count}} دقیقه",
+    "durationSeconds_one": "{{count}} ثانیه",
+    "durationSeconds_other": "{{count}} ثانیه",
+    "durationDays_one": "{{count}} روز",
+    "durationDays_other": "{{count}} روز"
   },
   "fars-panel": "FARS PANEL",
   "dashboard": "داشبورد",
@@ -293,7 +300,14 @@
         "addHeader": "افزودن هدر",
         "headerName": "نام هدر",
         "headerValue": "مقدار هدر",
-        "noHeaders": "هیچ هدر پاسخی پیکربندی نشده است. هدرها را اضافه کنید تا هدرهای HTTP سفارشی در پاسخ‌های اشتراک قرار گیرند."
+        "noHeaders": "هیچ هدر پاسخی پیکربندی نشده است. هدرها را اضافه کنید تا هدرهای HTTP سفارشی در پاسخ‌های اشتراک قرار گیرند.",
+        "placement": {
+          "title": "محل درج سرآیندها",
+          "description": "سرآیندها را می‌توانید به‌صورت HTTP یا خط توضیح در متن اشتراک بفرستید. گزینهٔ دوم برای شبکه‌های توزیع محتوایی مناسب است که سرآیندهای سفارشی را حذف می‌کنند.",
+          "header": "سرآیند HTTP (پیش‌فرض)",
+          "bodyStart": "ابتدای متن",
+          "bodyEnd": "انتهای متن"
+        }
       },
       "customVariables": {
         "title": "متغیرهای سفارشی",
@@ -400,10 +414,12 @@
           "linux": "لینوکس",
           "appletv": "Apple TV",
           "androidtv": "Android TV"
-        }
+        },
+        "descriptionDescription": "توضیحات برنامه به چند زبان"
       },
       "resetToDefault": "بازگشت به پیش‌فرض",
-      "resetToDefaultSuccess": "قوانین اشتراک به پیش‌فرض بازنشانی شد"
+      "resetToDefaultSuccess": "قوانین اشتراک به پیش‌فرض بازنشانی شد",
+      "saveFailed": "ذخیرهٔ تنظیمات اشتراک انجام نشد"
     },
     "hwid": {
       "title": "شناسه سخت‌افزار",
@@ -691,7 +707,51 @@
       }
     },
     "theme": {
-      "title": "تم"
+      "title": "تم",
+      "description": "سفارشی‌سازی تم برنامه شما",
+      "light": "روشن",
+      "dark": "تیره",
+      "system": "سیستم",
+      "selectTheme": "انتخاب تم",
+      "themeSaved": "تم با موفقیت ذخیره شد",
+      "themeChanged": "تم با موفقیت تغییر کرد",
+      "visitThemePage": "از صفحه تم برای سفارشی‌سازی بیشتر دیدن کنید",
+      "radiusSaved": "شعاع گوشه با موفقیت به‌روزرسانی شد",
+      "mode": "حالت",
+      "color": "رنگ",
+      "radius": "شعاع گوشه",
+      "zinc": "خاکستری",
+      "rose": "صورتی",
+      "blue": "آبی",
+      "green": "سبز",
+      "violet": "بنفش",
+      "orange": "نارنجی",
+      "yellow": "زرد",
+      "default": "پیش‌فرض",
+      "red": "قرمز",
+      "modeDescription": "نحوه نمایش رابط کاربری را انتخاب کنید",
+      "colorDescription": "طرح رنگی مورد نظر خود را انتخاب کنید",
+      "radiusDescription": "میزان گردی عناصر رابط کاربری را تنظیم کنید",
+      "lightDescription": "روشن و تمیز",
+      "darkDescription": "آسان برای چشم‌ها",
+      "systemDescription": "متناسب با دستگاه",
+      "preview": "پیش‌نمایش زنده",
+      "previewDescription": "تنظیمات تم خود را به صورت زمان واقعی ببینید",
+      "dashboardPreview": "پیش‌نمایش داشبورد",
+      "dashboardDescription": "نظارت بر عملکرد سیستم و مدیریت حساب‌های کاربری",
+      "currentTheme": "تم فعلی",
+      "sampleInput": "ورودی نمونه",
+      "primaryButton": "دکمه اصلی",
+      "resetToDefaults": "بازگشت به پیش‌فرض",
+      "resetDescription": "تمام تنظیمات تم را به مقادیر پیش‌فرض بازگردانید",
+      "resetting": "در حال بازگشت...",
+      "reset": "بازگشت",
+      "resetSuccess": "تم به تنظیمات پیش‌فرض بازگشت داده شد",
+      "resetFailed": "بازگشت تنظیمات تم ناموفق بود",
+      "radiusNone": "بدون مالک",
+      "radiusSmall": "کوچک",
+      "radiusMedium": "متوسط",
+      "radiusLarge": "بزرگ"
     },
     "general": {
       "title": "عمومی",
@@ -1882,7 +1942,19 @@
       "reserved": "Reserved (مثلاً 0,0,0)",
       "dns": "سرور DNS",
       "dnsHint": "خالی بگذارید تا از DNS سیستم استفاده شود"
-    }
+    },
+    "hos.info": "به طور پیش‌فرض، اگر هاست درخواست در پیکربندی XRAY تنظیم شده باشد، از آن استفاده می‌شود. با این حال، در صورت نیاز، می‌توانید یک هاست درخواست سفارشی در اینجا تنظیم کنید.",
+    "multiHost": "آدرس‌ها را با کامای انگلیسی جدا کنید. هر بار یک آدرس تصادفی انتخاب می‌شود.",
+    "wildcard": "از * برای تولید یک رشته تصادفی استفاده کنید (برای دامنه‌های wildcard کار می‌کند)",
+    "port.nfo": "به طور پیش‌فرض، هاست از پورت اعلام شده در ورودی استفاده می‌کند. اگر ترافیک از پورت دیگری هدایت می‌شود، می‌توانید پورت سفارشی تنظیم کنید. به عنوان مثال، سرور ممکن است ترافیک را از پورت 443 به پورت پیش‌فرض ورودی شما هدایت کند.",
+    "proxyOutbound": {
+      "info": "ترافیک خروجی اضافی (فقط در پیکربندی سفارشی V2Ray)"
+    },
+    "nextPlanTitle": "پلن بعدی",
+    "nextPlanTemplateId": "شناسه قالب",
+    "nextPlanDataLimit": "محدودیت حجم (گیگابایت)",
+    "nextPlanExpire": "انقضا (روز)",
+    "nextPlanAddRemainingTraffic": "افزودن ترافیک باقی‌مانده"
   },
   "inbound": "ورودی",
   "inbounds": "ورودی‌ها",
@@ -2189,7 +2261,8 @@
     "priorityUpdateError": "به روزرسانی هاست‌ها با شکست مواجه شد",
     "noHosts": "هیچ هاستی پیکربندی نشده",
     "noHostsDescription": "با ایجاد اولین پیکربندی هاست شروع کنید.",
-    "noSearchResults": "هیچ هاستی با معیارهای جستجوی شما مطابقت ندارد. لطفاً عبارات جستجوی خود را تغییر دهید."
+    "noSearchResults": "هیچ هاستی با معیارهای جستجوی شما مطابقت ندارد. لطفاً عبارات جستجوی خود را تغییر دهید.",
+    "noFilteredResults": "گره‌ای یافت نشد"
   },
   "usersTable.sortByExpire": "مرتب‌سازی بر اساس زمان انقضا",
   "group": {
@@ -3311,7 +3384,20 @@
       "discardEditTitle": "لغو تغییرات؟",
       "discardEditDescription": "اگر اکنون ببندید، تغییرات شما روی این ورودی از بین می‌رود.",
       "finishCurrentTitle": "ابتدا ورودی فعلی را تمام کنید",
-      "finishCurrentDescription": "آن را به فهرست اضافه کنید، یا دیالوگ را ببندید و پیش‌نویس را دور بیندازید، قبل از شروع ورودی دیگر."
+      "finishCurrentDescription": "آن را به فهرست اضافه کنید، یا دیالوگ را ببندید و پیش‌نویس را دور بیندازید، قبل از شروع ورودی دیگر.",
+      "keepAtLeastOne": "حداقل یک این‌باند لازم است.",
+      "fallbacks": {
+        "title": "مسیرهای جایگزین",
+        "hint": "برای این‌باندهای TCP با VLESS یا Trojan، ترافیک مطابق قانون به مقصد تعیین‌شده هدایت می‌شود. SNI و ALPN فقط با TLS فعال هستند. ردیف‌های بدون مقصد نادیده گرفته می‌شوند.",
+        "rowLabel": "قانون {{index}}",
+        "remove": "حذف قانون",
+        "name": "نام سرور (SNI)",
+        "alpn": "ALPN",
+        "path": "مسیر",
+        "dest": "مقصد (dest)",
+        "xver0": "خاموش (0)",
+        "addRow": "افزودن مسیر جایگزین"
+      }
     },
     "outbound": {
       "add": "افزودن خروجی",
@@ -3497,7 +3583,8 @@
         "wireguardSecretRequired": "کلید خصوصی وایرگارد الزامی است.",
         "inboundTagRequired": "برچسب ورودی برای loopback الزامی است.",
         "requiredFieldsTitle": "فیلدهای الزامی خالی هستند"
-      }
+      },
+      "formatJson": "قالب‌بندی"
     },
     "routing": {
       "outbound": "خروجی",
@@ -3722,7 +3809,8 @@
       "other": "سایر",
       "sniLabel": "SNI",
       "sniDiscovered": "کشف‌شده از IP"
-    }
+    },
+    "minRowsBlocked": "با این کار تعداد زیادی از موارد حذف می‌شوند."
   },
   "settings.cores.title": "هسته‌ها",
   "settings.cores.description": "مدیریت هسته‌های شما",
@@ -3806,7 +3894,76 @@
     "editError": "خطا در ویرایش کاربر «{{name}}»",
     "createError": "خطا در ایجاد کاربر «{{name}}»",
     "selectStatus": "انتخاب وضعیت",
-    "selectedTemplates": "{{count}} قالب انتخاب شده"
+    "selectedTemplates": "{{count}} قالب انتخاب شده",
+    "absolute": "مطلق",
+    "custom": "سفارشی",
+    "dataLimit": "سقف مصرف داده",
+    "days": "روز",
+    "editUser": "ویرایش کاربر",
+    "editUserTitle": "ویرایش کاربر",
+    "endDate": "تاریخ پایان",
+    "expiryDate": "تاریخ انقضا",
+    "timeOutDate": "در انتظار تا",
+    "generatedByDefault": "به‌طور پیش‌فرض خودکار ساخته می‌شود",
+    "hours": "ساعت",
+    "method": "روش",
+    "months": "ماه",
+    "note": "توضیحات",
+    "onHold": "در انتظار اتصال",
+    "onHoldExpireDuration": "مدت اعتبار پس از فعال‌سازی",
+    "onHoldExpireDurationPlaceholder": "مثلاً ۷",
+    "optional": "اختیاری",
+    "periodicUsageReset": "بازنشانی دوره‌ای مصرف",
+    "protocols": "پروتکل‌ها",
+    "relative": "نسبی",
+    "resetStrategyAnnually": "سالانه",
+    "resetStrategyDaily": "روزانه",
+    "resetStrategyMonthly": "ماهانه",
+    "resetStrategyNo": "خیر",
+    "resetStrategyWeekly": "هفتگی",
+    "resetUsage": "بازنشانی مصرف",
+    "selectOneProtocol": "حداقل یک پروتکل انتخاب کنید",
+    "shadowsocksDesc": "سریع و امن، با بازده کمتر از سایر گزینه‌ها",
+    "startDate": "تاریخ شروع",
+    "total": "مجموع: ",
+    "trojanDesc": "سبک، امن و بسیار سریع",
+    "userAlreadyExists": "این کاربر از قبل وجود دارد",
+    "userCreated": "کاربر {{username}} ساخته شد.",
+    "userEdited": "کاربر {{username}} ویرایش شد.",
+    "vlessDesc": "سبک، سریع و امن",
+    "vmessDesc": "سریع و امن",
+    "warningNoProtocol": "حداقل یک پروتکل انتخاب کنید",
+    "weeks": "هفته",
+    "username": "نام کاربری",
+    "proxySettingsAccordion": "تنظیمات پروکسی",
+    "proxySettings.vmess": "VMess",
+    "proxySettings.vless": "VLESS",
+    "proxySettings.trojan": "Trojan",
+    "proxySettings.shadowsocks": "Shadowsocks",
+    "proxySettings.id": "شناسه",
+    "proxySettings.password": "رمز عبور",
+    "proxySettings.method": "روش",
+    "proxySettings.hysteria": "Hysteria",
+    "proxySettings.hysteriaAuth": "احراز هویت Hysteria",
+    "proxySettings.masque": "MASQUE",
+    "proxySettings.wireguardPrivateKey": "کلید خصوصی WireGuard",
+    "proxySettings.wireguardPublicKey": "کلید عمومی WireGuard",
+    "proxySettings.generateWireGuardKeyPair": "جفت‌کلید WireGuard",
+    "proxySettings.wireguardGenerated": "جفت‌کلید WireGuard ساخته شد",
+    "proxySettings.desc": "تنظیمات اختصاصی پروتکل‌ها را برای این کاربر مشخص کنید.",
+    "status": "وضعیت",
+    "dataLimitResetStrategy": "استراتژی بازنشانی محدودیت داده",
+    "expire": "تاریخ پایان",
+    "onHoldTimeout": "پایان مهلت انتظار",
+    "autoDeleteInDays": "حذف خودکار پس از چند روز",
+    "proxySettings": "تنظیمات پروکسی",
+    "nextPlan": "پلن بعدی",
+    "groups": "گروه‌ها",
+    "subscriptionInfo": "اطلاعات اشتراک",
+    "subscriptionUpdated": "آخرین به‌روزرسانی",
+    "lastClient": "آخرین کلاینت",
+    "subscriptionNotAccessed": "هنوز استفاده نشده",
+    "unknownClient": "کلاینت ناشناس"
   },
   "userSettings": {
     "subscriptionUrlCopied": "لینک اشتراک در کلیپ‌بورد کپی شد"
@@ -4338,5 +4495,7 @@
   "phpMyAdmin.unconfigured": "برای فعال‌کردن لینک، نشانی HTTPS سرویس را در {{variable}} قرار بده.",
   "phpMyAdmin.separateOrigin": "برای phpMyAdmin یک نشانی HTTPS جدا از دامنه یا پورت پنل تنظیم کن.",
   "phpMyAdmin.connect": "اتصال به phpMyAdmin",
-  "phpMyAdmin.loginError": "اتصال برقرار نشد. تنظیمات ورود یک‌مرحله‌ای را بررسی کن."
+  "phpMyAdmin.loginError": "اتصال برقرار نشد. تنظیمات ورود یک‌مرحله‌ای را بررسی کن.",
+  "onlineUsers": "کاربران آنلاین",
+  "totalUsers": "کل کاربران"
 }

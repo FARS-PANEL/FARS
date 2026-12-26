@@ -13,6 +13,8 @@ from app.db.models import (
     ProxyInbound,
     User,
     UserStatus,
+    group_tags,
+    route_matches,
     inbounds_groups_association,
     users_groups_association,
 )
@@ -22,6 +24,8 @@ _ALL_PROXY_PROTOCOLS = frozenset(ProxyProtocol)
 
 
 def _inbounds_from_loaded_groups(user: User) -> list[str] | None:
+    if "_wireguard_inbounds" in user.__dict__:
+        return list(user.__dict__["_wireguard_inbounds"])
     loaded_groups = user.__dict__.get("groups")
     if loaded_groups is None:
         return None
@@ -35,8 +39,9 @@ def _inbounds_from_loaded_groups(user: User) -> list[str] | None:
         if loaded_inbounds is None:
             return None
 
-        for inbound in loaded_inbounds:
-            tags.add(inbound.tag)
+        if getattr(group, "split_inbounds", False) and "membership_routes" not in user.__dict__:
+            return None
+        tags.update(group_tags(user, group, loaded_inbounds))
 
     return list(tags)
 
@@ -161,7 +166,7 @@ async def core_users(
                 Group.is_disabled.is_(False),
             ),
         )
-        .join(inbounds_groups_association, Group.id == inbounds_groups_association.c.group_id)
+        .join(inbounds_groups_association, (Group.id == inbounds_groups_association.c.group_id) & route_matches())
         .join(
             ProxyInbound,
             and_(

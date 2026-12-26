@@ -49,8 +49,8 @@ import { toast } from 'sonner'
 const profileLanguages = [
   ['en', 'English'],
   ['fa', 'فارسی'],
-  ['zh', '简体中文'],
-  ['ru', 'Русский'],
+
+
 ] as const
 const profileThemes = ['default', 'blue', 'violet', 'teal', 'rose', 'amber'] as const
 const profileModes = ['light', 'dark', 'system'] as const
@@ -89,7 +89,7 @@ function ProfilePreferences() {
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
           <Palette />
-          {({fa:'پس‌زمینه',ru:'Фон',zh:'背景',en:'Background'} as Record<string,string>)[language] ?? 'Background'}
+          {({fa:'پس‌زمینه',en:'Background'} as Record<string,string>)[language] ?? 'Background'}
         </DropdownMenuSubTrigger>
         <DropdownMenuPortal>
           <DropdownMenuSubContent>

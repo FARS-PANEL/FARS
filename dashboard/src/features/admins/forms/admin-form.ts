@@ -78,6 +78,7 @@ export const adminFormSchema = z
       })
       .optional(),
     can_rename_configs: z.boolean().optional(),
+    can_subscription: z.boolean().optional(),
     deny_user_edit: z.boolean().optional(),
     deny_user_delete: z.boolean().optional(),
     permission_overrides: z
