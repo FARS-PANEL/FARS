@@ -13,7 +13,24 @@ from config import subscription_env_settings
 
 from .dependencies import get_subscription_headers, get_subscription_usage_query
 
-router = APIRouter(tags=["Subscription"], prefix=f"/{subscription_env_settings.path}")
+async def check_browser_access(request: Request):
+    h = request.headers
+    accepts_html=False
+    for part in h.get("accept","").lower().split(","):
+        media,*params=part.split(";")
+        if media.strip() not in ("text/html","application/xhtml+xml"):continue
+        quality=next((x.split("=",1)[1] for x in params if x.strip().startswith("q=")), "1")
+        try:
+            if float(quality)<=0:continue
+        except ValueError:pass
+        accepts_html=True
+        break
+    navigation = h.get("sec-fetch-mode", "").lower() == "navigate" or h.get("sec-fetch-dest", "").lower() in ("document", "iframe", "frame")
+    if (navigation or accepts_html) and (await subscription_settings()).block_subscription_browser:
+        raise HTTPException(404, "Not found", headers={"Cache-Control": "private, no-store", "Vary": "Accept, Sec-Fetch-Mode, Sec-Fetch-Dest"})
+
+
+router = APIRouter(tags=["Subscription"], prefix=f"/{subscription_env_settings.path}", dependencies=[Depends(check_browser_access)])
 subscription_operator = SubscriptionOperation(operator_type=OperatorType.API)
 
 

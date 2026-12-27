@@ -24,16 +24,10 @@ ui_init(){
 }
 ui_rep(){ local buf; printf -v buf '%*s' "$2" ''; printf '%s' "${buf// /$1}"; }
 ui_banner(){
-  local i tint='' desc="Fast, clean panel installer"
-  [[ $1 != 'FARS NODE' ]] || desc='Node installer'
-  (( UI_W>=44 )) || desc='Installer'
-  local lines=('' "$B$WHITE$1$R" "${D}v$2$R" "$D$desc$R" '')
-  local widths=(10 2 7 2 2) colors=(75 69 105 99 135)
-  printf '\n'
-  for i in 0 1 2 3 4; do
-    if ((UI_COLOR)); then printf -v tint '\033[38;5;%sm' "${colors[i]}"; fi
-    printf '  %s%s%s%*s%s\n' "$tint" "$(ui_rep "$fill" "${widths[i]}")" "$R" "$((13-widths[i]))" '' "${lines[i]}"
-  done
+  local width=$((UI_W>76?76:UI_W))
+  printf '\n%s%s%s\n' "$B" "$(ui_rep '=' "$width")" "$R"
+  printf '%s%s  /  INSTALLER  v%s%s\n' "$B" "$1" "$2" "$R"
+  printf '%s%s%s\n' "$B" "$(ui_rep '=' "$width")" "$R"
 }
 ui_step(){
   local i

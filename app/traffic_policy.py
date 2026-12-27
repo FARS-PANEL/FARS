@@ -26,6 +26,19 @@ def compile_policy(config, domains=(), ips=(), *, geoip_available=(), extra_doma
     deny = {"type": "field", "outboundTag": TAG}
     prefix = []
     if selected:
+        # Recover HTTP Host and TLS SNI when clients send only a destination IP.
+        for inbound in result.get("inbounds", []):
+            if inbound.get("protocol") not in {"shadowsocks","vless","vmess","trojan","socks","http"}:
+                continue
+            sniff=inbound.get("sniffing") or {}
+            if not isinstance(sniff,dict):raise ValueError("Invalid sniffing settings")
+            if not sniff.get("enabled"):
+                sniff.update(enabled=True,routeOnly=True,metadataOnly=False)
+            if not sniff.get("metadataOnly"):
+                overrides=sniff.get("destOverride") or []
+                if not isinstance(overrides,list):raise ValueError("Invalid destOverride")
+                sniff["destOverride"]=list(dict.fromkeys([*overrides,"http","tls","quic"]))
+            inbound["sniffing"]=sniff
         names = {cc for cc in selected}
         if "ir" in selected:
             names.add("xn--mgba3a4f16a")

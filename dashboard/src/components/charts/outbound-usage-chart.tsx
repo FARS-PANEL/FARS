@@ -1,3 +1,4 @@
+import Breakdown from './breakdown.js'
 import { useEffect, useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis, TooltipProps } from 'recharts'
 import { useTranslation } from 'react-i18next'
@@ -191,6 +192,7 @@ export function OutboundUsageChart({ nodeId }: { nodeId?: number }) {
             </BarChart>
           </ChartContainer>
         )}
+        {!isLoading && !error && <Breakdown ring rows={series.map(i=>({name:i.label,fill:chartConfig[i.key]?.color,bytes:chartData.reduce((a,b)=>a+Number(b[i.key]||0),0)}))}/>}
         {!isLoading && !error && series.length > 0 && (
           <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-xs">
             {series.map(item => (

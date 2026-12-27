@@ -28,15 +28,17 @@ from . import assistant
 
 api_router = APIRouter()
 
-from . import personal, suite, traffic
+from . import studio, personal, suite, traffic, my_domains
 
 routers = [
     personal.router,
+    my_domains.router,
     suite.router,
     suite.display,
     traffic.router,
     domain_home.router,
     sales_bot.router,
+    studio.router,
     assistant.router,
     premium.router,
     home.router,

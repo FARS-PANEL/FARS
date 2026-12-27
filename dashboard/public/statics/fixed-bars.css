@@ -111,3 +111,31 @@ body main.dashboard-scroll>div.flex.flex-col.justify-between>:first-child{min-in
 html body .fp-pop.aspect-square:has([data-sidebar=menu]){height:auto!important;max-height:min(32rem,72dvh,var(--radix-popover-content-available-height,72dvh))!important;overflow-y:auto!important}
 @media(max-height:480px){body main.dashboard-scroll>div.flex.flex-col.justify-between{gap:4px}body main.dashboard-scroll~nav.fixed{margin-block:2px!important}}
 @media(max-width:380px){.fars-counts>div{gap:4px;padding-inline:0}.fars-counts svg{width:24px;height:24px;padding:3px}}
+
+html body .fp-pop.aspect-square:has([data-sidebar=menu]){
+ box-sizing:border-box!important;display:block!important;aspect-ratio:auto!important;
+ height:min(34rem,calc(100dvh - 105px),var(--radix-popover-content-available-height,75dvh))!important;
+ max-height:var(--radix-popover-content-available-height,75dvh)!important;
+ min-height:0!important;overflow:hidden!important;padding:0!important
+}
+html body .fp-pop.aspect-square:has([data-sidebar=menu])>div.h-full{
+ position:relative;display:grid!important;grid-template-rows:auto minmax(0,1fr) auto!important;
+ grid-template-columns:minmax(0,1fr);height:100%!important;min-height:0!important;overflow:hidden!important
+}
+html body .fp-pop.aspect-square>div.h-full>div.overflow-y-auto{
+ display:block!important;min-height:0!important;height:auto!important;overflow-x:hidden!important;
+ overflow-y:auto!important;overscroll-behavior-y:contain;touch-action:pan-y pinch-zoom;
+ -webkit-overflow-scrolling:touch;scrollbar-width:thin;scroll-padding-block:8px
+}
+html body .fp-pop.aspect-square>div.h-full>div.overflow-y-auto>[data-sidebar=group]{
+ display:block!important;height:max-content!important;overflow:visible!important
+}
+html body .fp-pop.aspect-square>div.h-full>div.overflow-y-auto [data-sidebar=menu]{
+ height:auto!important;max-height:none!important;overflow:visible!important;padding-block-end:6px
+}
+html body .fp-pop.aspect-square>div.h-full>div.border-t{
+ position:relative!important;inset:auto!important;display:flex!important;align-items:center;
+ min-height:48px!important;height:auto!important;overflow:visible!important;padding:6px 12px!important;
+ background-color:hsl(var(--popover));z-index:2
+}
+html body .fp-pop.aspect-square>div.h-full>div.border-t button{min-width:36px;min-height:36px}

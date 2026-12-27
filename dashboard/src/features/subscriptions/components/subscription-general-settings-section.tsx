@@ -176,6 +176,25 @@ export function SubscriptionGeneralSettingsSection({ form }: SubscriptionGeneral
 
         <FormField
           control={form.control}
+          name="block_subscription_browser"
+          render={({ field }) => (
+            <FormItem className="bg-card hover:bg-accent/50 flex flex-row items-center justify-between space-y-0 rounded-lg border p-3 transition-colors sm:p-4 lg:col-span-2">
+              <div className="flex-1 space-y-0.5 pe-4">
+                <FormLabel className="flex cursor-pointer items-center gap-2 text-xs font-medium sm:text-sm">
+                  <Globe className="h-4 w-4 shrink-0" />
+                  <span className="break-words">{fa ? 'مسدود کردن لینک اشتراک در مرورگر' : 'Block browser access to subscription links'}</span>
+                </FormLabel>
+                <FormDescription className="text-muted-foreground text-xs leading-relaxed sm:leading-normal">{fa ? 'باز کردن لینک در مرورگر خطای ۴۰۴ می‌دهد. دریافت و به‌روزرسانی اشتراک در کلاینت‌ها ادامه دارد.' : 'Opening the link in a browser returns 404. Apps can still import and refresh subscriptions.'}</FormDescription>
+              </div>
+              <FormControl>
+                <Switch checked={!!field.value} onCheckedChange={field.onChange} className="shrink-0" />
+              </FormControl>
+            </FormItem>
+          )}
+        />
+
+        <FormField
+          control={form.control}
           name="hide_subscription_usage"
           render={({ field }) => (
             <FormItem data-post137-only="privacy" className="bg-card hover:bg-accent/50 flex flex-row items-center justify-between space-y-0 rounded-lg border p-3 transition-colors sm:p-4 lg:col-span-2">

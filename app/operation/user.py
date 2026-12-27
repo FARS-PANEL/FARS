@@ -226,6 +226,9 @@ class UserOperation(BaseOperation):
             if user.admin and user.admin.sub_domain
             else (subscription_env_settings.url_prefix.strip().rstrip("/") or settings.url_prefix).replace("*", salt)
         )
+        from app.my_domains import subscription_origin
+        if user.admin and user.admin.id is not None:
+            url_prefix = await subscription_origin(user.admin.id) or url_prefix
         token = await create_subscription_token(user.id)
         return f"{url_prefix}/{subscription_env_settings.path}/{token}"
 

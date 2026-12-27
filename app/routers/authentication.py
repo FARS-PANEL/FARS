@@ -246,6 +246,9 @@ async def _get_admin_from_request_credentials(
         if api_key:
             admin = await get_admin_from_api_key(db, api_key, with_metrics=with_metrics)
 
+    if admin:
+        from app.my_domains import check_panel
+        check_panel(admin.id)
     return admin
 
 

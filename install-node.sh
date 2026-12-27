@@ -2,8 +2,11 @@
 set -euo pipefail
 
 if [[ -z ${BASH_SOURCE[0]:-} && ${1:-} == install ]]; then shift; set -- node "$@"; fi
+standalone=0
+if [[ -z ${BASH_SOURCE[0]:-} || ! -f $(dirname -- "${BASH_SOURCE[0]:-./install.sh}")/fars-ui.sh ]];then standalone=1;fi
+if [[ $standalone == 1 && ${1:-} == install ]];then shift; set -- node "$@";fi
 # Online bootstrap for bash -c. Local installation uses the extracted bundle.
-if [[ -z ${BASH_SOURCE[0]:-} && ( ${1:-} == install || ${1:-} == node ) ]]; then
+if [[ $standalone == 1 && ( ${1:-} == install || ${1:-} == node ) ]]; then
   (
     set -euo pipefail
     umask 077
@@ -13,19 +16,38 @@ if [[ -z ${BASH_SOURCE[0]:-} && ( ${1:-} == install || ${1:-} == node ) ]]; then
       apt-get update -qq
       DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3
     fi
-    echo 'FARS PANEL 1.4.2 | Downloading verified release...'
-    curl -fsSL --retry 3 --connect-timeout 15 --max-time 600 --proto '=https' --proto-redir '=https' \
-      https://github.com/FARS-PANEL/FARS/releases/download/v1.4.2/FARS-PANEL-1.4.2.zip -o "$work/release.zip"
-    digest=$(curl -fsSL --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/FARS-PANEL/FARS/main/FARS-PANEL-1.4.2.zip.sha256)
-    [[ $digest =~ ^[0-9a-f]{64}$ ]] || exit 1
-    (cd "$work" && echo "$digest  release.zip" | sha256sum -c --status -)
+    repo=FARS-PANEL/FARS
+    fetch(){ curl -fsSL --retry 3 --connect-timeout 15 --max-time 600 --proto '=https' --proto-redir '=https' "$@"; }
+    ref=${FARS_REF:-latest}
+    if [[ $ref == latest ]];then
+      fetch "https://api.github.com/repos/$repo/releases/latest" -o "$work/meta"
+      ref=$(python3 -c 'import json,sys;r=json.load(open(sys.argv[1]));print(r["tag_name"] if not r["draft"] and not r["prerelease"] else "")' "$work/meta")
+    fi
+    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid release tag: $ref" >&2;exit 1; }
+    asset="FARS-PANEL-${ref#v}.zip"
+    url="https://github.com/$repo/releases/download/$ref/$asset"
+    echo "FARS | Target $ref | Checking $asset"
+    digest=''
+    if [[ -s $work/meta ]];then
+      digest=$(python3 -c 'import json,sys; print(next((a.get("digest") or "" for a in json.load(open(sys.argv[1]))["assets"] if a["name"]==sys.argv[2]),"").split(":")[-1])' "$work/meta" "$asset")
+    fi
+    if [[ -z $digest ]];then
+      fetch "$url.sha256" -o "$work/hash" || fetch "https://raw.githubusercontent.com/$repo/main/$asset.sha256" -o "$work/hash"
+      digest=$(awk 'NR==1{print $1}' "$work/hash")
+    fi
+    [[ $digest =~ ^[0-9a-f]{64}$ ]] || { echo 'Missing SHA256' >&2;exit 1; }
+    fetch "$url" -o "$work/release.zip"
+    (cd "$work" && echo "$digest  release.zip" | sha256sum -c -)
     python3 -m zipfile -e "$work/release.zip" "$work"
     root="$work/fars-panel"
+    grep -Fxq "__version__ = \"${ref#v}\"" "$root/app/version.py" || { echo 'Release version mismatch' >&2; exit 1; }
+    [[ ! -e $root/sales.payload ]] || exit 1
+    export FARS_REF="$ref"
     chmod +x "$root/fars-panel" "$root/"*.sh
     if [[ $1 == node ]]; then
       if [[ ${2:-} == --help || ${2:-} == -h ]]; then bash "$root/install-node.sh" --help; exit 0; fi
       install -d -m 0700 /opt/fars-node-bundles
-      base=$(mktemp -d /opt/fars-node-bundles/v1.4.2.XXXXXXXX)
+      base=$(mktemp -d /opt/fars-node-bundles/"$ref".XXXXXXXX)
       mkdir -p "$base/deploy/installer"
       cp "$root/fars-ui.sh" "$root/install-node.sh" "$base/"
       cp "$root/deploy/installer/prerequisites.sh" "$base/deploy/installer/"
@@ -84,7 +106,7 @@ if [[ -f $base/fars-ui.sh && -t 1 ]]; then
   . "$base/fars-ui.sh"
   node_ui=1
   UI_TOTAL=5
-  ui_banner 'FARS NODE' 1.4.2 >&3
+  ui_banner 'FARS NODE' 1.4.8 >&3
 fi
 exec >>"$log" 2>&1
 node_stage 1 Prerequisites 'System packages and Docker'
@@ -171,7 +193,70 @@ def valid(host):
 saved=data/'node.env'
 env=dict(line.split('=',1) for line in saved.read_text().splitlines() if '=' in line) if saved.exists() else {}
 def get(k,d=''):return env.get('FARS_NODE_'+k,d)
-if interactive:print('  FARS NODE   /   Connection settings',file=out)
+import os,sys,termios,tty,shutil,select
+def menu(title,items,info,review=False):
+    with open('/dev/tty','r+b',buffering=0) as f:
+        fd=f.fileno()
+        def show(s):f.write((s+'\n').encode())
+        pos=0
+        while True:
+            w=max(20,min(76,os.get_terminal_size(fd).columns-2))
+            def row(msg,active=False):
+                msg=''.join(c for c in msg if c.isprintable())
+                show('\033[96m│\033[0m'+('\033[1;97;46m' if active else '')+' '+msg[:w-4].ljust(w-3)+'\033[0;96m│\033[0m')
+            def line(a,b):show('\033[96m'+a+'─'*(w-2)+b+'\033[0m')
+            show('\033[2J\033[H\033[1;96mFARS '+title+'   /   INSTALLER\033[0m')
+            osname=next((x.split('=',1)[1].strip().strip('"') for x in open('/etc/os-release') if x.startswith('PRETTY_NAME=')),'Linux')
+            show(osname+'  '+os.uname().machine+'  '+str(shutil.disk_usage('/').free//2**30)+' GB free')
+            line('╭','╮')
+            row('Review installation' if review else ('Choose installation method' if title=='PANEL' else 'Node configuration'))
+            for i,item in enumerate(items):row(('❯ ' if i==pos else '  ')+str(i+1)+'  '+item,i==pos)
+            line('├','┤')
+            for item in info:row(item)
+            line('╰','╯')
+            show('↑ ↓  Enter  1-'+str(len(items))+'  Q Quit'+('  N Next' if title=='NODE' else ''))
+            state=termios.tcgetattr(fd)
+            try:
+                tty.setcbreak(fd)
+                key=f.read(1)
+                if key==b'\x1b':
+                    for _ in range(2):
+                        if select.select([fd],[],[],.25)[0]:key=f.read(1)
+            finally:termios.tcsetattr(fd,termios.TCSADRAIN,state)
+            if key in (b'q',b'Q',b''):raise SystemExit(1)
+            if key in (b'A',b'B'):pos=(pos+(1 if key==b'B' else -1))%len(items)
+            elif key in (b'\r',b'\n'):return pos
+            elif title=='NODE' and key.lower()==b'n':return len(items)-1
+            elif key.isdigit() and 1<=int(key)<=len(items):return int(key)-1
+
+answers={}
+original=ask
+def ask(text,default='',secret=False):
+    for prefix in list(answers):
+        if text.startswith(prefix):return answers.pop(prefix)
+    return original(text,default,secret)
+label=get('NAME','node')
+if interactive:
+    values=[label,default or '',str(get('PORT',sys.argv[4])),str(get('API_PORT',62051)),get('PROTOCOL','grpc'),'keep' if (data/'server.crt').exists() else 'auto','']
+    titles=['Node name','IPv4 or DNS','Node port','Management port','Protocol','TLS','API key']
+    while True:
+        portstatus='Check port'
+        try:
+            with socket.socket() as test:
+                test.bind(('0.0.0.0',int(values[2])))
+                portstatus='Available'
+        except (ValueError,OverflowError,OSError):portstatus='Busy or invalid'
+        display=values[:6]+['Custom' if values[6] else ('Keep' if get('KEY') else 'Generate securely')]
+        i=menu('NODE',[t+'  '+(v or 'Detect') for t,v in zip(titles,display)]+['Review settings'],['Docker   Ready','TCP '+values[2]+'   '+portstatus])
+        if i==7:
+            if not re.fullmatch('[A-Za-z0-9._-]{1,63}',values[0]):warn('Invalid node name');continue
+            break
+        hint={4:'grpc / rest',5:'auto / own PEM (own) / off / keep',6:'UUID or blank'}.get(i,values[i])
+        value=original(titles[i],hint,i==6)
+        if value or i==6:values[i]=value
+    label=values[0]
+    answers=dict(zip(['Node IPv4','Node port','Management port','Protocol','SSL','API key'],values[1:]))
+
 while True:
     host=ask('Node IPv4 or DNS',default or 'Enter = detect') or default
     if not host:host=subprocess.check_output(['bash',str(stage/'detect')],text=True).strip()
@@ -207,7 +292,10 @@ proto=choice('Protocol   1) gRPC   2) REST',['grpc','rest'],get('PROTOCOL','grpc
 crt=data/'server.crt';priv=data/'server.key'
 existing=crt.exists() or priv.exists()
 mode=choice('SSL   1) Auto (Y)   2) Own PEM   3) Off (N, local only)'+('   4) Keep' if existing else ''),['auto','own','off']+(['keep'] if existing else []),'keep' if existing else get('TLS','auto'))
-bind=os.environ.get('FARS_LOCAL_BIND','0.0.0.0')
+if interactive:
+    print(f'  Review: {label}  {host}  {proto}  TLS {mode}  TCP {port1}/{port2}',file=out)
+    if original('Install node?','y/N').lower() not in ('y','yes'):raise SystemExit('Cancelled')
+bind=os.environ.get('FARS_LOCAL_BIND' ,'0.0.0.0')
 if mode=='off':
     bind='127.0.0.1'
     print('  Local only. Remote panel requires TLS.',file=out)
@@ -216,8 +304,8 @@ else:
         mode=get('TLS','own')
         if mode=='off':mode='own'
     elif mode=='own':
-        for name,label in [('server.crt','Certificate chain path'),('server.key','Private key path')]:
-            src=Path(ask(label))
+        for name,pem_label in [('server.crt','Certificate chain path'),('server.key','Private key path')]:
+            src=Path(ask(pem_label))
             if not src.is_file():raise SystemExit('PEM file missing')
             shutil.copyfile(src,stage/name)
         crt,priv=stage/'server.crt',stage/'server.key'
@@ -237,7 +325,7 @@ else:
     check=subprocess.check_output(['openssl','x509','-in',crt,'-noout',opt,host],text=True)
     subprocess.run(['openssl','x509','-in',crt,'-noout','-checkend','0'],check=True)
     if 'does match certificate' not in check:raise SystemExit('Certificate mismatch. Select Auto or supply matching PEM files.')
-env.update({'FARS_NODE_'+k:str(v) for k,v in dict(KEY=key,PORT=port1,API_PORT=port2,PROTOCOL=proto,TLS=mode,BIND=bind,ADDRESS=host,DATA=data).items()})
+env.update({'FARS_NODE_'+k:str(v) for k,v in dict(NAME=label,KEY=key,PORT=port1,API_PORT=port2,PROTOCOL=proto,TLS=mode,BIND=bind,ADDRESS=host,DATA=data).items()})
 (stage/'node.env').write_text(''.join(f'{k}={v}\n' for k,v in env.items()))
 
 CONFIG
@@ -290,7 +378,7 @@ change('controller/rest/service.go',[('"net/http"','"net"\n\t"net/http"'),('list
 	}''')])
 
 GOCONFIG
-# Repair only the original v1.4.2 release descriptor before building.
+# Repair only the original v1.4.8 release descriptor before building.
 pb="$source_dir/common/service.pb.go"
 if [[ $(sha256sum "$pb" | cut -d' ' -f1) == bc75bcecb954bb3065aeb569856a2191f8c7257fc2e3a69b0026636940f58b41 ]]; then
   sed -i 's|B#Z!github.com/FARS-PANEL|B4Z2github.com/FARS-PANEL|' "$pb"

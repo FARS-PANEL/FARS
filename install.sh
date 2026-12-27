@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+standalone=0
+if [[ -z ${BASH_SOURCE[0]:-} || ! -f $(dirname -- "${BASH_SOURCE[0]:-./install.sh}")/fars-ui.sh ]];then standalone=1;fi
 # Online bootstrap for bash -c. Local installation uses the extracted bundle.
-if [[ -z ${BASH_SOURCE[0]:-} && ( ${1:-} == install || ${1:-} == node ) ]]; then
+if [[ $standalone == 1 && ( ${1:-} == install || ${1:-} == node ) ]]; then
   (
     set -euo pipefail
     umask 077
@@ -12,19 +14,38 @@ if [[ -z ${BASH_SOURCE[0]:-} && ( ${1:-} == install || ${1:-} == node ) ]]; then
       apt-get update -qq
       DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3
     fi
-    echo 'FARS PANEL 1.4.2 | Downloading verified release...'
-    curl -fsSL --retry 3 --connect-timeout 15 --max-time 600 --proto '=https' --proto-redir '=https' \
-      https://github.com/FARS-PANEL/FARS/releases/download/v1.4.2/FARS-PANEL-1.4.2.zip -o "$work/release.zip"
-    digest=$(curl -fsSL --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/FARS-PANEL/FARS/main/FARS-PANEL-1.4.2.zip.sha256)
-    [[ $digest =~ ^[0-9a-f]{64}$ ]] || exit 1
-    (cd "$work" && echo "$digest  release.zip" | sha256sum -c --status -)
+    repo=FARS-PANEL/FARS
+    fetch(){ curl -fsSL --retry 3 --connect-timeout 15 --max-time 600 --proto '=https' --proto-redir '=https' "$@"; }
+    ref=${FARS_REF:-latest}
+    if [[ $ref == latest ]];then
+      fetch "https://api.github.com/repos/$repo/releases/latest" -o "$work/meta"
+      ref=$(python3 -c 'import json,sys;r=json.load(open(sys.argv[1]));print(r["tag_name"] if not r["draft"] and not r["prerelease"] else "")' "$work/meta")
+    fi
+    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid release tag: $ref" >&2;exit 1; }
+    asset="FARS-PANEL-${ref#v}.zip"
+    url="https://github.com/$repo/releases/download/$ref/$asset"
+    echo "FARS | Target $ref | Checking $asset"
+    digest=''
+    if [[ -s $work/meta ]];then
+      digest=$(python3 -c 'import json,sys; print(next((a.get("digest") or "" for a in json.load(open(sys.argv[1]))["assets"] if a["name"]==sys.argv[2]),"").split(":")[-1])' "$work/meta" "$asset")
+    fi
+    if [[ -z $digest ]];then
+      fetch "$url.sha256" -o "$work/hash" || fetch "https://raw.githubusercontent.com/$repo/main/$asset.sha256" -o "$work/hash"
+      digest=$(awk 'NR==1{print $1}' "$work/hash")
+    fi
+    [[ $digest =~ ^[0-9a-f]{64}$ ]] || { echo 'Missing SHA256' >&2;exit 1; }
+    fetch "$url" -o "$work/release.zip"
+    (cd "$work" && echo "$digest  release.zip" | sha256sum -c -)
     python3 -m zipfile -e "$work/release.zip" "$work"
     root="$work/fars-panel"
+    grep -Fxq "__version__ = \"${ref#v}\"" "$root/app/version.py" || { echo 'Release version mismatch' >&2; exit 1; }
+    [[ ! -e $root/sales.payload ]] || exit 1
+    export FARS_REF="$ref"
     chmod +x "$root/fars-panel" "$root/"*.sh
     if [[ $1 == node ]]; then
       if [[ ${2:-} == --help || ${2:-} == -h ]]; then bash "$root/install-node.sh" --help; exit 0; fi
       install -d -m 0700 /opt/fars-node-bundles
-      base=$(mktemp -d /opt/fars-node-bundles/v1.4.2.XXXXXXXX)
+      base=$(mktemp -d /opt/fars-node-bundles/"$ref".XXXXXXXX)
       mkdir -p "$base/deploy/installer"
       cp "$root/fars-ui.sh" "$root/install-node.sh" "$base/"
       cp "$root/deploy/installer/prerequisites.sh" "$base/deploy/installer/"
@@ -40,7 +61,8 @@ fi
 
 
 usage() {
-  printf 'Usage: %s install [--database mysql] [--no-logs]\n' "${0##*/}"
+  printf 'Usage: %s install [--method docker|native|binary] [--database mysql] [--no-logs]\n' "${0##*/}"
+  printf '       %s upgrade (Native/Binary 1.4.7)\n' "${0##*/}"
   printf '       %s repair-menu\n' "${0##*/}"
   printf '       %s node [IPv4 or DNS name]\n' "${0##*/}"
   printf 'Optional environment variables: FARS_INSTALL_DIR, FARS_PANEL_PORT, FARS_REF, FARS_COMMAND_DIR\n'
@@ -56,6 +78,10 @@ if [[ ${1:-} == node ]]; then
   if [[ ${2:-} == --help || ${2:-} == -h ]]; then usage; exit 0; fi
   shift
   exec bash "$(dirname -- "${BASH_SOURCE[0]}")/install-node.sh" install "$@"
+fi
+if [[ ${1:-} == upgrade ]];then exec python3 "$(dirname -- "${BASH_SOURCE[0]}")/deploy/runtime/manage.py" upgrade;fi
+if [[ ${1:-} == method || ( ${1:-install} == install && ${2:-} != --help && ${2:-} != -h ) ]]; then
+  . "$(dirname -- "${BASH_SOURCE[0]}")/deploy/runtime/choose.sh"
 fi
 repair_menu=false
 if [[ ${1:-} == repair-menu ]]; then
@@ -94,7 +120,7 @@ image=mysql:8.4
 
 install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
 panel_port=${FARS_PANEL_PORT:-8000}
-ref=${FARS_REF:-v1.4.2}
+ref=${FARS_REF:-v1.4.8}
 [[ $install_dir == /* && $install_dir != / ]] || die 'FARS_INSTALL_DIR must be an absolute installation directory.'
 [[ $panel_port =~ ^[1-9][0-9]{0,4}$ && $panel_port -le 65535 && $panel_port != 80 && $panel_port != 443 ]] || die 'Choose a panel port other than 80 or 443.'
 [[ $ref =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ && $ref != *..* ]] || die 'Invalid FARS_REF.'
@@ -205,7 +231,7 @@ finish_install() {
   exit "$rc"
 }
 trap finish_install EXIT
-ui_banner 'FARS PANEL' 1.4.2 >&3
+ui_banner 'FARS PANEL' 1.4.8 >&3
 ui_step 1 Prerequisites >&3
 
 prepare_low_memory_host() (
@@ -383,7 +409,7 @@ if [[ ! -f $install_dir/.installer.env ]]; then
   elif [[ -n $source_dir ]]; then
     die 'Run install.sh from the complete extracted FARS PANEL bundle.'
   else
-    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag, such as v1.4.2.'
+    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag, such as v1.4.8.'
     release_zip="FARS-PANEL-${ref#v}.zip"
     step "Downloading the prepared FARS PANEL release $ref"
     curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 --proto '=https' --proto-redir '=https' \
@@ -508,6 +534,9 @@ PYTHON
       fi
       echo "  Use one path segment with letters, digits, - or _."
     done
+    ui_box 'Review installation' "Docker | MySQL | $ref" "Port $panel_port" "Path $dashboard_path"
+    ui_ask 'Continue installation? y/N' N value || exit 1
+    [[ $value == [yY] || $value == yes ]] || exit 1
   fi
   } >&3 2>&4
   [[ -n $password ]] || password=$(openssl rand -hex 24)

@@ -1,0 +1,1 @@
+export default function Breakdown(props:{rows:any[],ring?:boolean}): import("react").ReactElement|null

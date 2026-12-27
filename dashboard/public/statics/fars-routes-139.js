@@ -85,7 +85,10 @@ main[dir]{max-width:none}
 #routes article .removeService{border:1px solid #ef657766}
 #routes article.localvpn h3,#routes article.vpn h3{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #routes article.localvpn .setup,#routes article.vpn .setup{margin-inline-start:auto;border:1px solid var(--tone);font-size:12px;padding:4px 10px;min-height:34px;background:color-mix(in srgb,var(--tone) 14%,transparent)}
-#routes .vpnFields{display:grid;min-width:0;gap:8px}
+#routes .vpnFields[hidden],#routes .vpnFields [hidden]{display:none!important}
+#routes .vpnFields select,#routes .vpnFields textarea{width:100%;min-width:0;max-width:100%;border-radius:10px;padding:9px;color:inherit;background:transparent;border:1px solid #879bc65c}
+#routes .vpnFields output{overflow-wrap:anywhere;line-height:1.55;font-size:13px}
+#routes .vpnFields{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:8px}
 #routes .vpnFields input{min-width:0;max-width:100%;width:100%;padding:9px;color:inherit;background:transparent;border:1px solid #879bc65c;border-radius:10px}
 #routes .localvpn .removeService,#routes .vpn .removeService{margin:0;color:inherit;font-size:12px}
 #routes article [hidden]{display:none!important}
@@ -245,15 +248,35 @@ main[dir]{max-width:none}
     remove.className='removeService'
     a.querySelector('h3').append(install)
     fields.className='vpnFields'
-    fields.innerHTML='<input type="file" accept=".ovpn" dir="ltr"><input dir="ltr" autocomplete="off"><input type="password" dir="ltr" autocomplete="new-password"><button type="button"></button>'
+    fields.innerHTML='<input type="file" multiple accept=".ovpn,.conf" dir="ltr"><input dir="ltr" autocomplete="off"><input type="password" dir="ltr" autocomplete="new-password"><button type="button"></button>'
     const [file,user,pw]=fields.querySelectorAll('input'),connect=fields.querySelector('button')
+    const pick=document.createElement('select'),paste=document.createElement('textarea'),help=document.createElement('small')
+    const stop=document.createElement('button'),test=document.createElement('button'),status=document.createElement('output')
+    stop.type=test.type='button';paste.dir=pick.dir='ltr';paste.rows=2;paste.spellcheck=false;paste.maxLength=196608
+    paste.autocomplete='off';status.setAttribute('aria-live','polite')
+    file.before(help);file.after(pick,paste);fields.append(test,stop,status)
+    pick.hidden=true
+    let ip='',selected=''
+    const reset=()=>{file.value=user.value=pw.value=paste.value='';pick.replaceChildren();pick.hidden=true;user.hidden=pw.hidden=false}
+    function mode(){
+     const wg=/^\s*\[Interface\]/m.test(paste.value)||/\.conf$/i.test(file.files[Number(pick.value)]?.name||'')
+     user.hidden=pw.hidden=wg
+     if(wg)user.value=pw.value=''
+    }
+    file.onchange=()=>{
+      paste.value='';pick.replaceChildren()
+      Array.from(file.files).forEach((f,i)=>pick.add(new Option(f.name,String(i))))
+      pick.hidden=!file.files.length;mode()
+    }
+    pick.onchange=mode
+    paste.oninput=()=>{file.value='';pick.hidden=true;pick.replaceChildren();mode()}
     add.before(fields,note)
     a.append(remove)
     let busy=false,phase=initial[service],err=''
     const labels={
      https:['Open the panel over HTTPS first.','ابتدا پنل را با HTTPS باز کنید.'],setup:['Install','نصب · Install'],working:['Please wait…','در حال انجام…'],installed:['Installed','نصب شد'],
-     info:['Local node only · Import an inline .ovpn with manual VPN credentials. Stored on this server.','فقط نود محلی · فایل ‎.ovpn‎ با گواهی داخلی و اطلاعات اتصال دستی روی سرور ذخیره می‌شود.'],
-     invalid:['Check the .ovpn file and service credentials.','فایل ‎.ovpn‎ و مشخصات اتصال دستی را بررسی کنید.'],
+     info:['Local node · Encrypted storage. Use manual VPN credentials. Without a saved route the preview expires after 5 minutes.','نود محلی · ذخیره رمزنگاری‌شده. مشخصات اتصال دستی را وارد کنید. بدون مسیر ذخیره‌شده اتصال آزمایشی بعد از ۵ دقیقه قطع می‌شود.'],
+     invalid:['Check the .ovpn / .conf file and service credentials.','فایل ‎.ovpn / .conf‎ و مشخصات اتصال دستی را بررسی کنید.'],
      retry:['Connection not verified. Retry.','اتصال تأیید نشد. دوباره تلاش کنید.'],
      conflict:['Remove the saved route first.','ابتدا مسیر ذخیره‌شده را حذف کنید.'],
      fail:['Request failed. Check access and network.','عملیات انجام نشد. دسترسی و شبکه را بررسی کنید.'],
@@ -262,7 +285,7 @@ main[dir]{max-width:none}
     function render(){
      if(entry.installed&&!auto.parentNode)out.add(auto,1)
      if(!entry.installed)auto.remove()
-     auto.textContent=t('Automatic · OpenVPN','خودکار · OpenVPN')
+     auto.textContent=t('Managed VPN','اتصال مدیریت‌شده')
      const local=out.selectedOptions[0]===auto
      nic.hidden=out.selectedOptions[0]?.dataset.nic!=='1'
      fields.hidden=!local;remove.hidden=!entry.installed
@@ -272,7 +295,16 @@ main[dir]{max-width:none}
      remove.textContent=t('Uninstall','حذف نصب')
      note.hidden=!local&&!err
      note.textContent=t(...labels[err||(phase==='ready'?'ready':'info')])
-     file.ariaLabel=name+' .ovpn'
+     file.ariaLabel=name+' .ovpn / .conf'
+     help.textContent=t('Choose one or more country/server profiles or paste one below.','فایل‌های کشور و سرور را انتخاب کنید یا متن یک پیکربندی را وارد کنید.')
+     pick.ariaLabel=t('Country / server','کشور / سرور')
+     paste.placeholder=t('Paste OpenVPN or WireGuard profile','متن پروفایل OpenVPN یا WireGuard')
+     paste.ariaLabel=paste.placeholder
+     test.textContent=t('Test & show exit IP','تست و نمایش IP خروجی')
+     stop.textContent=t('Disconnect','قطع اتصال')
+     test.disabled=busy||phase!=='ready';stop.disabled=busy||!entry.configured||phase==='off'
+     paste.disabled=pick.disabled=busy
+     status.textContent=[phase==='ready'?t('Connected','متصل'):phase==='starting'?t('Connecting…','در حال اتصال…'):phase==='off'?t('Disconnected','قطع'):t('Unverified','تأیید نشده'),phase==='ready'?selected:'',phase==='ready'?ip:''].filter(Boolean).join(' · ')
      user.placeholder=t('VPN username','نام کاربری VPN');pw.placeholder=t('VPN password','رمز VPN')
      user.ariaLabel=user.placeholder;pw.ariaLabel=pw.placeholder
      add.disabled=busy||!out.value||(local&&phase!=='ready')
@@ -286,11 +318,11 @@ main[dir]{max-width:none}
     }
     async function run(fn){
      busy=true;err='';render()
-     try{await fn()}catch(e){err=typeof e==='string'&&Object.hasOwn(labels,e)?e:'fail'}finally{busy=false;render()}
+     try{await fn()}catch(e){if(phase==='starting')phase='unavailable';err=typeof e==='string'&&Object.hasOwn(labels,e)?e:'fail'}finally{busy=false;render()}
     }
     const path='/providers/'+service
     install.onclick=()=>{
-      if(!confirm(name+' · '+t('Install the shared sing-box OpenVPN client on this server? Only this provider will be enabled.','کلاینت مشترک sing-box روی سرور نصب و فقط این سرویس فعال شود؟')))return
+      if(!confirm(name+' · '+t('Install the shared sing-box VPN client on this server? Only this provider will be enabled.','کلاینت مشترک sing-box روی سرور نصب و فقط این سرویس فعال شود؟')))return
       run(async()=>{
        await call(path+'/install','POST')
        entry.installed=true;installed[service]=entry;render();out.selectedIndex=1
@@ -301,18 +333,29 @@ main[dir]{max-width:none}
       if(confirm(name+' · '+t('Delete this profile and credentials?','پروفایل و اطلاعات اتصال حذف شوند؟')))run(async()=>{
        await call(path,'DELETE')
        entry.installed=entry.configured=false
-       initial[service]=phase='off';out.selectedIndex=0;file.value=user.value=pw.value=''
+       initial[service]=phase='off';out.selectedIndex=0;ip=selected='';reset()
       })
     }
+    test.onclick=()=>run(async()=>{
+      ip=''
+      try{ip=(await call(path+'/test','POST')).ip}catch{phase='unavailable';throw 'retry'}
+    })
+    stop.onclick=()=>run(async()=>{
+      if(policy.routes.some(r=>r.managed&&r.service===service))throw 'conflict'
+      await call(path+'/disconnect','POST');ip='';initial[service]=phase='off'
+    })
     connect.onclick=()=>run(async()=>{
       if(location.protocol!=='https:'&&!['localhost','127.0.0.1'].includes(location.hostname))throw 'https'
-      const f=file.files[0]
-      if((!f&&(!entry.configured||user.value||pw.value))||f?.size>196608)throw 'invalid'
+      const f=file.files[Number(pick.value)]
+      if((!f&&!paste.value.trim()&&(!entry.configured||user.value||pw.value))||f?.size>196608)throw 'invalid'
       phase='starting'
-      const payload=f?{profile:await f.text(),username:user.value,password:pw.value}:{}
+      ip=''
+      const profile=f?await f.text():paste.value.trim()
+      if(f&&!profile.trim())throw 'invalid'
+      const payload=profile?{profile,username:user.value,password:pw.value}:{}
       pw.value=''
       await call(path+'/connect','POST',payload)
-      entry.configured=true;file.value=user.value=''
+      entry.configured=true;selected=f?.name||'';reset()
       for(let i=0;i<36&&a.isConnected&&!ac.signal.aborted;i++){
         await new Promise(resolve=>setTimeout(resolve,3000))
         const info=await call('/local/'+service,'GET')
@@ -324,6 +367,15 @@ main[dir]{max-width:none}
     if(entry.installed){out.add(auto,1);out.selectedIndex=1}
     out.onchange=()=>{err='';render()}
     a.renderStatus=render;render()
+    const poll=async()=>{
+      if(ac.signal.aborted||!a.isConnected)return
+      if(!busy&&!fields.hidden&&!document.hidden&&entry.configured){
+        try{const info=await call('/local/'+service,'GET');if(!busy){phase=info.state;if(phase!=='ready')ip='';render()}}
+        catch{if(!busy){phase='unavailable';render()}}
+      }
+      if(!ac.signal.aborted&&a.isConnected)setTimeout(poll,15000)
+    }
+    setTimeout(poll,15000)
    }
    if(!paid){
     a.className='localvpn'
@@ -343,7 +395,43 @@ main[dir]{max-width:none}
     remove.className='removeService'
     a.querySelector('h3').append(setup)
     a.append(remove)
-    let change='',error=''
+    let change='',error='',ip=''
+    const box=document.createElement('div')
+    box.className='vpnFields'
+    box.innerHTML='<select></select><input dir="ltr" autocomplete="off"><input type="password" dir="ltr" autocomplete="new-password"><input type="file" accept=".conf"><textarea dir="ltr" rows="2" maxlength="24576" autocomplete="off" spellcheck="false"></textarea><label><input type="checkbox" style="width:auto;min-height:0"> <span></span></label><output aria-live="polite"></output><button type="button"></button><button type="button"></button>'
+    const [country,endpoint,key,file,paste,clear,status,test,stop]=box.querySelectorAll('select,input,textarea,output,button')
+    const psy=service==='psiphon'
+    for(const code of 'AT AU BE BG CA CH CZ DE DK EE ES FI FR GB HR HU IE IN IT JP LV NL NO PL PT RO RS SE SG SK US'.split(' '))country.add(new Option(code,code))
+    country.value=entry.country||'US';country.hidden=!psy;file.hidden=paste.hidden=psy
+    endpoint.value=entry.endpoint||''
+    file.onchange=()=>{paste.value=''}
+    paste.oninput=()=>{file.value=''}
+    start.before(box);test.before(start)
+    async function action(disconnect){
+      if(busy||change||localStorage.token!==token)return
+      busy=true;ip=error='';a.renderStatus()
+      try{
+        const res=await fetch(url+'/providers/'+service+(disconnect?'/disconnect':'/test'),{method:'POST',headers:{Authorization:'Bearer '+token},cache:'no-store',signal:ac.signal})
+        if(res.status===409){error='linked';return}
+        if(!res.ok)throw Error()
+        if(disconnect)initial[service]=phase='off'
+        else ip=(await res.json()).ip
+      }catch{error='failed'}finally{busy=false;a.renderStatus()}
+    }
+    test.onclick=()=>action(false);stop.onclick=()=>action(true)
+    const poll=async()=>{
+      if(ac.signal.aborted||!a.isConnected)return
+      if(!busy&&!change&&!box.hidden&&!document.hidden&&token===localStorage.token){
+        try{
+         const r=await fetch(url+'/local/'+service,{headers:{Authorization:'Bearer '+token},signal:ac.signal,cache:'no-store'})
+         if(!r.ok)throw Error()
+         const info=await r.json()
+         if(!busy&&!change){phase=info.state;if(phase!=='ready')ip='';a.renderStatus()}
+        }catch{if(!busy){phase='unavailable';ip='';a.renderStatus()}}
+      }
+      if(a.isConnected&&!ac.signal.aborted)setTimeout(poll,15000)
+    }
+    setTimeout(poll,15000)
     async function manage(deleting){
       if(deleting&&policy.routes.some(r=>r.managed&&r.service===service)){
         error='linked';a.renderStatus();return
@@ -359,7 +447,7 @@ main[dir]{max-width:none}
         entry.installed=data.installed;installed[service]=entry
         phase=initial[service]='off'
         if(entry.installed){out.add(auto,1);out.selectedIndex=1}
-        else {auto.remove();out.selectedIndex=0}
+        else {auto.remove();out.selectedIndex=0;entry.has_key=entry.has_profile=false;key.value=ip=endpoint.value=paste.value=file.value='';clear.checked=false;country.value='US'}
       }catch{error='failed'}finally{change='';a.renderStatus()}
     }
     setup.onclick=()=>manage(false)
@@ -372,13 +460,26 @@ main[dir]{max-width:none}
       remove.disabled=busy||!!change;out.disabled=busy||!!change
       auto.textContent=t('Automatic · local node','خودکار · نود محلی')
       const local=out.selectedOptions[0]===auto
-      note.hidden=start.hidden=!local
-      note.textContent=service==='warp'?t('Warp-Plus · WARP · TCP','وارپ با Warp-Plus · فقط TCP'):t('Psiphon via WARP · US · TCP','سایفون از مسیر وارپ · آمریکا · فقط TCP')
+      note.hidden=start.hidden=box.hidden=!local
+      note.textContent=psy?t('Psiphon via WARP · Country · TCP','سایفون از مسیر وارپ · کشور خروجی · TCP'):t('WARP · Optional key or WireGuard profile · TCP','وارپ · کلید اختیاری یا پروفایل WireGuard · TCP')
+      country.ariaLabel=t('Exit country','کشور خروجی')
+      try{const region=new Intl.DisplayNames([t('en','fa')],{type:'region'});for(const opt of country.options)opt.textContent=region.of(opt.value)+' · '+opt.value}catch{}
+      endpoint.placeholder=t('Optional WARP endpoint · IP:port','سرور اختیاری وارپ · IP:port')
+      key.placeholder=entry.has_key?t('WARP key saved','کلید وارپ ذخیره شد'):t('WARP key (optional)','کلید اختیاری وارپ')
+      paste.placeholder=entry.has_profile?t('WireGuard saved','وایرگارد ذخیره شد'):t('Paste WireGuard profile','متن پروفایل WireGuard')
+      for(const field of [endpoint,key,paste])field.ariaLabel=field.placeholder
+      file.ariaLabel='WireGuard .conf'
+      box.querySelector('span').textContent=t('Forget saved key/profile on connect','هنگام اتصال کلید یا پروفایل قبلی پاک شود')
+      for(const el of [country,endpoint,key,file,paste,clear])el.disabled=busy||!!change
+      stop.disabled=busy||!!change||phase==='off';test.disabled=busy||!!change||phase!=='ready'
+      test.textContent=t('Test & show exit IP','تست و نمایش IP خروجی')
+      stop.textContent=t('Disconnect','قطع اتصال')
+      status.textContent=(phase==='ready'?t('Connected','متصل'):phase==='off'?t('Disconnected','قطع'):phase==='starting'?t('Connecting…','در حال اتصال…'):t('Unverified','تأیید نشده'))+(phase==='ready'&&ip?' · '+ip:'')
       const labels={off:['Connect & test','اتصال و تست'],starting:['Connecting…','در حال اتصال…'],retry:['Retry connection','تلاش دوباره'],unavailable:['Service unavailable · retry','سرویس در دسترس نیست · تلاش دوباره'],ready:['Connected · test again','متصل · تست دوباره']}
       start.textContent=t(...(labels[phase]||labels.off))
       if(error){
        note.hidden=false
-       note.textContent=error==='linked'?t('Remove and save linked routes first.','اول مسیرهای وابسته را حذف و ذخیره کنید.'):t('Operation failed. Retry.','عملیات انجام نشد. دوباره تلاش کنید.')
+       note.textContent=error==='invalid'?t('Check IP:port, key or WireGuard file. Use HTTPS.','آدرس، کلید یا فایل را بررسی کنید و از HTTPS استفاده کنید.'):error==='linked'?t('Remove and save linked routes first.','اول مسیرهای وابسته را حذف و ذخیره کنید.'):t('Operation failed. Retry.','عملیات انجام نشد. دوباره تلاش کنید.')
       }
       start.disabled=busy||!!change
       add.disabled=!!change||!out.value||(local&&phase!=='ready')
@@ -388,9 +489,18 @@ main[dir]{max-width:none}
       if(!confirm(t('Only for cores whose nodes all run on this panel host. Start Warp-Plus for this provider?','فقط برای هسته‌ای که همهٔ نودهایش روی همین سرور پنل هستند. Warp-Plus برای این سرویس اجرا شود؟')))return
       error='';busy=true;phase='starting';a.renderStatus()
       try{
+       ip=''
+       const f=file.files[0]
+       if(f?.size>24576||(!window.isSecureContext&&(key.value||f||paste.value))){error='invalid';phase='retry';return}
+       const payload={country:psy?country.value:'',key:key.value.trim(),profile:f?await f.text():paste.value.trim(),endpoint:endpoint.value.trim(),clear:clear.checked}
        for(let n=0;n<40&&!ac.signal.aborted&&a.isConnected;n++){
         if(localStorage.token!==token)throw Error()
-        const res=await fetch(url+'/local/'+service,{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:ac.signal,method:n?'GET':'POST'})
+        const res=await fetch(url+'/local/'+service,{headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},cache:'no-store',signal:ac.signal,method:n?'GET':'POST',body:n?undefined:JSON.stringify(payload)})
+        if(res.status===422){error='invalid';phase='retry';return}
+        if(!n&&res.ok){
+          if(payload.clear||payload.profile||payload.key){entry.has_key=!!payload.key;entry.has_profile=!!payload.profile}
+          key.value=file.value=paste.value=payload.key=payload.profile='';clear.checked=false
+        }
         if(!res.ok)throw Error()
         const info=await res.json()
         if(info.state==='ready'){phase='ready';break}

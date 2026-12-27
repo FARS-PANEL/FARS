@@ -2376,6 +2376,7 @@ export interface Subscription {
   rules: SubRule[];
   manual_sub_request?: SubFormatEnable;
   applications?: Application[];
+  block_subscription_browser?: boolean;
   hide_subscription_usage?: boolean;
   allow_browser_config?: boolean;
   disable_sub_template?: boolean;

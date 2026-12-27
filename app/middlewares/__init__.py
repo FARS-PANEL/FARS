@@ -26,3 +26,5 @@ def setup_middleware(app: FastAPI):
     if server_settings.proxy_headers:
         app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=server_settings.forwarded_allow_ips)
     app.add_middleware(RequestProcessTimeLoggingMiddleware, access_logger=get_logger("uvicorn.access"))
+    from app.my_domains import DomainGate
+    app.add_middleware(DomainGate)

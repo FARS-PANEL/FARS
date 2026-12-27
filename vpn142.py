@@ -25,6 +25,8 @@ PROBED={}
 def verified(result):
     for service in PORTS:
         timestamp=result.pop('verified_'+service,0)
+        if result.get(service) in ('starting','ready','retry') and not wanted(service):
+            result[service]='off'
         if result.get(service)=='ready':
             try:requested=(ROOT/('prepare-'+service+'-142')).stat().st_mtime_ns
             except FileNotFoundError:requested=0
@@ -100,7 +102,7 @@ async def worker(service,state):
                 if await asyncio.to_thread(p.digest,p.ENGINE)!=p.DIGEST:raise ValueError()
                 source=p.file(service,'json')
                 updated=source.stat().st_mtime_ns
-                data=p.config(json.loads(source.read_text()),port)
+                data=p.config(p.load(service),port)
                 with p.ENGINE.open('rb') as exe:
                     proc=await asyncio.create_subprocess_exec('/proc/self/fd/'+str(exe.fileno()),'run','-c','stdin',pass_fds=(exe.fileno(),),cwd='/tmp',env={'HOME':'/tmp','PATH':'/usr/bin:/bin'},user=65530+PAID.index(service),group=65534,extra_groups=[],umask=0o077,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
                 proc.stdin.write(data)
@@ -114,16 +116,17 @@ async def worker(service,state):
                     profile.mkdir(mode=0o700,exist_ok=True)
                 if profile.is_symlink():raise ValueError()
                 profile_id=profile.stat().st_ino
+                opt=localR3.settings_path(service)
+                stamp=opt.stat().st_mtime_ns if opt.exists() else 0
                 os.chown(profile,65534,65534)
                 import localR3
                 if not await asyncio.to_thread(localR3.valid):raise ValueError()
                 args=['--bind',f'127.0.0.1:{port}','--cache-dir','.']
-                if service=='psiphon':args+=['--cfon','--country','US']
-                with localR3.BIN.open('rb') as exe:
-                    proc=await asyncio.create_subprocess_exec('/proc/self/fd/'+str(exe.fileno()),*args,pass_fds=(exe.fileno(),),cwd=profile,env={'HOME':str(profile),'PATH':'/usr/bin:/bin'},user=65534,group=65534,extra_groups=[],umask=0o077,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                with localR3.launch_args(service) as (extra,fds),localR3.BIN.open('rb') as exe:
+                    proc=await asyncio.create_subprocess_exec('/proc/self/fd/'+str(exe.fileno()),*args,*extra,pass_fds=(exe.fileno(),*fds),cwd=profile,env={'HOME':str(profile),'PATH':'/usr/bin:/bin'},user=65534,group=65534,extra_groups=[],umask=0o077,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             def current():
                 if not permitted(service) or not wanted(service):return False
-                return source.stat().st_mtime_ns==updated if updated is not None else profile.is_dir() and profile.stat().st_ino==profile_id
+                return source.stat().st_mtime_ns==updated if updated is not None else profile.is_dir() and profile.stat().st_ino==profile_id and (opt.stat().st_mtime_ns if opt.exists() else 0)==stamp
             failures=0
             while proc.returncode is None and current():
                 started=time.time_ns()
@@ -157,6 +160,9 @@ async def worker(service,state):
         await asyncio.sleep(10 if wanted(service) else 1)
 
 async def main():
+    import providers142
+    try:await asyncio.to_thread(providers142.migrate_profiles)
+    except Exception:print("VPN profile migration failed",flush=True)
     import localR3
     try:await asyncio.to_thread(localR3.migrate)
     except Exception:print('Warp-Plus migration failed',flush=True)

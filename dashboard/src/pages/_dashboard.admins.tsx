@@ -149,6 +149,7 @@ export default function AdminsPage() {
       can_manage_sub_admins: admin.can_manage_sub_admins ?? false,
       can_rename_configs: admin.can_rename_configs ?? false,
       can_subscription: (admin as typeof admin & {can_subscription?: boolean}).can_subscription ?? false,
+      can_domain: (admin as typeof admin & {can_domain?: boolean}).can_domain ?? false,
       deny_user_edit: admin.deny_user_edit ?? false,
       deny_user_delete: admin.deny_user_delete ?? false,
       is_disabled: admin.status === 'disabled' || admin.is_disabled || undefined,

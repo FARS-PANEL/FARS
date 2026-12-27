@@ -322,6 +322,7 @@ class Subscription(BaseModel):
     announce_url: str = Field(default="")
     response_headers: dict[str, Any] = Field(default_factory=dict)
     hide_subscription_usage: bool = False
+    block_subscription_browser: bool = False
     header_placement: HeaderPlacement = Field(default=HeaderPlacement.header)
 
     rules: list[SubRule]

@@ -67,8 +67,9 @@ def _sales_grant(admin):
     from pathlib import Path
     try:
         from app.routers.sales_bot import data_dir
-        grant=json.loads((data_dir()/".sales-grant").read_text())
-        return grant==[admin.id,admin.custom_api_key_id]
+        from app.routers.sales_bot import sales_root
+        return any(json.loads(path.read_text())==[admin.id,admin.custom_api_key_id]
+                   for i in range(3) if (path:=sales_root(i)/".sales-grant").is_file())
     except (OSError,ValueError):
         return False
 
@@ -143,6 +144,7 @@ class AdminOperation(BaseOperation):
             or new_admin.deny_user_delete is not None
             or new_admin.can_rename_configs is not None
             or new_admin.can_subscription is not None
+            or new_admin.can_domain is not None
         ):
             await self.raise_error(message="Only the owner can change per-admin user permissions.", code=403)
         if new_admin.role_id == 1:
@@ -193,8 +195,8 @@ class AdminOperation(BaseOperation):
             if existing_admins:
                 await self.raise_error(message="Telegram ID is already assigned to another admin.", code=409, db=db)
 
-        if new_admin.can_subscription and not await premium_active():
-            await self.raise_error(message="My Subscription requires Premium", code=403, db=db)
+        if (new_admin.can_subscription or new_admin.can_domain) and not await premium_active():
+            await self.raise_error(message="Workspace feature requires Premium", code=403, db=db)
         try:
             db_admin = await create_admin(
                 db, new_admin, parent_admin_id=parent_id, created_by_username=admin.username
@@ -204,6 +206,7 @@ class AdminOperation(BaseOperation):
 
         logger.info(f'New admin "{db_admin.username}" with id "{db_admin.id}" added by admin "{admin.username}"')
         grant(db_admin.id, new_admin.can_subscription)
+        domain_grant(db_admin.id, new_admin.can_domain)
         new_admin_details = build_admin_details(db_admin, include_loaded_metrics=True)
         asyncio.create_task(notification.create_admin(new_admin_details, admin.username))
         return new_admin_details
@@ -247,6 +250,7 @@ class AdminOperation(BaseOperation):
             modified_admin.deny_user_edit is not None or modified_admin.deny_user_delete is not None
             or modified_admin.can_rename_configs is not None
             or modified_admin.can_subscription is not None
+            or modified_admin.can_domain is not None
         ):
             await self.raise_error(message="Only the owner can change per-admin user permissions.", code=403, db=db)
         if modified_admin.usage_coefficient is not None and not current_admin.is_owner and not _sales_grant(current_admin):
@@ -343,8 +347,8 @@ class AdminOperation(BaseOperation):
             if existing_admins:
                 await self.raise_error(message="Telegram ID is already assigned to another admin.", code=409, db=db)
 
-        if modified_admin.can_subscription and not await premium_active():
-            await self.raise_error(message="My Subscription requires Premium", code=403, db=db)
+        if (modified_admin.can_subscription or modified_admin.can_domain) and not await premium_active():
+            await self.raise_error(message="Workspace feature requires Premium", code=403, db=db)
         old_users_sync_blocked = await admin_users_sync_blocked(db_admin)
         db_admin = await update_admin(db, db_admin, modified_admin)
 
@@ -354,6 +358,7 @@ class AdminOperation(BaseOperation):
         logger.info(f'Admin "{db_admin.username}" with id "{db_admin.id}" modified by admin "{current_admin.username}"')
 
         grant(db_admin.id, modified_admin.can_subscription)
+        domain_grant(db_admin.id, modified_admin.can_domain)
         modified_admin_details = build_admin_details(db_admin, include_loaded_metrics=True)
         asyncio.create_task(notification.modify_admin(modified_admin_details, current_admin.username))
         return modified_admin_details
@@ -398,6 +403,7 @@ class AdminOperation(BaseOperation):
         try:
             await remove_admin(db, db_admin)
             clear_personal(db_admin.id)
+            domain_grant(db_admin.id,False)
         except IntegrityError:
             await self.raise_error(message="admins.delegation.hasChildren", code=409, db=db)
         if current_admin:
@@ -641,6 +647,7 @@ class AdminOperation(BaseOperation):
             await remove_admins(db, admin_ids)
             for key in admin_ids:
                 clear_personal(key)
+                domain_grant(key,False)
         except IntegrityError:
             await self.raise_error(message="admins.delegation.hasChildren", code=409, db=db)
 
@@ -749,3 +756,5 @@ class AdminOperation(BaseOperation):
 from app.personal_subscription import grant, premium_active
 
 from app.personal_subscription import clear_personal
+
+from app.my_domains import grant as domain_grant

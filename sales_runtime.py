@@ -9,6 +9,10 @@ PRIVATE=Path('/code/sales.payload')
 RUNTIME=Path('/opt/fars-python')
 mounts={line.split()[4] for line in Path('/proc/self/mountinfo').read_text().splitlines()}
 volume=Path('/var/lib/fars-panel' if '/var/lib/fars-panel' in mounts else '/var/lib/pasarguard')
+primary=volume
+instance=int(os.environ.get("FARS_BOT_INSTANCE","0"))
+if instance:
+    volume=primary/("sales-instance-"+str(instance))
 base=volume/'sales'
 data=volume/'sales-bot-data'
 p=None
@@ -24,6 +28,10 @@ def status(s):
     f=base/'status'/'embedded.tmp'
     f.write_text(json.dumps(dict(state=s,at=time.time(),generation=generation,embedded=True)))
     f.replace(base/'status'/'state.json')
+    if s!=last_status[0]:
+        history=base/'status'/'history'
+        lines=history.read_text().splitlines()[-99:] if history.exists() else []
+        history.write_text('\n'.join(lines+[str(int(time.time()))+' '+s]))
     last_status=(s,generation,now)
 
 def stop():
@@ -45,8 +53,8 @@ def package():
     elif cache.is_file() and cache.stat().st_size<=8*1024*1024 and hashlib.sha256(blob:=cache.read_bytes()).hexdigest()==DIGEST:
         return blob
     else:
-        origin=os.getenv('FARS_MASTER_URL','').strip() or (volume/'.fars-issuer').read_text().strip()
-        device=(volume/'.fars-seat').read_text().strip()
+        origin=os.getenv('FARS_MASTER_URL','').strip() or (primary/'.fars-issuer').read_text().strip()
+        device=(primary/'.fars-seat').read_text().strip()
         url=secure(origin.rstrip('/'))+'/api/sales-runtime/'+DIGEST
         with httpx.stream('POST',url,json={'device':device},timeout=15,follow_redirects=False) as r:
             r.raise_for_status()
@@ -72,7 +80,10 @@ def prepare():
                 if name.is_absolute() or '..' in name.parts:raise ValueError('path')
                 dest=directory/name
                 dest.parent.mkdir(parents=True,exist_ok=True)
-                dest.write_bytes(z.read(i))
+                content=z.read(i)
+                if i.filename=='config.py':
+                    content=content.replace(b'admin_ids=[int(os.environ["ADMIN_IDS"])]',b'admin_ids=[int(os.environ["ADMIN_IDS"])]+[int(x) for x in os.environ.get("FARS_MORE_ADMINS","").split(",") if x.isdigit()]')
+                dest.write_bytes(content)
                 dest.chmod(0o644)
         for folder in directory.rglob('*'):
             if folder.is_dir():folder.chmod(0o755)
@@ -98,15 +109,16 @@ def check(d):
 def launch(d):
     if data.is_symlink():raise ValueError('data')
     data.mkdir(mode=0o700,exist_ok=True)
-    os.chown(data,57391,57391)
+    if instance:os.chmod(volume,0o711)
+    os.chown(data,(57391+instance),(57391+instance))
     (data/'ready').unlink(missing_ok=True)
     env=dict(PATH=str(RUNTIME/'bin')+':/usr/bin:/bin',HOME=str(data),LANG='C.UTF-8',
-        PYTHONDONTWRITEBYTECODE='1',PYTHONHOME=str(RUNTIME),LD_LIBRARY_PATH=str(RUNTIME/'lib'),
+        PYTHONDONTWRITEBYTECODE='1',**({} if (RUNTIME/'pyvenv.cfg').exists() else dict(PYTHONHOME=str(RUNTIME))),LD_LIBRARY_PATH=str(RUNTIME/'lib'),
         FARS_PANEL_URL=d['url'],FARS_PANEL_API_KEY=d['key'],PANEL_URL=d['url'],PANEL_PASS=d['key'],
-        BOT_TOKEN=d['token'],ADMIN_IDS=str(d['admin_id']),BOT_DATA_DIR=str(data),BOT_DB=str(data/'bot.db'),
+        BOT_TOKEN=d['token'],ADMIN_IDS=str(d['admin_id']),FARS_MORE_ADMINS=','.join(map(str,d.get('extra_admins',[]))),BOT_DATA_DIR=str(data),BOT_DB=str(data/'bot.db'),
         WEB_ADMIN_PASS=secrets.token_urlsafe(32),FARS_MANAGED='1')
     return subprocess.Popen([str(RUNTIME/'bin/python3.12'),'main.py','--port','0'],
-        cwd=code,env=env,user=57391,group=57391,extra_groups=(),umask=0o077,
+        cwd=code,env=env,user=(57391+instance),group=(57391+instance),extra_groups=(),umask=0o077,
         stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 
 
@@ -173,4 +185,24 @@ def serve():
         stop()
         if code:
             shutil.rmtree(code,ignore_errors=True)
-if __name__=='__main__':serve()
+def supervise():
+    children={}
+    def shutdown(*_):raise SystemExit
+    for sig in (signal.SIGTERM,signal.SIGINT):signal.signal(sig,shutdown)
+    try:
+        while True:
+            for i in range(3):
+                path=primary/('sales-instance-'+str(i)) if i else primary
+                if i and not (path/'sales/settings.json').is_file():continue
+                if i not in children or children[i].poll() is not None:
+                    children[i]=subprocess.Popen([sys.executable,os.path.abspath(__file__)],env={**os.environ,'FARS_BOT_INSTANCE':str(i)})
+            time.sleep(4)
+    finally:
+        for proc in children.values():
+            if proc.poll() is None:proc.terminate()
+        for proc in children.values():
+            try:proc.wait(20)
+            except subprocess.TimeoutExpired:proc.kill();proc.wait()
+if __name__=='__main__':
+    if 'FARS_BOT_INSTANCE' in os.environ:serve()
+    else:supervise()

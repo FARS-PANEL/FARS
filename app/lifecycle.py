@@ -57,12 +57,15 @@ async def lifespan(app):
             except Exception:
                 pass
             await asyncio.sleep(10)
+    from app.routers.studio import scheduler
+    maintenance=asyncio.create_task(scheduler())
     refresh=asyncio.create_task(premium_lease())
     try:
         yield
     finally:
+        maintenance.cancel()
         refresh.cancel()
-        await asyncio.gather(refresh,return_exceptions=True)
+        await asyncio.gather(maintenance,refresh,return_exceptions=True)
 
     for func in shutdown_functions:
         await _invoke(func, app)

@@ -4,7 +4,7 @@ set -euo pipefail
 # Managed by the FARS PANEL installer
 
 install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
-script_version=1.4.2
+script_version=1.4.8
 script_file=${BASH_SOURCE[0]}
 command_dir=${FARS_COMMAND_DIR:-/usr/local/bin}
 
@@ -15,6 +15,7 @@ usage() {
 FARS PANEL
 Usage: fars-panel [command]
 
+  method [docker|native|binary]  Change panel runtime
   up [-n|--no-logs]       Start services
   down                  Stop services
   restart [-n|--no-logs]  Restart services
@@ -536,7 +537,7 @@ panel_image_reference() {
 }
 
 update_panel() (
-  local stage source_dir image=fars-panel:1.4.2 managed=true check=false relocated_project=false resolved_project='' containers
+  local stage source_dir image=fars-panel:1.4.8 managed=true check=false relocated_project=false resolved_project='' containers
   local -a ids=()
   if [[ ${1:-} == --check ]]; then check=true; shift; fi
   if [[ $# -eq 2 && $1 == --from ]]; then
@@ -850,7 +851,7 @@ volume_tool() {
   shift
   docker run --rm -i --network none \
     --mount "type=volume,source=fars-panel_${volume},target=/volume" \
-    --entrypoint /bin/sh fars-panel:1.4.2 "$@"
+    --entrypoint /bin/sh fars-panel:1.4.8 "$@"
 }
 
 recovery_source() {
@@ -860,7 +861,7 @@ from pathlib import Path, PurePosixPath
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-BASE = Path('/var/lib/pasarguard')
+BASE = Path('/var/lib/fars-panel' if any(r.split()[4]=='/var/lib/fars-panel' for r in Path('/proc/self/mountinfo').read_text().splitlines()) else '/var/lib/pasarguard')
 TLS = {'UVICORN_SSL_CERTFILE':'fullchain.pem','UVICORN_SSL_KEYFILE':'privkey.pem'}
 DEST = BASE / 'panel-tls' / 'recovered'
 def require(ok, message):
@@ -995,6 +996,41 @@ def settings(file):
         if m: values[m[1]]=m[2].strip().strip('"\'')
     return values
 
+BOT_DB='sales-bot-data/bot.db'
+BOT_SETTINGS='sales/settings.json'
+def bot_snapshot(src,tar):
+    import tempfile,time
+    from contextlib import closing
+    require(not src.is_symlink() and src.is_file() and src.stat().st_size>=100,'Invalid sales bot database')
+    deadline=time.monotonic()+120
+    def progress(status,remaining,total):
+        require(time.monotonic()<deadline,'Sales bot snapshot timeout')
+    with tempfile.TemporaryDirectory() as folder:
+        snap=Path(folder)/'bot.db'
+        with closing(sqlite3.connect(src.resolve().as_uri()+'?mode=ro',uri=True,timeout=5)) as live, closing(sqlite3.connect(snap)) as out:
+            live.backup(out,pages=512,progress=progress,sleep=0.1)
+            out.execute('PRAGMA journal_mode=DELETE')
+            require(out.execute('PRAGMA quick_check').fetchall()==[('ok',)],'Invalid sales bot snapshot')
+        snap.chmod(0o600)
+        tar.add(snap,BOT_DB,recursive=False)
+
+def include_bot(tar,z,stage):
+    members=[m for m in tar if m.isfile() and (m.name==BOT_SETTINGS or m.name.startswith('sales-bot-data/'))]
+    if not members:return
+    import tempfile
+    with tempfile.TemporaryFile(dir=stage) as stream:
+        with zipfile.ZipFile(stream,'w',zipfile.ZIP_DEFLATED) as bot:
+            for m in members:
+                with tar.extractfile(m) as source, bot.open(m.name,'w',force_zip64=True) as dest:
+                    shutil.copyfileobj(source,dest)
+        size=stream.tell()
+        # The canonical snapshot stays in panel-data.tar for compatible restores.
+        if z.fp.tell()+size<49_000_000:
+            stream.seek(0)
+            with z.open(zipfile.ZipInfo('sales-bot.zip'),'w',force_zip64=True) as dest:
+                shutil.copyfileobj(stream,dest)
+        z.writestr('sales-bot-info.txt','Restore source: panel-data.tar\n'+'\n'.join(m.name for m in members if m.name in (BOT_SETTINGS,BOT_DB))+'\n')
+
 def write(root, stage, target):
     require((root/'.env').is_file(), 'Missing panel .env; backup cancelled')
     require((stage/'database.sql').stat().st_size>0, 'Empty SQL dump')
@@ -1008,6 +1044,7 @@ def write(root, stage, target):
                 for name in ('database.sql','panel-data.tar'):
                     z.write(stage/name,name)
                 with tarfile.open(stage/'panel-data.tar') as tar:
+                    include_bot(tar,z,stage)
                     for name in TLS.values():
                         try: member=tar.getmember('panel-tls/recovered/'+name)
                         except KeyError: continue
@@ -1022,10 +1059,20 @@ def capture():
     require(not any(pair) or all(pair),'Incomplete TLS configuration')
     with tarfile.open(fileobj=sys.stdout.buffer,mode='w|',dereference=True) as tar:
         if BASE.is_dir():
-            for folder,dirs,files in os.walk(BASE):
+            botdir=BASE/'sales-bot-data'
+            require(not botdir.is_symlink() and not (BASE/'sales').is_symlink(),'Unsafe sales bot path')
+            require(not (BASE/BOT_SETTINGS).is_symlink(),'Unsafe bot settings')
+            db=BASE/BOT_DB
+            if db.exists() or db.is_symlink():bot_snapshot(db,tar)
+            else:require(not any((botdir/('bot.db'+x)).exists() for x in ('-wal','-shm','-journal')),'Missing bot database')
+            def fail_walk(error):raise error
+            for folder,dirs,files in os.walk(BASE,onerror=fail_walk):
                 dirs[:]=[d for d in dirs if not (Path(folder)/d).is_symlink()]
                 for name in files:
                     p=Path(folder)/name
+                    if p.parent==botdir and name in ('bot.db','bot.db-wal','bot.db-shm','bot.db-journal','ready'):continue
+                    if p.parent==BASE/'sales' and (name.startswith('runtime-') or name in ('runtime.part','embedded.lock')):continue
+                    if p.parent==BASE/'sales'/'status':continue
                     if p.is_file() and not p.is_symlink() and not (all(pair) and p.parent==DEST and name in TLS.values()):
                         tar.add(p,str(p.relative_to(BASE)),recursive=False)
         if all(pair):
@@ -1074,6 +1121,16 @@ def apply_files():
             path.parent.mkdir(parents=True,exist_ok=True)
             with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as tmp:
                 shutil.copyfileobj(tar.extractfile(item),tmp)
+            if path==BASE/BOT_DB:
+                for suffix in ('-wal','-shm','-journal'):
+                    Path(str(path)+suffix).unlink(missing_ok=True)
+            if path.is_relative_to(BASE/'sales-bot-data'):
+                folder=path.parent
+                while folder!=BASE:
+                    require(not folder.is_symlink(),'Unsafe bot folder')
+                    os.chown(folder,57391,57391)
+                    folder=folder.parent
+                os.chown(tmp.name,57391,57391)
             os.replace(tmp.name,path)
 
 def ident(name):
@@ -1931,6 +1988,18 @@ backup_service() {
         printf -v caption '📦 Backup Information\n🌐 Server IP: %s\n📁 Backup File: %s\n⏰ Backup Time: %s' \
           "${server_ip:-Unavailable}" "${file##*/}" "$timestamp"
         local delivery
+        local bot_note
+        bot_note=$(python3 - "$file" <<'BOT_NOTE'
+import zipfile,sys
+with zipfile.ZipFile(sys.argv[1]) as z:
+    if 'sales-bot-info.txt' in z.namelist():
+        info=z.read('sales-bot-info.txt').splitlines()
+        if b'sales-bot-data/bot.db' in info:
+            print('🤖 Sales bot DB: '+('sales-bot.zip' if 'sales-bot.zip' in z.namelist() else 'panel-data.tar'))
+        else:print('🤖 Sales bot: no database found')
+BOT_NOTE
+)
+        if [[ -n $bot_note ]];then caption+=$'\n'"$bot_note";fi
         local reply_markup='{"inline_keyboard":[[{"text":"رزرو تبلیغات در پنل","url":"https://t.me/FARSPANELVPN"}]]}'
         delivery=$(printf 'url = "https://api.telegram.org/bot%s/sendDocument"\n' "$token" |
           curl -fsS --connect-timeout 15 --max-time 300 --config - --form-string "chat_id=$chat" --form-string "caption=$caption" \
@@ -2149,6 +2218,38 @@ server {
     ssl_certificate $cert_dir/fullchain.pem;
     ssl_certificate_key $cert_dir/privkey.pem;
     location / {
+        proxy_pass https://127.0.0.1:$port;
+        proxy_ssl_server_name on;
+        proxy_ssl_name $upstream_name;
+        proxy_ssl_verify on;
+        proxy_ssl_trusted_certificate $trust;
+        proxy_ssl_verify_depth 3;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$http_host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+    location = /api/sales-bot/restore {
+        client_max_body_size 65m;
+        proxy_read_timeout 180s;
+        proxy_pass https://127.0.0.1:$port;
+        proxy_ssl_server_name on;
+        proxy_ssl_name $upstream_name;
+        proxy_ssl_verify on;
+        proxy_ssl_trusted_certificate $trust;
+        proxy_ssl_verify_depth 3;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$http_host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+    location = /api/studio/preview {
+        client_max_body_size 65m;
+        proxy_read_timeout 180s;
         proxy_pass https://127.0.0.1:$port;
         proxy_ssl_server_name on;
         proxy_ssl_name $upstream_name;
@@ -2669,11 +2770,12 @@ show_menu() {
     'Download / repair dependencies — Prepare required packages'
     'Diagnose local ZIP and panel paths — Validate without applying'
     'Migrate PasarGuard to FARS PANEL — SQL or ZIP'
+    'Change installation method — Docker / Native / Binary'
     'Exit — Close this menu'
   )
   while select_menu 'FARS PANEL — Management' "${labels[@]}"; do
     case "$menu_choice" in
-      0|26|q|Q) return 0 ;;
+      0|27|q|Q) return 0 ;;
       1) bash "$script_file" status || true ;;
       2) bash "$script_file" up -n || true ;;
       3) bash "$script_file" down || true ;;
@@ -2720,7 +2822,8 @@ show_menu() {
         ;;
       25) printf 'PasarGuard backup path (SQL, SQLite, PostgreSQL/TimescaleDB ZIP): '
           IFS= read -r choice && [[ -n $choice ]] && bash "$script_file" migrate-pasarguard "$choice" || true ;;
-      *) printf 'Choose a number from 0 to 26.\n' ;;
+      26) bash "$script_file" method || true ;;
+      *) printf 'Choose a number from 0 to 27.\n' ;;
     esac
     if [[ -t 0 && -t 1 && ${TERM:-dumb} != dumb ]]; then
       printf '\nPress Enter to return to the menu. '
@@ -2733,6 +2836,7 @@ run_command() {
   local command=$1
   shift
   case "$command" in
+    method) exec python3 "$(dirname -- "$script_file")/deploy/runtime/manage.py" method "$@" ;;
     up|restart|logs) toggle_logs "$command" "$@" ;;
     start) toggle_logs up --no-logs "$@" ;;
     down)

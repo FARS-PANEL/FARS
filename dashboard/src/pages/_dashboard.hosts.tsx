@@ -1,3 +1,6 @@
+import * as ConnectionsReact from 'react'
+import { connections } from '@/features/hosts/connections148.js'
+import '@/features/hosts/connections148.css'
 import MainSection from '@/features/hosts/components/hosts-list'
 import { mapHostTransportSettingsForApi, type HostFormValues } from '@/features/hosts/forms/host-form'
 import PageHeader from '@/components/layout/page-header'
@@ -6,7 +9,7 @@ import { BaseHost, createHost, CreateHost, getGetHostsQueryKey, getHosts, useGet
 import { useAdmin } from '@/hooks/use-admin'
 import { hasPermission } from '@/utils/rbac'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+
 import { lazy, Suspense, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
@@ -14,6 +17,8 @@ import { toast } from 'sonner'
 import { useCommandCreate } from '@/hooks/use-command-create'
 
 const AddInboundDialog = lazy(() => import('@/features/hosts/dialogs/add-inbound-dialog'))
+
+const Cn148 = connections(ConnectionsReact)
 
 export default function HostsPage() {
   const { admin } = useAdmin()
@@ -256,74 +261,21 @@ export default function HostsPage() {
   }
 
   return (
-    <div className="flex w-full flex-col items-start gap-2 pb-8">
+    <div className="cn-page flex w-full flex-col items-start gap-2 pb-8">
       <div className="w-full transform-gpu">
-        <PageHeader
-          title="mobileNav.inboundsAndHosts"
-          description="manageHosts"
-          buttonIcon={!showInbounds && canCreateHosts ? Plus : undefined}
-          buttonText={!showInbounds && canCreateHosts ? 'hostsDialog.addHost' : undefined}
-          onButtonClick={!showInbounds && canCreateHosts ? handleCreateClick : undefined}
-        />
+        <PageHeader title="mobileNav.inboundsAndHosts" description="manageHosts" />
         <Separator />
       </div>
-
-      <div className="w-full p-4">
-        {canReadInbounds && (
-          <div className="mb-4 flex gap-2" aria-label={t('mobileNav.inboundsAndHosts')}>
-            <button type="button" className="rounded-md border px-4 py-2 aria-pressed:bg-primary aria-pressed:text-primary-foreground" aria-pressed={showInbounds} onClick={() => setParams({ tab: 'inbounds' })}>{t('mobileNav.inbounds')}</button>
-            <button type="button" className="rounded-md border px-4 py-2 aria-pressed:bg-primary aria-pressed:text-primary-foreground" aria-pressed={!showInbounds} onClick={() => setParams({ tab: 'hosts' })}>{t('hosts')}</button>
-          </div>
-        )}
+      <div className="cn-content">
+        {canReadInbounds && <Cn148.Tabs active={showInbounds} change={setParams} t={t} inCount={inbounds.data?.length} hosts={data?.length} />}
+        {!showInbounds && <Cn148.Head label={t('hosts')} n={data?.length} onAdd={canCreateHosts ? handleCreateClick : null} add={t('hostsDialog.addHost')} />}
         {showInbounds ? (
-          <section className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {canEditXray && xrayCores.length > 0 && (
-                <select
-                  aria-label={t('mobileNav.inboundCore', { defaultValue: 'Xray core' })}
-                  className="min-w-0 max-w-full rounded-md border bg-background px-3 py-2"
-                  value={targetCore?.id}
-                  onChange={event => setTargetCoreId(Number(event.target.value))}
-                >
-                  {xrayCores.map(core => <option key={core.id} value={core.id}>{core.name}</option>)}
-                </select>
-              )}
-              {(canEditXray || canCreateXray) && xrayCoresQuery.isError && (
-                <button type="button" className="rounded-md border px-3 py-2" onClick={() => void xrayCoresQuery.refetch()}>
-                  {t('mobileNav.retryInboundCores', { defaultValue: 'Retry loading Xray cores' })}
-                </button>
-              )}
-              <input aria-label={t('search', { defaultValue: 'Search' })} placeholder={t('search', { defaultValue: 'Search' })} className="min-w-0 flex-1 rounded-md border bg-background px-3 py-2" value={inboundSearch} onChange={event => setInboundSearch(event.target.value)} />
-            </div>
-            {(canAddInbound || hasPermission(admin, 'cores', 'read')) && (
-              <div className="flex items-stretch justify-end gap-2">
-                {canAddInbound && (
-                  <button type="button" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-center text-sm font-medium text-primary-foreground sm:px-4" onClick={() => setAddingInboundTo(targetCore?.id ?? null)}>
-                    <Plus className="size-4 shrink-0" aria-hidden="true" />
-                    {t('mobileNav.addInbound', { defaultValue: 'Add inbound' })}
-                  </button>
-                )}
-                {hasPermission(admin, 'cores', 'read') && (
-                  <Link className="inline-flex min-h-10 items-center justify-center rounded-md border border-primary/40 px-3 py-2 text-center text-sm font-medium text-primary hover:bg-primary/10 sm:px-4" to="/core-settings/xray">
-                    {t('mobileNav.xraySettings')}
-                  </Link>
-                )}
-              </div>
-            )}
+          <section>
+            <Cn148.List query={inbounds} t={t} cores={xrayCores} selected={targetCore} choose={setTargetCoreId} edit={canEditXray} canRead={hasPermission(admin, 'cores', 'read')} canCreate={canCreateXray} canAdd={canAddInbound} coreQuery={xrayCoresQuery} add={() => setAddingInboundTo(targetCore?.id ?? null)} Link={Link} search={inboundSearch} setSearch={setInboundSearch} />
             {addingInboundTo !== undefined && (
               <Suspense fallback={<p role="status">{t('loading')}</p>}>
                 <AddInboundDialog coreId={addingInboundTo} onClose={closeAddInbound} />
               </Suspense>
-            )}
-            {inbounds.isPending ? <p role="status">{t('loading', { defaultValue: 'Loading…' })}</p> : inbounds.isError ? <p role="alert">{t('mobileNav.inboundsError')}</p> : (
-              <div className="overflow-x-auto rounded-lg border">
-                <table className="w-full text-start text-sm">
-                  <thead><tr className="bg-muted"><th className="p-3 text-start">{t('name', { defaultValue: 'Name' })}</th><th className="p-3 text-start">{t('protocol', { defaultValue: 'Protocol' })}</th><th className="p-3 text-start">{t('network', { defaultValue: 'Network' })}</th></tr></thead>
-                  <tbody>{(inbounds.data ?? []).filter(item => [item.tag, item.protocol, item.network].some(value => value?.toLowerCase().includes(inboundSearch.trim().toLowerCase()))).map(item => (
-                    <tr className="border-t" key={item.tag}><td className="p-3"><bdi>{item.tag}</bdi></td><td className="p-3">{item.protocol}</td><td className="p-3">{item.network || '—'}</td></tr>
-                  ))}</tbody>
-                </table>
-              </div>
             )}
           </section>
         ) : (

@@ -27,4 +27,40 @@ server {
         proxy_cache off;
         proxy_read_timeout 3600s;
     }
+    location = /api/sales-bot/restore {
+        client_max_body_size 65m;
+        proxy_pass https://origin.example.com:8000;
+        proxy_ssl_server_name on;
+        proxy_ssl_name origin.example.com;
+        proxy_ssl_verify on;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+        proxy_ssl_verify_depth 4;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $fars_upgrade;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 3600s;
+    }
+    location = /api/studio/preview {
+        client_max_body_size 65m;
+        proxy_pass https://origin.example.com:8000;
+        proxy_ssl_server_name on;
+        proxy_ssl_name origin.example.com;
+        proxy_ssl_verify on;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+        proxy_ssl_verify_depth 4;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $fars_upgrade;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 3600s;
+    }
 }

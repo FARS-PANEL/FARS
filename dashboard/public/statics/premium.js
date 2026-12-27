@@ -114,7 +114,7 @@ function display(data){
   [tr('دستیار و اشتراک‌ها','Assistant & subscriptions'),'#a271ee',[
    ['FARS AI Premium',tr('دستیار پنل با کلید API خودتان','Panel assistant using your own API key')],
    ['My Subscription',tr('تنظیم زمان به‌روزرسانی، عنوان و پیام اشتراک','Customize update intervals, profile titles and announcements')],
-   [tr('ربات فروش تلگرام','Telegram sales bot'),tr('مدیریت اشتراک‌ها در تلگرام','Manage subscriptions in Telegram')],
+   [tr('ربات فروش تلگرام','Telegram sales bot'),tr('مدیریت اشتراک‌ها، دانلود بکاپ و بازیابی دیتابیس ربات','Manage subscriptions, download and restore the bot database')],
    [tr('مخفی کردن مصرف','Hide usage'),tr('پنهان کردن اطلاعات مصرف در اشتراک','Hide usage details in subscriptions')]]],
   [tr('کاربران و ظاهر پنل','Users & appearance'),'#17b89e',[
    [tr('آی‌پی و دستگاه‌ها','IP and device counts'),tr('تعداد آی‌پی‌های آنلاین و دستگاه‌های ثبت‌شده','Online IPs and registered devices per user')],

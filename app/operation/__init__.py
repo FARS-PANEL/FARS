@@ -219,6 +219,7 @@ class BaseOperation:
 
         if (
             not db_user
+            or (scope_admin.get() is not None and (db_user.admin_id or 0) != scope_admin.get())
             or db_user.created_at.astimezone(UTC) > sub["created_at"]
             or (db_user.sub_revoked_at and db_user.sub_revoked_at.astimezone(UTC) > sub["created_at"])
         ):
@@ -375,3 +376,5 @@ class BaseOperation:
         if not db_client_template:
             await self.raise_error(message="Client template not found", code=404)
         return db_client_template
+
+from app.my_domains import scope_admin

@@ -1,3 +1,4 @@
+import Breakdown from './breakdown.js'
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react'
 import type { ComponentProps } from 'react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, XAxis, YAxis, TooltipProps } from 'recharts'
@@ -987,6 +988,7 @@ export function AllNodesStackedBarChart() {
                   <EmptyState type="no-data" title={t('statistics.noDataInRange')} description={t('statistics.noDataInRangeDescription')} className="max-h-[400px] min-h-[200px]" />
                 )}
               </ChartContainer>
+              <Breakdown rows={pieData}/>
               {hasChartData && (
                 <div className="overflow-x-auto pt-3">
                   <div className="flex min-w-max items-center justify-center gap-4">

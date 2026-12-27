@@ -105,6 +105,7 @@ export const subscriptionSchema = z.object({
   profile_title: z.string().optional(),
   announce: z.string().max(128, 'Announcement must be 128 characters or less').optional(),
   announce_url: z.string().optional().or(z.literal('')),
+  block_subscription_browser: z.boolean().optional(),
   hide_subscription_usage: z.boolean().optional(),
   allow_browser_config: z.boolean().optional(),
   disable_sub_template: z.boolean().optional(),

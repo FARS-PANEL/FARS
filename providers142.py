@@ -98,8 +98,62 @@ def parse(text,user,password):
     return e
 def config(e,port):
     return json.dumps(dict(log={'disabled':True},dns={'servers':[dict(type='local',tag='local'),dict(type='udp',tag='tunnel',server='1.1.1.1',detour='vpn')],'final':'tunnel'},inbounds=[dict(type='socks',listen='127.0.0.1',listen_port=port)],endpoints=[e],route={'final':'vpn','default_domain_resolver':'local','rules':[dict(action='resolve',server='tunnel',strategy='ipv4_only')]})).encode()
+def wireguard(text):
+    import base64,configparser,ipaddress
+    ini=configparser.ConfigParser(interpolation=None,inline_comment_prefixes=('#',';'))
+    ini.read_string(text)
+    if set(ini)!= {'DEFAULT','Interface','Peer'} or ini.defaults():raise ValueError()
+    local,peer=ini['Interface'],ini['Peer']
+    if set(local)-{'privatekey','address','dns','mtu'} or set(peer)-{'endpoint','publickey','presharedkey','allowedips','persistentkeepalive'}:raise ValueError()
+    def key(k):
+        if len(base64.b64decode(k,validate=True))!=32:raise ValueError()
+        return k
+    host,port=peer['Endpoint'].rsplit(':',1)
+    host=host.strip('[]')
+    if not re.fullmatch('[a-zA-Z0-9.:-]{1,253}',host) or not 1<=int(port)<=65535:raise ValueError()
+    nets=[str(ipaddress.ip_network(x.strip())) for x in peer['AllowedIPs'].split(',')]
+    if '0.0.0.0/0' not in nets:raise ValueError()
+    p=dict(address=host,port=int(port),public_key=key(peer['PublicKey']),allowed_ips=nets)
+    if 'PresharedKey' in peer:p['pre_shared_key']=key(peer['PresharedKey'])
+    if 'PersistentKeepalive' in peer:p['persistent_keepalive_interval']=int(peer['PersistentKeepalive'])
+    return dict(type='wireguard',tag='vpn',system=False,private_key=key(local['PrivateKey']),
+                address=[str(ipaddress.ip_interface(x.strip())) for x in local['Address'].split(',')],
+                peers=[p],mtu=int(local.get('MTU','1408')),domain_resolver='local')
+
+def vault():
+    from cryptography.fernet import Fernet
+    path=BASE/'.profiles.key'
+    if not path.exists():
+        with tempfile.NamedTemporaryFile(dir=BASE) as t:
+            t.write(Fernet.generate_key());t.flush()
+            try:os.link(t.name,path)
+            except FileExistsError:pass
+    return Fernet(path.read_bytes())
+
+def store(s,e):
+    token=vault().encrypt(json.dumps([s,e]).encode())
+    atomic(file(s,'json'),token)
+
+def load(s):
+    name,e=json.loads(vault().decrypt(file(s,'json').read_bytes()))
+    if name!=s:raise ValueError()
+    return e
+
+def migrate_profiles():
+    import localR3
+    with localR3.lock():
+        for s in SERVICES:
+            path=file(s,'json')
+            if path.exists() and path.read_bytes().lstrip().startswith(b'{'):
+                store(s,json.loads(path.read_bytes()))
+
 def configure(s,data):
     if not installed(s) or digest(ENGINE)!=DIGEST:raise ValueError()
-    e=parse(data['profile'],data.get('username',''),data.get('password',''))
+    text=data['profile'].lstrip('\ufeff').strip()
+    if len(text)>196608:raise ValueError()
+    if re.search(r'(?m)^\s*\[Interface\]',text):
+        e=wireguard(text)
+    else:
+        e=parse(text,data.get('username',''),data.get('password',''))
     subprocess.run([str(ENGINE),'check','-c','stdin'],input=config(e,PORTS[s]),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12,check=True)
-    atomic(file(s,'json'),json.dumps(e).encode())
+    store(s,e)

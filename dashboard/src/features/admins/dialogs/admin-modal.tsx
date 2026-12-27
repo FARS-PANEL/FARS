@@ -279,6 +279,7 @@ export default function AdminModal({ isDialogOpen, onOpenChange, editingAdminId,
       const editData = {
         ...(canGrantConfigNames && form.formState.dirtyFields.can_rename_configs ? { can_rename_configs: Boolean(values.can_rename_configs) } : {}),
         ...(canGrantConfigNames && form.formState.dirtyFields.can_subscription ? { can_subscription: Boolean(values.can_subscription) } : {}),
+        ...(canGrantConfigNames && form.formState.dirtyFields.can_domain ? { can_domain: Boolean(values.can_domain) } : {}),
         ...(canRestrictUsers && form.formState.dirtyFields.deny_user_edit ? { deny_user_edit: Boolean(values.deny_user_edit) } : {}),
         ...(canRestrictUsers && form.formState.dirtyFields.deny_user_delete ? { deny_user_delete: Boolean(values.deny_user_delete) } : {}),
         ...(canSetUsageCoefficient && form.formState.dirtyFields.usage_coefficient ? { usage_coefficient: usageCoefficient } : {}),
@@ -346,6 +347,7 @@ export default function AdminModal({ isDialogOpen, onOpenChange, editingAdminId,
           ...(inheritsRole ? {} : { permission_overrides: normalizePermissionOverrides(values.permission_overrides) }),
           ...(canGrantConfigNames ? { can_rename_configs: Boolean(values.can_rename_configs) } : {}),
           ...(canGrantConfigNames ? { can_subscription: Boolean(values.can_subscription) } : {}),
+          ...(canGrantConfigNames ? { can_domain: Boolean(values.can_domain) } : {}),
           ...(canRestrictUsers ? { deny_user_edit: Boolean(values.deny_user_edit), deny_user_delete: Boolean(values.deny_user_delete) } : {}),
           ...(canGrantSubAdmins ? { can_manage_sub_admins: Boolean(values.can_manage_sub_admins) } : {}),
         }
@@ -637,6 +639,21 @@ export default function AdminModal({ isDialogOpen, onOpenChange, editingAdminId,
                             <div>
                               <FormLabel>{'My Subscription'}</FormLabel>
                               <FormDescription>{/^fa/i.test(localStorage.i18nextLng || document.documentElement.lang) ? 'تنظیم اشتراک با پریمیوم فعال' : 'Allow subscription settings with an active Premium plan.'}</FormDescription>
+                            </div>
+                          </FormItem>
+                        )}
+                      />
+                    )}
+                    {canGrantConfigNames && (
+                      <FormField
+                        control={form.control}
+                        name="can_domain"
+                        render={({ field }) => (
+                          <FormItem data-p7-admin="" className="flex items-center gap-3 rounded-md border p-3">
+                            <FormControl><Checkbox checked={Boolean(field.value)} onCheckedChange={value => field.onChange(value === true)} /></FormControl>
+                            <div>
+                              <FormLabel>{/^fa/i.test(localStorage.i18nextLng||document.documentElement.lang)?'🌐 دامنه من':'🌐 My Domain'}</FormLabel>
+                              <FormDescription>{/^fa/i.test(localStorage.i18nextLng || document.documentElement.lang) ? 'نصب و مدیریت دامنه پنل و لینک ساب' : 'Manage panel and subscription domains.'}</FormDescription>
                             </div>
                           </FormItem>
                         )}

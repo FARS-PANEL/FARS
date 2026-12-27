@@ -9,7 +9,7 @@ import { Clock3, Cpu, Database, Download, HardDrive, MemoryStick, Upload, UserCh
 import { useTranslation } from 'react-i18next'
 import { Card, CardContent } from '@/components/ui/card'
 
-const DashboardStatistics = ({ resourceData, usersData }: { resourceData: SystemResourceStats | undefined; usersData: SystemUsersStats | undefined }) => {
+const DashboardStatistics = ({ resourceData, usersData, systemOnly=false, speed=false }: { systemOnly?:boolean; speed?:boolean; resourceData: SystemResourceStats | undefined; usersData: SystemUsersStats | undefined }) => {
   const { t } = useTranslation()
   const dir = useDirDetection()
 
@@ -122,7 +122,7 @@ const DashboardStatistics = ({ resourceData, usersData }: { resourceData: System
   return (
     <div className="fd-grid" dir={dir}>
       {resourceData &&
-        resources.map(({ icon: Icon, label, text, pct }) => (
+        resources.slice(0,speed&&!resourceData.disk_total?2:3).map(({ icon: Icon, label, text, pct }) => (
           <section className="fd-panel fd-row" key={label}>
             <div>
               <h3>
@@ -141,9 +141,9 @@ const DashboardStatistics = ({ resourceData, usersData }: { resourceData: System
         <section className="fd-panel fd-traffic">
           <h3>
             <Database />
-            {t('statistics.totalTraffic')}
+            {speed?(dir==='rtl'?'سرعت ترافیک':'Traffic speed'):t('statistics.totalTraffic')}
           </h3>
-          <strong dir="ltr">{formatBytes(total, 1)}</strong>
+          <strong dir="ltr">{formatBytes(total, 1)}{speed && "/s"}</strong>
           <div className="fd-flow">
             {[down, up].map((n, i) => (
               <i key={i} style={{ width: (total ? (n / total) * 100 : 0) + '%' }} />
@@ -155,7 +155,7 @@ const DashboardStatistics = ({ resourceData, usersData }: { resourceData: System
               return (
                 <b key={i} dir="ltr">
                   <Icon size={16} />
-                  {formatBytes(n, 1)} <em>{(total ? (n / total) * 100 : 0).toFixed(1)}%</em>
+                  {formatBytes(n, 1)}{speed && "/s"} <em>{(total ? (n / total) * 100 : 0).toFixed(1)}%</em>
                 </b>
               )
             })}
@@ -188,7 +188,7 @@ const DashboardStatistics = ({ resourceData, usersData }: { resourceData: System
           </div>
         </section>
       )}
-      {usersData && (
+      {!systemOnly && usersData && (
         <section className="fd-panel fd-people">
           <h3>
             <Users />

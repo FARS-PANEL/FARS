@@ -1,3 +1,5 @@
+import DashboardStatistics from '@/features/dashboard/components/dashboard-statistics'
+import '@/components/charts/system.css'
 import { Card, CardContent } from '@/components/ui/card'
 import { SystemResourceStats, SystemUsersStats, NodeRealtimeStats } from '@/service/api'
 import { useTranslation } from 'react-i18next'
@@ -114,6 +116,7 @@ export default function SystemStatisticsSection({ currentStats, usersStats }: Sy
   const uptimeSeconds = getUptimeSeconds()
   const uptime = uptimeSeconds !== null ? formatDuration(uptimeSeconds, t) : null
 
+  if(currentStats) return <div className="fd-page stat-system"><DashboardStatistics systemOnly speed={nodeStatsMode} resourceData={(nodeStatsMode?{...currentStats,uptime_seconds:uptimeSeconds}:currentStats) as SystemResourceStats} usersData={nodeStatsMode?{incoming_bandwidth:getIncomingBandwidth(),outgoing_bandwidth:getOutgoingBandwidth()} as SystemUsersStats:usersStats}/></div>
   return (
     <div
       className={cn(

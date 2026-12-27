@@ -144,6 +144,7 @@ class AdminDetails(AdminContactInfo):
     deny_user_edit: bool = False
     deny_user_delete: bool = False
     can_subscription: bool = False
+    can_domain: bool = False
     can_rename_configs: bool = False
     can_manage_sub_admins: bool = False
     usage_coefficient: float = 1.0
@@ -195,6 +196,7 @@ class AdminModify(BaseModel):
     usage_coefficient: float | None = Field(default=None, ge=0, le=1000, allow_inf_nan=False)
     expires_in_days: int | None = Field(default=None, strict=True, ge=1, le=36500)
     can_subscription: bool | None = None
+    can_domain: bool | None = None
     can_rename_configs: bool | None = None
     can_manage_sub_admins: bool | None = None
     password: str | None = None
