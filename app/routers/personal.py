@@ -26,3 +26,19 @@ async def set_settings(prefs:Preferences,admin=Depends(identity)):
         raise HTTPException(403,"My Subscription requires permission and Premium")
     await asyncio.to_thread(save,admin.id,prefs)
     return prefs
+
+from app.app_brand import Branding,read_brand,write_brand
+
+@router.get("/branding")
+async def get_brand(response:Response,admin=Depends(identity)):
+    if not await allowed(admin):
+        raise HTTPException(403)
+    response.headers["Cache-Control"]="private, no-store"
+    return await asyncio.to_thread(read_brand,admin.id)
+
+@router.put("/branding")
+async def put_brand(value:Branding,admin=Depends(identity)):
+    if not await allowed(admin):
+        raise HTTPException(403)
+    await asyncio.to_thread(write_brand,admin.id,value)
+    return value

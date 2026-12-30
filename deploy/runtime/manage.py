@@ -210,11 +210,11 @@ def upgrade(d):
     require(d.get('mode') in ('native','binary'),'Use the Docker manager to update the Docker panel.')
     require(src!=code and (code/'.venv/bin/python').is_file(),'Run from the new extracted release')
     old=(code/'app/version.py').read_text()
-    require('1.4.7' in old and '1.4.8' in (src/'app/version.py').read_text(),'Expected installed 1.4.7 and extracted 1.4.8')
+    require('1.4.8' in old and '1.5.0' in (src/'app/version.py').read_text(),'Expected installed 1.4.8 and extracted 1.5.0')
     require((code/'sales.payload').exists()==(src/'sales.payload').exists(),'Wrong mother/child bundle')
     for rel in ['uv.lock','sales-requirements.txt','check_mysql.py']:
-        require((code/rel).read_bytes().replace(b'1.4.7',b'1.4.8')==(src/rel).read_bytes(),'Incompatible dependencies or schema: '+rel)
-    require(input('Backup ready? Update to 1.4.8 and restart [yes/N] ').strip()=='yes','Cancelled')
+        require((code/rel).read_bytes().replace(b'1.4.8',b'1.5.0')==(src/rel).read_bytes(),'Incompatible dependencies or schema: '+rel)
+    require(input('Backup ready? Update to 1.5.0 and restart [yes/N] ').strip()=='yes','Cancelled')
     run(code/'.venv/bin/python','deploy/runtime/run.py','check',cwd=code)
     require(health(d['port']),'Existing panel is unhealthy')
     stage=Path(tempfile.mkdtemp(prefix='release-',dir=root))
@@ -248,7 +248,7 @@ def upgrade(d):
             previous.rename(code)
         activate(d)
         raise
-    print('FARS 1.4.8 ready. Previous code retained at',previous)
+    print('FARS 1.5.0 ready. Previous code retained at',previous)
 
 def main(args):
     if args and args[0] in ('-h','--help','help'):

@@ -30,7 +30,8 @@ from app.utils.jwt import create_admin_token
 
 from .authentication import get_current, get_current_session
 
-router = APIRouter(tags=["Passkeys"], prefix="/api/admin/passkey")
+from app.personal_subscription import require_feature
+router = APIRouter(dependencies=[Depends(require_feature)],tags=["Passkeys"], prefix="/api/admin/passkey")
 
 
 class PasskeyOptionsRequest(BaseModel):
@@ -119,51 +120,58 @@ async def delete_passkey(passkey_id: int, admin: AdminDetails = Depends(get_curr
     return {"ok": True}
 
 
-def _rp_config(request: Request) -> tuple[str, str]:
+import asyncio
+import base64
+from app.utils.device_sessions import _run
+from app.utils.request import get_client_ip
+from app import notification
+from app.my_domains import check_panel
+
+def _setting(db,now,aid,enabled):
+    db.execute('CREATE TABLE IF NOT EXISTS passkey_settings (aid INTEGER PRIMARY KEY, enabled INTEGER NOT NULL)')
+    if enabled is not None:
+        db.execute('INSERT OR REPLACE INTO passkey_settings VALUES (?,?)',(aid,int(enabled)))
+    item=db.execute('SELECT enabled FROM passkey_settings WHERE aid=?',(aid,)).fetchone()
+    return bool(item[0]) if item else True
+
+async def _enabled(aid,enabled=None):
+    if not aid:raise HTTPException(403,"Database account required")
+    return await asyncio.to_thread(_run,_setting,aid,enabled)
+
+@router.post("/preferences")
+async def preferences(body:dict,admin:AdminDetails=Depends(get_current_session)):
+    if body and (set(body)!={'enabled'} or type(body['enabled']) is not bool):
+        raise HTTPException(400,"Invalid preference")
+    return {"enabled":await _enabled(admin.id,body.get('enabled'))}
+
+def _client_challenge(credential):
+    try:
+        data=json.loads(base64.urlsafe_b64decode(credential["response"]["clientDataJSON"]+"=="))
+        if data.get("crossOrigin"):raise ValueError()
+        challenge=base64.urlsafe_b64decode(data["challenge"]+"==")
+        if len(challenge)!=32:raise ValueError()
+        return challenge
+    except (TypeError,KeyError,AttributeError,ValueError):
+        raise HTTPException(400,"Invalid client data")
+
+def _rp_config(request):
     from config import auth_settings
-
-
-
-
-    browser_origin = request.headers.get("origin", "").strip().rstrip("/")
-    if browser_origin:
-        browser_parsed = urlsplit(browser_origin)
-        browser_host = browser_parsed.hostname
-        if not browser_host:
-            raise HTTPException(status_code=500, detail="Origin must be a valid browser origin")
-        current_origin = browser_origin
-    else:
-        scheme = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
-        host = request.headers.get("x-forwarded-host", request.url.netloc).split(",")[0].strip()
-        current_origin = f"{scheme}://{host}".rstrip("/")
-        browser_parsed = urlsplit(current_origin)
-        browser_host = browser_parsed.hostname
-
-    if not browser_host:
-        raise HTTPException(status_code=500, detail="Could not determine passkey relying-party host")
-
-    configured_origin = auth_settings.passkey_origin.strip().rstrip("/")
-    configured_rp_id = auth_settings.passkey_rp_id.strip()
-    if configured_origin:
-        configured_parsed = urlsplit(configured_origin)
-        configured_host = configured_parsed.hostname
-        if not configured_host:
-            raise HTTPException(status_code=500, detail="PASSKEY_ORIGIN must be a valid origin")
-
-        configured_rp_id = configured_rp_id or configured_host
-
-    if configured_rp_id:
-        matches_current_host = browser_host == configured_rp_id or browser_host.endswith(f".{configured_rp_id}")
-        if matches_current_host:
-
-
-            return configured_rp_id, current_origin
-
-
-
-
-    return browser_host, current_origin
-
+    origin=request.headers.get("origin","").rstrip("/")
+    cfg=auth_settings.passkey_origin.strip().rstrip("/")
+    try:
+        parsed=urlsplit(origin)
+        host=parsed.hostname
+        if not host or parsed.scheme!="https" or parsed.path or parsed.username or parsed.query or parsed.fragment:
+            raise ValueError()
+        if cfg:
+            if origin!=cfg:raise ValueError()
+        elif host!=request.url.hostname or (parsed.port or 443)!=(request.url.port or 443):
+            raise ValueError()
+        rp=auth_settings.passkey_rp_id.strip().lower() or host
+        if rp!=host and not (cfg and host.endswith("."+rp)):raise ValueError()
+    except ValueError:
+        raise HTTPException(403,"Check HTTPS origin and PASSKEY_ORIGIN")
+    return rp,origin
 
 async def _save_challenge(db: AsyncSession, challenge: bytes, kind: str, admin_id: int | None) -> None:
     await db.execute(delete(PasskeyChallenge).where(PasskeyChallenge.expires_at < datetime.now(UTC)))
@@ -214,7 +222,7 @@ async def passkey_login_options(body: PasskeyOptionsRequest, request: Request, d
         allow_credentials=(
             [PublicKeyCredentialDescriptor(id=key.credential_id) for key in passkeys] if username else None
         ),
-        user_verification=UserVerificationRequirement.PREFERRED,
+        user_verification=UserVerificationRequirement.REQUIRED,
     )
 
 
@@ -241,9 +249,9 @@ async def passkey_login_verify(body: PasskeyAuthenticationRequest, request: Requ
         admin = (await db.execute(select(Admin).where(Admin.id == passkey.admin_id))).scalar_one_or_none()
         if admin is None or admin.status == AdminStatus.disabled or admin_access_expired(admin.expires_at):
             raise HTTPException(status_code=401, detail="Incorrect username or passkey")
-    import base64
-    client_data = json.loads(base64.urlsafe_b64decode(body.credential["response"]["clientDataJSON"] + "=="))
-    challenge_bytes = base64.urlsafe_b64decode(client_data["challenge"] + "==")
+    check_panel(admin.id)
+    if not await _enabled(admin.id):raise HTTPException(403,"Passkey login disabled")
+    challenge_bytes = _client_challenge(body.credential)
     await _consume_challenge(db, challenge_bytes, "login", admin.id if username else None)
     rp_id, origin = _rp_config(request)
     try:
@@ -252,6 +260,7 @@ async def passkey_login_verify(body: PasskeyAuthenticationRequest, request: Requ
             expected_challenge=challenge_bytes,
             expected_rp_id=rp_id,
             expected_origin=origin,
+            require_user_verification=True,
             credential_public_key=passkey.public_key,
             credential_current_sign_count=passkey.sign_count,
         )
@@ -259,7 +268,8 @@ async def passkey_login_verify(body: PasskeyAuthenticationRequest, request: Requ
         raise HTTPException(status_code=401, detail="Passkey verification failed") from exc
     passkey.sign_count = verified.new_sign_count
     await db.commit()
-    return Token(access_token=await create_admin_token(admin.id, admin.username, admin.hashed_password))
+    asyncio.create_task(notification.admin_login(admin.username,"",get_client_ip(request),True))
+    return Token(access_token=await create_admin_token(admin.id, admin.username, admin.hashed_password,request=request))
 
 
 @router.post("/register/options")
@@ -281,7 +291,7 @@ async def passkey_register_options(
         challenge=challenge,
         authenticator_selection=AuthenticatorSelectionCriteria(
             resident_key=ResidentKeyRequirement.REQUIRED,
-            user_verification=UserVerificationRequirement.PREFERRED,
+            user_verification=UserVerificationRequirement.REQUIRED,
         ),
         exclude_credentials=[PublicKeyCredentialDescriptor(id=key.credential_id) for key in existing],
     )
@@ -299,9 +309,7 @@ async def passkey_register_verify(
     db_admin = (await db.execute(select(Admin).where(Admin.id == admin.id))).scalar_one_or_none()
     if db_admin is None:
         raise HTTPException(status_code=400, detail="Passkeys are unavailable for this account")
-    import base64
-    client_data = json.loads(base64.urlsafe_b64decode(body.credential["response"]["clientDataJSON"] + "=="))
-    challenge = base64.urlsafe_b64decode(client_data["challenge"] + "==")
+    challenge = _client_challenge(body.credential)
     await _consume_challenge(db, challenge, "register", db_admin.id)
     rp_id, origin = _rp_config(request)
     try:
@@ -310,11 +318,17 @@ async def passkey_register_verify(
             expected_challenge=challenge,
             expected_rp_id=rp_id,
             expected_origin=origin,
+            require_user_verification=True,
         )
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Passkey registration failed") from exc
     db.add(AdminPasskey(admin_id=db_admin.id, credential_id=verified.credential_id, public_key=verified.credential_public_key, sign_count=verified.sign_count, name=body.name.strip() or "This device"))
-    await db.commit()
+    from sqlalchemy.exc import IntegrityError
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(409,"Key already registered")
     return {"ok": True}
 
 
@@ -351,5 +365,5 @@ def _credential_id(credential: dict) -> bytes:
     import base64
     try:
         return base64.urlsafe_b64decode(credential["rawId"] + "==")
-    except (KeyError, ValueError):
+    except (TypeError,KeyError, ValueError):
         raise HTTPException(status_code=400, detail="Invalid passkey credential")

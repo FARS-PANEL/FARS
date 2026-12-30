@@ -89,6 +89,7 @@ export function getPlatformNavigation(admin: AdminDetails | null) {
         ]
       : []),
     ...(personalNavItems.length ? [{ title: 'mobileNav.personalTools', url: personalNavItems[0].url, icon: Bell, items: personalNavItems, groupOnly: true }] : []),
+    { title: 'deviceManager', url: '/devices-fars', icon: Bell },
     ...(canReadGroups
       ? [
           {

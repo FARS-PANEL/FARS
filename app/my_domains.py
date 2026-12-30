@@ -144,7 +144,7 @@ class DomainGate:
                 if host!=r["host"] or not r["verified"]:
                     continue
                 kind=kind.rstrip("0123456789")
-                sub=path.startswith("/"+subscription_env_settings.path.strip("/")+"/")
+                sub=(scope["type"]=="http" and scope.get("method")=="POST" and path=="/api/user/mobile/login" and kind=="sub") or path.startswith("/"+subscription_env_settings.path.strip("/")+"/")
                 if r["active"] and (kind=="sub")==sub and await premium_active():
                     if kind=="panel" and path=="/" and scope["type"]=="http":
                         from config import dashboard_settings

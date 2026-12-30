@@ -202,7 +202,10 @@ class AdminOperation(BaseOperation):
                 db, new_admin, parent_admin_id=parent_id, created_by_username=admin.username
             )
         except IntegrityError:
-            await self.raise_error(message="Admin already exists", code=409, db=db)
+            await db.rollback()
+            taken = await db.scalar(select(Admin.id).where(Admin.username == new_admin.username).limit(1))
+            detail = "Admin username already exists" if taken is not None else "Admin already exists"
+            await self.raise_error(message=detail, code=409, db=db)
 
         logger.info(f'New admin "{db_admin.username}" with id "{db_admin.id}" added by admin "{admin.username}"')
         grant(db_admin.id, new_admin.can_subscription)

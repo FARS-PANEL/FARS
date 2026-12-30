@@ -1,3 +1,80 @@
+;(()=>{
+function mount(target,personal){
+ const id=localStorage.token
+ if(!id)return
+ const wrap=document.createElement('div')
+ wrap.dataset.appBrand=personal?'personal':'main'
+ if(personal)target.after(wrap)
+ else target.parentElement.after(wrap)
+ const root=wrap.attachShadow({mode:'open'})
+ const fa=/^fa/i.test(localStorage.i18nextLng||document.documentElement.lang)
+ const t=(en,faLabel)=>fa?faLabel:en
+ const url=personal?'/api/my-subscription/branding':'/api/settings/app-branding'
+ root.innerHTML=`<style>
+ :host{display:block;min-width:0;width:100%;margin:12px 0;grid-column:1/-1}
+ *{box-sizing:border-box;font:inherit}
+ section{border:1px solid #518bdf55;border-radius:16px;background:linear-gradient(120deg,#3882eb12,#9354ff0b);padding:16px;display:grid;gap:12px;font-size:14px;line-height:1.55}
+ header,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+ b{font-weight:650;font-size:16px}small,output{font-size:12px;opacity:.85}
+ figure{margin:0;width:58px;height:58px;border-radius:15px;overflow:hidden;background:linear-gradient(140deg,#176ddc,#7446df);display:grid;place-items:center;color:white;font-size:23px}
+ img{width:100%;height:100%;object-fit:cover}header div{flex:1;min-width:0;overflow-wrap:anywhere}
+ input,button{background:#5275c110;border:1px solid #7790c962;color:inherit;padding:9px 12px;border-radius:10px;max-width:100%}
+ input{width:100%;margin-top:5px}button{cursor:pointer;min-height:42px}
+ button:last-child{color:white;background:linear-gradient(110deg,#1963d3,#7140db);border:0}
+ button:disabled,input:disabled{opacity:.55;cursor:default}
+ </style><section dir="${fa?'rtl':'ltr'}"><header><figure>F</figure><div><b>${t('App name & icon','نام و آیکون برنامه')}</b><br><small>${personal?t('Leave either field empty to inherit its default.','هر فیلد خالی از اشتراک اصلی گرفته می‌شود.'):t('Default for all accounts. An empty name uses the subscription title.','پیش‌فرض همه حساب‌ها. اگر نام خالی باشد عنوان اشتراک نمایش داده می‌شود.')}</small></div></header>
+ <label>${t('App name','نام برنامه')}<input type=text maxlength=64 dir=auto placeholder="FARS VPN"></label>
+ <input type=file hidden accept="image/png,image/webp,image/jpeg">
+ <small>PNG · JPG · WebP · 5 MB · 192 × 192</small>
+ <nav><button type=button>${t('Choose icon','انتخاب عکس')}</button><button type=button>${t('Remove','حذف عکس')}</button><button type=button>${t('Save app settings','ذخیره تنظیمات برنامه')}</button></nav>
+ <output role=status></output></section>`
+ const [name,file]=root.querySelectorAll('input'),[pick,remove,save]=root.querySelectorAll('button'),status=root.querySelector('output'),figure=root.querySelector('figure')
+ let icon='',ready=false
+ function busy(v){for(const x of [name,pick,save,file])x.disabled=v;remove.disabled=v||!icon}
+ function preview(s){icon=s;figure.textContent=s?'':'F';if(s){const i=new Image();i.alt='';i.src=s;figure.append(i)}remove.disabled=!s}
+ async function sync(write){
+  busy(true);status.textContent=t('Please wait…','در حال پردازش…')
+  try{
+   if(id!==localStorage.token)throw Error()
+   const r=await fetch(url,{method:write?'PUT':'GET',cache:'no-store',headers:{Authorization:'Bearer '+id,'Content-Type':'application/json'},body:write?JSON.stringify({name:name.value.trim(),icon}):undefined})
+   if(!r.ok)throw Error()
+   const v=await r.json()
+   if(id!==localStorage.token||typeof v.name!=='string'||typeof v.icon!=='string')throw Error()
+   name.value=v.name;preview(v.icon);ready=true
+   status.textContent=write?t('Saved','ذخیره شد'):t('Save these settings separately.','تنظیمات برنامه را جداگانه ذخیره کنید.')
+  }catch{status.textContent=t('Check access and connection. Changes were not saved.','دسترسی و اتصال را بررسی کنید. تغییرات ذخیره نشد.')}
+  finally{busy(!ready)}
+ }
+ name.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();save.click()}}
+ name.oninput=()=>status.textContent=''
+ pick.onclick=()=>file.click()
+ remove.onclick=()=>{preview('');status.textContent=t('Save to confirm','برای تأیید ذخیره کنید')}
+ save.onclick=()=>sync(true)
+ file.onchange=async()=>{
+  const f=file.files[0];file.value='';if(!f)return
+  busy(true);let bmp
+  try{
+   if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>5000000)throw Error()
+   bmp=await createImageBitmap(f)
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=192
+   const size=Math.min(bmp.width,bmp.height)
+   canvas.getContext('2d').drawImage(bmp,(bmp.width-size)/2,(bmp.height-size)/2,size,size,0,0,192,192)
+   preview(canvas.toDataURL('image/png'));status.textContent=t('Save to confirm','برای تأیید ذخیره کنید')
+  }catch{status.textContent=t('Invalid image or larger than 5 MB','تصویر نامعتبر یا بزرگ‌تر از ۵ مگابایت است')}
+  finally{bmp?.close();busy(false)}
+ }
+ sync(false)
+}
+window.farsBrandMount=mount
+function show(){
+ const input=document.querySelector('input[name="profile_title"]')
+ if(input&&!input.parentElement.parentElement.querySelector('[data-app-brand]'))mount(input,false)
+}
+let pending=false
+new MutationObserver(()=>{if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;show()})}}).observe(document.documentElement,{childList:true,subtree:true})
+show()
+})()
+;
 (()=>{const s=document.createElement("style");s.textContent="html[data-fars-ad-free] body .drawer-ad{display:none!important}";document.head.append(s)})();
 (()=>{
 const style=document.createElement('style')
@@ -150,7 +227,7 @@ async function openPrefs(id){
  save.textContent=t('Save changes','ذخیره تغییرات')
  form.oninput=()=>status.textContent=''
  d.onclose=()=>{if(panel.open)panel.close();d.remove();if(active===d)active=null}
- document.body.append(d);window.farsOpenPage(d,'[data-personal=sub]')
+ document.body.append(d);window.farsOpenPage(d,'[data-personal=sub]');window.farsBrandMount(set,true)
  function fill(p){for(const [k] of fields)form.elements[k].value=p[k]??''}
  function busy(v){set.disabled=reset.disabled=save.disabled=v}
  busy(true);status.textContent=t('Loading…','در حال دریافت…')

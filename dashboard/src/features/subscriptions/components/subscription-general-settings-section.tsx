@@ -203,7 +203,7 @@ export function SubscriptionGeneralSettingsSection({ form }: SubscriptionGeneral
                   <Globe className="h-4 w-4 shrink-0" />
                   <span className="break-words">{fa ? 'پنهان کردن حجم و زمان اشتراک' : 'Hide usage and expiry'}</span>
                 </FormLabel>
-                <FormDescription className="text-muted-foreground text-xs leading-relaxed sm:leading-normal">{fa ? 'حجم مصرفی، سهمیه و تاریخ انقضا را از خروجی لینک اشتراک حذف می‌کند. صفحه وب فقط لینک‌های مجاز را نشان می‌دهد. محدودیت‌ها همچنان اعمال می‌شوند.' : 'Hide traffic, quota and expiry in subscription responses. The web page shows only permitted links. Limits still apply.'}</FormDescription>
+                <FormDescription className="text-muted-foreground text-xs leading-relaxed sm:leading-normal">{fa ? 'حجم و زمان در صفحه و مشخصات اشتراک پنهان می‌شوند. متغیرهای نام کانفیگ در کلاینت همچنان مقدار واقعی را نشان می‌دهند. محدودیت‌ها برقرارند.' : 'Hide usage and expiry on the subscription page and in metadata. Config names in clients still show configured values. Limits still apply.'}</FormDescription>
               </div>
               <FormControl>
                 <Switch checked={!!field.value} onCheckedChange={field.onChange} className="shrink-0" />

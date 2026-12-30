@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-NZYk81nU.js";import{i as t}from"./chunk-62JRHF6Z-Comuuiwu.js";var n=e();function r(){return(0,n.jsx)(`div`,{className:`flex min-h-0 min-w-0 flex-1 flex-col`,children:(0,n.jsx)(t,{})})}export{r as default};

@@ -939,3 +939,131 @@ async def connection_counts(user_id: int, response: CounterResponse, db: AsyncSe
             count = max(positives, default=0 if result.nodes and not missing else None)
         ip_state = "ok" if count is not None else ("missing" if result.nodes else "empty")
     return {"ips":count,"devices":devices,"ip_state":ip_state,"partial":partial,"recent_devices":recent_devices}
+
+import hashlib as _mh, secrets as _ms, json as _mj, os as _mo
+from pathlib import Path as _MP
+from fastapi import HTTPException as _ME
+from pydantic import BaseModel as _MB, Field as _MF
+from .authentication import get_current_session as _mobile_admin
+from app.db.models import User as _MobileUser
+from app.utils.jwt import create_subscription_token as _mobile_token
+
+class MobileIssue(_MB):
+    username:str=_MF(min_length=1,max_length=128)
+    revoke:bool=False
+
+class MobileLogin(_MB):
+    username:str=_MF(min_length=1,max_length=128)
+    password:str=_MF(min_length=30,max_length=80)
+    hwid:str=_MF(pattern=r'^[a-f0-9]{16,64}$')
+
+def _mobile_path(name):
+    return _MP('/var/lib/pasarguard/mobile-users')/_mh.sha256(name.encode()).hexdigest()
+
+from contextlib import contextmanager as _mobile_context
+
+@_mobile_context
+def _mobile_lock(p):
+    import fcntl
+    p.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+    with (p.parent/('.lock-'+p.name[:2])).open('ab') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        yield
+
+def _mobile_store(p,record):
+    tmp=p.with_suffix('.'+_ms.token_hex(12))
+    try:
+        with _mo.fdopen(_mo.open(tmp,_mo.O_CREAT|_mo.O_EXCL|_mo.O_WRONLY,0o600),'w') as stream:
+            _mj.dump(record,stream)
+        tmp.replace(p)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+def _mobile_record(p,digest):
+    try:
+        data=_mj.loads(p.read_text())
+        if len(data) in (2,3) and _ms.compare_digest(data[1],digest):
+            return data[0],data[2] if len(data)==3 else None
+    except (FileNotFoundError,ValueError,TypeError,KeyError):
+        pass
+    raise _ME(401)
+
+class _MobileSubscription(SubscriptionOperation):
+    single=False
+    def check_device(self,bound):
+        if self.single and bound and not _ms.compare_digest(bound,self.device):
+            raise _ME(403,'App password already linked to another device')
+
+    async def validate_and_register_hwid(self,db,user_id,user_hwid_limit,role_hwid_settings,*args,**kwargs):
+        effective=getattr(kwargs.get('user'),'effective_hwid_limit',None)
+        self.single=(user_hwid_limit if user_hwid_limit is not None else effective)==1
+        self.check_device(self.bound)
+        return await super().validate_and_register_hwid(db,user_id,user_hwid_limit,role_hwid_settings,*args,**kwargs)
+
+@router.post('/mobile/credentials')
+async def mobile_issue(body:MobileIssue,db:AsyncSession=Depends(get_db),admin=Depends(_mobile_admin)):
+    from fastapi.responses import JSONResponse
+    from urllib.parse import urlsplit
+    if not admin.is_owner:raise _ME(403)
+    p=_mobile_path(body.username)
+    if body.revoke:
+        with _mobile_lock(p):p.unlink(missing_ok=True)
+        return {'revoked':True}
+    await require_counter_license()
+    u=await user_operator.get_user(db=db,username=body.username,admin=admin)
+    if u.username!=body.username:raise _ME(404)
+    sub=u.subscription_url.strip()
+    try:
+        parts=urlsplit(sub)
+        valid=parts.scheme=='https' and parts.hostname and '@' not in parts.netloc and chr(92) not in sub and parts.port!=0 and parts.path.strip('/') and not any(ch.isspace() for ch in sub)
+        _=parts.port
+    except ValueError:
+        valid=False
+    if not valid:raise _ME(409,'subscription_origin_missing')
+    p.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+    password=_ms.token_urlsafe(27)
+    with _mobile_lock(p):
+        _mobile_store(p,[u.id,_mh.sha256(password.encode()).hexdigest()])
+    return JSONResponse({'username':u.username,'password':password,'active':getattr(u.status,'value',u.status)=='active','subscription_url':'https://'+parts.netloc},headers={'Cache-Control':'private, no-store'})
+
+@router.post('/mobile/login')
+async def mobile_login(body:MobileLogin,request:Request,db:AsyncSession=Depends(get_db)):
+    p=_mobile_path(body.username)
+    digest=_mh.sha256(body.password.encode()).hexdigest()
+    uid,bound=_mobile_record(p,digest)
+    await require_counter_license()
+    u=await db.get(_MobileUser,uid)
+    if not u or u.username!=body.username or getattr(u.status,'value',u.status)!='active':raise _ME(403)
+    op=_MobileSubscription(operator_type=OperatorType.API)
+    op.device=_mh.sha256((digest+':'+body.hwid).encode()).hexdigest()
+    op.bound=bound
+    result=await op.user_subscription_with_client_type(db,token=await _mobile_token(uid),client_type=ConfigFormat.xray,x_hwid=body.hwid,x_device_os='Android',include_mobile_title=True)
+    if result.status_code==200 and result.body:
+        with _mobile_lock(p):
+            current,saved=_mobile_record(p,digest)
+            if current!=uid:raise _ME(401)
+            op.check_device(saved)
+            if op.single and not saved:
+                _mobile_store(p,[uid,digest,op.device])
+    if result.status_code==200 and result.body and request.headers.get("X-FARS-Branding")=="1":
+        import base64
+        from fastapi.responses import JSONResponse
+        from app.app_brand import effective_brand
+        brand=await effective_brand(u.admin_id)
+        return JSONResponse({"version":1,"app_name":brand.name,"app_icon":brand.icon,
+                             "profile_title":result.headers.get("X-FARS-Profile-Title",""),
+                             "config_base64":base64.b64encode(result.body).decode()},
+                            headers={"Cache-Control":"private, no-store","Vary":"X-FARS-Branding"})
+    result.headers['Cache-Control']='no-store'
+    return result
+
+@router.get('/mobile/access/{username}')
+async def mobile_access(username:str,db:AsyncSession=Depends(get_db),admin=Depends(_mobile_admin)):
+    from fastapi.responses import JSONResponse
+    if not admin.is_owner:raise _ME(403)
+    await require_counter_license()
+    u=await user_operator.get_user(db=db,username=username,admin=admin)
+    if u.username!=username:raise _ME(404)
+    try:linked=_mj.loads(_mobile_path(username).read_text())[0]==u.id
+    except FileNotFoundError:linked=False
+    return JSONResponse({'linked':linked,'active':linked and getattr(u.status,'value',u.status)=='active'},headers={'Cache-Control':'no-store'})

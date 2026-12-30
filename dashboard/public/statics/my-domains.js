@@ -42,11 +42,11 @@ function sync(){
    const b=document.createElement('button')
    b.type='button';b.className=ref.className;b.dataset.sidebar='menu-sub-button';b.dataset.size='md'
    b.style.cssText='display:flex;align-items:center;width:100%;gap:8px;cursor:pointer;text-align:start'
-   b.innerHTML='<span aria-hidden="true">🌐</span><span></span><small style="color:#799fea">Premium</small>'
+   b.innerHTML='<svg aria-hidden="true" class="lucide lucide-globe" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg><span></span><small style="font-size:11px;color:#a78bfa;border:1px solid #9272dc66;padding:1px 5px;border-radius:7px">Premium</small>'
    b.onclick=()=>{(document.querySelector('nav button[data-state=open]')||document).dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));setTimeout(()=>{if(auth===token()&&state?.allowed&&state.premium)open(auth)},200)}
    li.append(b);ref.closest('li').before(li)
   }
-  const label=t('My Domain','دامنه من'),span=li.querySelectorAll('span')[1]
+  const label=t('My Domain','دامنه من'),span=li.querySelector('button > span')
   if(span.textContent!==label)span.textContent=label
  }
 }

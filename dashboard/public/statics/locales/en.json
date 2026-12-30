@@ -1,4 +1,5 @@
 {
+  "deviceManager": "Device management",
   "polish.protocol": "Protocol",
   "polish.transport": "Transport",
   "polish.security": "Security",
@@ -10,7 +11,6 @@
   "polish.groups": "Groups",
   "polish.admins": "Admins",
   "polish.disconnected": "Connection to the log stream was lost. Displayed entries may be outdated.",
-
   "serverTerminal.recovery": "Backup & recovery",
   "usersRedesign": {
     "all": "All",
@@ -34,11 +34,11 @@
     "inboundCore": "Xray core",
     "retryInboundCores": "Retry loading Xray cores",
     "inboundsAndHosts": "Inbounds and hosts",
-  "coreSettings": "Core settings",
-  "xraySettings": "Xray settings",
-  "wireGuardSettings": "WireGuard settings",
-  "inbounds": "Inbounds",
-  "inboundsError": "Could not load inbounds"
+    "coreSettings": "Core settings",
+    "xraySettings": "Xray settings",
+    "wireGuardSettings": "WireGuard settings",
+    "inbounds": "Inbounds",
+    "inboundsError": "Could not load inbounds"
   },
   "serverTerminal.certificates": "SSL certificates",
   "serverTerminal.releases": "Panel releases",
@@ -2089,7 +2089,7 @@
   "login.fieldRequired": "This field is required",
   "login.loginYourAccount": "Login to your account",
   "login.welcomeBack": "Welcome back, please enter your details",
-  "login.usePasskey": "Use a passkey",
+  "login.usePasskey": "Fingerprint or passkey",
   "login.passkeyUnsupported": "Passkeys are not supported in this browser.",
   "login.passkeyFailed": "Passkey login failed",
   "login.backToLogin": "Back to login",

@@ -112,6 +112,7 @@ async def premium_active():
     return (await status()).get("state")=="active"
 
 def clear_personal(key):
+    (base/f"app-{int(key)}.json").unlink(missing_ok=True)
     grant(key,False)
     (base/f"{int(key)}.json").unlink(missing_ok=True)
 

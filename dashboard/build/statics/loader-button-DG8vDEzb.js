@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-NZYk81nU.js";import{s as t,t as n,u as r}from"./button-D8L6A76n.js";var i=e();function a({isLoading:e=!1,loadingText:a,children:o,className:s,disabled:c,...l}){return(0,i.jsxs)(n,{disabled:e||c,className:r(`relative`,s),...l,children:[e&&(0,i.jsx)(t,{className:`mr-2 h-4 w-4 animate-spin`}),e&&a?a:o]})}export{a as t};

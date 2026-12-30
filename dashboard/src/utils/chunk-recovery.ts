@@ -90,9 +90,8 @@ export function recoverFromChunkLoadError(error: unknown): boolean {
 
 export function installChunkLoadRecovery(): void {
   window.addEventListener('vite:preloadError', event => {
-    event.preventDefault()
     const preloadError = 'payload' in event ? (event as Event & { payload: unknown }).payload : (event as CustomEvent<unknown>).detail
-    recoverFromChunkLoadError(preloadError ?? event)
+    if (recoverFromChunkLoadError(preloadError ?? event)) event.preventDefault()
   })
 
   window.addEventListener('unhandledrejection', event => {
@@ -105,7 +104,9 @@ export function installChunkLoadRecovery(): void {
 export function lazyWithChunkRecovery<T extends ComponentType<any>>(importer: () => Promise<{ default: T }>) {
   return lazy(async () => {
     try {
-      return await importer()
+      const page = await importer()
+      if (!page?.default) throw new Error('ChunkLoadError: page module missing')
+      return page
     } catch (error) {
       if (recoverFromChunkLoadError(error)) {
         return new Promise<{ default: T }>(() => undefined)

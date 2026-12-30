@@ -64,7 +64,7 @@ print(choice+1)
 METHOD
     ) || exit 1
   else
-  printf '\nFARS PANEL 1.4.8 | Installation method\n  1) Docker\n  2) Native (systemd)\n  3) Binary (compiled locally + systemd)\n  0) Cancel\n'
+  printf '\nFARS PANEL 1.5.0 | Installation method\n  1) Docker\n  2) Native (systemd)\n  3) Binary (compiled locally + systemd)\n  0) Cancel\n'
   read -r -p 'Select [1]: ' mode || exit 1
   fi
 fi

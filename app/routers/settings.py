@@ -34,3 +34,17 @@ async def modify_settings(
     if saved:
         await audit.record("settings",_,saved,await audit.capture_preferences(db))
     return result
+
+import asyncio
+from fastapi import Response
+from app.app_brand import Branding,read_brand,write_brand
+
+@router.get("/app-branding")
+async def get_default_brand(response:Response,_=Depends(require_permission("settings","read"))):
+    response.headers["Cache-Control"]="private, no-store"
+    return await asyncio.to_thread(read_brand,None)
+
+@router.put("/app-branding")
+async def put_default_brand(value:Branding,_=Depends(require_permission("settings","update"))):
+    await asyncio.to_thread(write_brand,None,value)
+    return value

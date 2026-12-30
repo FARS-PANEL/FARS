@@ -365,7 +365,7 @@ class SubscriptionOperation(BaseOperation):
         )
         return count
 
-    async def fetch_config(self, user: UsersResponseWithInbounds, client_type: ConfigFormat) -> tuple[str | bytes, str]:
+    async def fetch_config(self, user: UsersResponseWithInbounds, client_type: ConfigFormat, *, show_config_usage: bool = False) -> tuple[str | bytes, str]:
 
         config = client_config.get(client_type, {})
         sub_settings = await subscription_settings()
@@ -395,6 +395,7 @@ class SubscriptionOperation(BaseOperation):
             await generate_subscription(
                 user=user,
                 config_format=config.get("config_format", ""),
+                show_config_usage=show_config_usage,
                 as_base64=config.get("as_base64", ""),
                 randomize_order=randomize_order,
                 ip_count_at_limit=ip_count if ip_count is not None and user.ip_limit and ip_count >= user.ip_limit else None,
@@ -596,7 +597,7 @@ class SubscriptionOperation(BaseOperation):
 
             await user_sub_update(db, db_user.id, user_agent, ip=ip, hwid=x_hwid)
             with phase("subscription.render"):
-                conf, media_type = await self.fetch_config(user, client_type)
+                conf, media_type = await self.fetch_config(user, client_type, show_config_usage=not is_browser_request)
 
 
             inline_view = sub_settings.disable_sub_template and is_browser_request
@@ -673,6 +674,7 @@ class SubscriptionOperation(BaseOperation):
         x_device_os: str | None = None,
         x_ver_os: str | None = None,
         x_device_model: str | None = None,
+        *, include_mobile_title: bool = False,
     ):
         """Provides a subscription link based on the specified client type (e.g., Clash, V2Ray)."""
         sub_settings: SubSettings = await subscription_settings()
@@ -715,10 +717,13 @@ class SubscriptionOperation(BaseOperation):
         except ValueError as exc:
             await self.raise_error(message=str(exc), code=400)
         with phase("subscription.render"):
-            conf, media_type = await self.fetch_config(user, client_type)
+            conf, media_type = await self.fetch_config(user, client_type, show_config_usage=True)
 
         if sub_settings.hide_subscription_usage:
             response_headers = private_headers(response_headers)
+        mobile_title = None
+        if include_mobile_title:
+            mobile_title = next((v for k,v in response_headers.items() if k.lower() == "profile-title"), None)
         response_headers, body_lines = self._split_headers_for_placement(
             response_headers, sub_settings.header_placement, client_type
         )
@@ -731,6 +736,8 @@ class SubscriptionOperation(BaseOperation):
             )
 
 
+        if mobile_title:
+            response_headers["X-FARS-Profile-Title"] = mobile_title
         return Response(content=conf, media_type=media_type, headers=response_headers)
 
     def _build_subscription_body_payload(
@@ -832,7 +839,7 @@ class SubscriptionOperation(BaseOperation):
             response_headers = self.sanitize_response_headers(await apply_personal(user, response_headers, encode_title))
         except ValueError as exc:
             await self.raise_error(message=str(exc), code=400)
-        conf, media_type = await self.fetch_config(user, client_type)
+        conf, media_type = await self.fetch_config(user, client_type, show_config_usage=True)
 
         if sub_settings.hide_subscription_usage:
             response_headers = private_headers(response_headers)

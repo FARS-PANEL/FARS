@@ -1,4 +1,5 @@
 {
+  "deviceManager": "مدیریت دستگاه‌ها",
   "polish.protocol": "پروتکل",
   "polish.transport": "انتقال",
   "polish.security": "امنیت",
@@ -1972,7 +1973,7 @@
   "login.fieldRequired": "این فیلد باید پر شود!",
   "login.loginYourAccount": "وارد حساب خود شوید",
   "login.welcomeBack": "خوش آمدید, لطفا اطلاعات خود را وارد کنید",
-  "login.usePasskey": "استفاده از کلید عبور",
+  "login.usePasskey": "ورود با اثر انگشت یا کلید عبور",
   "login.passkeyUnsupported": "این مرورگر از کلیدهای عبور پشتیبانی نمی‌کند.",
   "login.passkeyFailed": "ورود با کلید عبور ناموفق بود",
   "login.backToLogin": "بازگشت به ورود",

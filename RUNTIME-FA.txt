@@ -1,4 +1,4 @@
-FARS PANEL 1.4.8
+FARS PANEL 1.5.0
 اجرای نصب از داخل پوشه استخراج شده با دسترسی روت روی Ubuntu 24.04 و systemd
 bash install.sh install
 تغییر روش روی نصب قبلی از پوشه جدید

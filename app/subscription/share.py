@@ -114,8 +114,10 @@ async def generate_subscription(
     ip_count_at_limit: int | None = None,
     ip_count: int | None = None,
     device_count: int | None = None,
+    *, show_config_usage: bool = False,
 ) -> str | bytes:
     cache_key = (
+        show_config_usage, bool(getattr(user, "_hide_usage", False)),
         *make_sub_config_key(user, config_format, as_base64, randomize_order),
         ip_count_at_limit, ip_count, device_count, user.ip_limit, user.effective_hwid_limit, user.config_name,
         tuple(sorted(user.admin_host_names.items())),
@@ -143,6 +145,8 @@ async def generate_subscription(
             randomize_order=randomize_order,
             custom_variables=custom_variables,
             ip_count_at_limit=ip_count_at_limit,
+            remark_values=setup_format_variables(user, sub_settings.custom_variables, config_remark=True)
+            if show_config_usage and getattr(user, "_hide_usage", False) else None,
         )
         if as_base64 and not isinstance(config, bytes):
             config = base64.b64encode(config.encode()).decode()
@@ -254,7 +258,7 @@ def _format_dynamic_value(value, format_variables: dict):
     return value
 
 
-def setup_format_variables(user: UsersResponseWithInbounds, custom_variables: list | tuple | None = None) -> dict:
+def setup_format_variables(user: UsersResponseWithInbounds, custom_variables: list | tuple | None = None, *, config_remark: bool = False) -> dict:
     custom_variables = get_effective_custom_variables(user, custom_variables)
     user_status = user.status
     expire = user.expire
@@ -330,7 +334,7 @@ def setup_format_variables(user: UsersResponseWithInbounds, custom_variables: li
         },
     )
 
-    if getattr(user, "_hide_usage", False):
+    if not config_remark and getattr(user, "_hide_usage", False):
         for key in ("DATA_USAGE","DATA_LIMIT","DATA_LEFT","DAYS_LEFT","EXPIRE_DATE",
                     "JALALI_EXPIRE_DATE","TIME_LEFT","USAGE_PERCENTAGE"):
             format_variables[key] = "—"
@@ -493,6 +497,7 @@ async def process_inbounds_and_tags(
     randomize_order: bool = False,
     custom_variables: list | tuple | None = None,
     ip_count_at_limit: int | None = None,
+    remark_values: dict | None = None,
 ) -> str | bytes:
     proxy_settings = user.proxy_settings.dict()
     proxy_settings["_user_id"] = user.id
@@ -531,10 +536,12 @@ async def process_inbounds_and_tags(
 
 
         limit_remark = inbound_copy.ip_limit_remark if ip_count_at_limit is not None else None
-        variables = (
-            {**format_variables, "IP_LIMIT": user.ip_limit, "IP_COUNT": ip_count_at_limit}
-            if limit_remark else format_variables
-        )
+        variables = format_variables.copy()
+        if remark_values is not None:
+            variables.update(remark_values)
+            apply_custom_format_variables(variables, custom_variables)
+        if limit_remark:
+            variables.update(IP_LIMIT=user.ip_limit, IP_COUNT=ip_count_at_limit)
         remark = _format_dynamic_value(limit_remark or inbound_copy.remark, variables)
         host_id = host_ids.get(id(host_data))
         alias = user.admin_host_names.get(host_id) if host_id is not None else None
@@ -548,7 +555,7 @@ async def process_inbounds_and_tags(
             and not limit_remark
             and not (ip_count_at_limit is not None and "ip_limit_reached" in (inbound_copy.status or ()))
         ):
-            remark = user.config_name.replace("{HOST_NAME}", remark)
+            remark = _format_dynamic_value(user.config_name, {**variables, "HOST_NAME": remark})
         formatted_address = _format_dynamic_value(inbound_copy.address, format_variables)
         if has_markup_unsafe_chars(formatted_address):
 

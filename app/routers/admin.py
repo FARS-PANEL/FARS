@@ -49,6 +49,31 @@ router = APIRouter(tags=["Admin"], prefix="/api/admin", responses={401: response
 admin_operator = AdminOperation(operator_type=OperatorType.API)
 
 
+
+@router.get("/device-features")
+async def device_features():
+    from app.personal_subscription import premium_active
+    from fastapi.responses import JSONResponse
+    return JSONResponse({"active":bool(await premium_active())}, headers={"Cache-Control":"no-store"})
+
+
+@router.post("/devices/manage")
+async def manage_devices(request: Request, body: dict, admin: AdminDetails = Depends(get_current_session)):
+    from app.personal_subscription import require_feature
+    await require_feature()
+    from app.utils.jwt import get_admin_payload
+    from app.utils.device_sessions import manage
+    from fastapi.responses import JSONResponse
+    p=await get_admin_payload(request.headers.get("authorization","").partition(" ")[2])
+    if not p or p['username']!=admin.username:
+        raise HTTPException(401)
+    a,v=body.get("action","list"),str(body.get("target",""))
+    if a not in ("list","one","others","days","alerts") or (a=="days" and v not in ("1","3","7","14","30")) or (a=="alerts" and v not in ("0","1")) or len(v)>48:
+        raise HTTPException(400)
+    result=await manage(p,a,v)
+    if not result:raise HTTPException(401)
+    return JSONResponse(result,headers={"Cache-Control":"no-store"})
+
 @router.post("/token", response_model=Token)
 async def admin_token(
     request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db: AsyncSession = Depends(get_db)
@@ -71,7 +96,7 @@ async def admin_token(
     asyncio.create_task(notification.admin_login(db_admin.username, "", client_ip, True))
     from app.my_domains import check_panel
     check_panel(db_admin.id)
-    return Token(access_token=await create_admin_token(db_admin.id, db_admin.username, db_admin.hashed_password))
+    return Token(access_token=await create_admin_token(db_admin.id, db_admin.username, db_admin.hashed_password,request=request))
 
 
 @router.post("/miniapp/token", responses={409: responses._409})
@@ -92,7 +117,7 @@ async def admin_mini_app_token(
     asyncio.create_task(notification.admin_login(db_admin.username, "", client_ip, True))
     from app.my_domains import check_panel
     check_panel(db_admin.id)
-    return Token(access_token=await create_admin_token(db_admin.id, db_admin.username, db_admin.hashed_password))
+    return Token(access_token=await create_admin_token(db_admin.id, db_admin.username, db_admin.hashed_password,request=request))
 
 
 @router.post(

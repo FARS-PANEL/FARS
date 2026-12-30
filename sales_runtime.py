@@ -4,7 +4,7 @@ from pathlib import Path
 import httpx
 import shutil
 
-DIGEST='6c18dc5d62f5588d1c9615acf991de8c57875cbff77e0c95e3b7d6904256e8ab'
+DIGEST='ef8787509246c1d49626c92a6b2a92f63562a38470d888a8cfe5ad4399fbde0b'
 PRIVATE=Path('/code/sales.payload')
 RUNTIME=Path('/opt/fars-python')
 mounts={line.split()[4] for line in Path('/proc/self/mountinfo').read_text().splitlines()}

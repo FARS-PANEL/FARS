@@ -1,3 +1,5 @@
+import * as FarsReact from 'react'
+import FarsSeparateDownload from './separate.js'
 import { Insights } from '@/components/layout/insight'
 import { Label } from '@/components/ui/label'
 import type { InboundWithUsageCoefficient } from '@/features/core-editor/kit/xray-adapter'
@@ -3889,6 +3891,7 @@ export function XrayInboundsSection({ headerAddPulse, headerAddEpoch, addOnly }:
                           </div>
                         )}
 
+                        {inboundTransportType === 'xhttp' && <FarsSeparateDownload react={FarsReact} transport={inboundTransport} extra={xhttpExtra} save={updateXhttpMeta} invalid={setInvalidStreamInputs} />}
                         {transportSettingsFieldOrder.map((jsonKey: string) => {
                           const def = caps.transportSettingsFieldDefinitions[inboundTransportType]?.[jsonKey]
                           if (!def) return null

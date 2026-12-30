@@ -29,7 +29,7 @@ def get_admin_token_binding(hashed_password: str, secret_key: str) -> str:
     return _admin_token_binding(hashed_password, secret_key)
 
 
-async def create_admin_token(admin_id: int | None, username: str, hashed_password: str | None = None) -> str:
+async def create_admin_token(admin_id: int | None, username: str, hashed_password: str | None = None, request=None) -> str:
     data = {"sub": username, "access": "admin", "iat": datetime.now(UTC)}
     secret_key = await get_secret_key()
     if admin_id is not None:
@@ -40,6 +40,8 @@ async def create_admin_token(admin_id: int | None, username: str, hashed_passwor
     if jwt_settings.access_token_expire_minutes > 0:
         expire = datetime.now(UTC) + timedelta(minutes=jwt_settings.access_token_expire_minutes)
         data["exp"] = expire
+    from app.utils.device_sessions import issue
+    await issue(data,request)
     encoded_jwt = jwt.encode(data, secret_key, algorithm="HS256")
     return encoded_jwt
 
@@ -63,13 +65,15 @@ async def get_admin_payload(token: str, *, secret_key: str | None = None) -> dic
                 return
         if not username or access not in ("admin", "sudo"):
             return
+        from app.utils.device_sessions import manage
+        if not await manage(payload):return None
         try:
             created_at = datetime.fromtimestamp(payload["iat"], tz=UTC)
         except KeyError:
             created_at = None
 
         return {
-            "admin_id": admin_id,
+            "admin_id": admin_id,"aid":admin_id,"sub":username,"sid":payload["sid"],
             "username": username,
             "created_at": created_at,
             "binding": binding,

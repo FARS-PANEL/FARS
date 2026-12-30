@@ -106,6 +106,13 @@ function display(data){
  }
  $('#benefits h3').textContent=tr('امکانات پریمیوم','Premium features')
  const groups=[
+  [tr('امنیت حساب','Account security'),'#239ee8',[
+   [tr('مدیریت دستگاه‌ها','Device management'),tr('مشاهدهٔ نشست‌ها و آی‌پی‌ها، خروج تکی یا گروهی، هشدار ورود و تنظیم مهلت بی‌فعالیتی','Review sessions and IPs, sign out one or all other devices, set login alerts and idle timeout')],
+   [tr('ورود با اثر انگشت یا کلید عبور','Fingerprint or passkey'),tr('ورود بدون رمز با اثر انگشت، Face ID یا Windows Hello و مدیریت چند کلید','Passwordless sign-in with fingerprint, Face ID or Windows Hello. Add and remove multiple passkeys.')]]],
+  [tr('دامنه و برنامه','Domains & app'),'#16b8c5',[
+   [tr('دامنه من','My Domain'),tr('اتصال دامنه اختصاصی به پنل و لینک اشتراک، بررسی DNS و انتخاب پیش‌فرض','Connect custom panel and subscription domains, check DNS and choose defaults')],
+   ['FARS VPN',tr('صدور و لغو رمز برنامه و کپی اطلاعات ورود کاربران توسط مالک','Owners can issue and revoke app passwords and copy sign-in details')]]],
+
   [tr('ابزارهای پنل','FARS Tools'),'#528af5',[
    ['FARS Smart Doctor',tr('بررسی سلامت پنل','Panel health checks')],
    ['FARS Time Machine',tr('تاریخچهٔ تغییرات','Change history')],
@@ -269,6 +276,7 @@ function draw(){
    const bot=menu.querySelector('a[href*="tool=domain-home"]')
    if(bot&&!menu.querySelector('[data-fsales]'))stub(menu,'bot',fa?'ربات فروش تلگرام':'Telegram sales bot','✦',bot,true)
    const notices=menu.querySelector('a[data-sidebar=menu-sub-button][href$="/notifications"]')
+   if(notices&&!menu.querySelector('[data-md-entry]'))stub(menu,'domains',fa?'دامنه من':'My Domain','◎',notices.closest('li')||notices)
    if(notices&&!menu.querySelector('[data-personal=sub]'))stub(menu,'sub',fa?'اشتراک من':'My Subscription','▤',notices.closest('li')||notices)
  }
 }

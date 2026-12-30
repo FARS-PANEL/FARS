@@ -106,7 +106,7 @@ if [[ -f $base/fars-ui.sh && -t 1 ]]; then
   . "$base/fars-ui.sh"
   node_ui=1
   UI_TOTAL=5
-  ui_banner 'FARS NODE' 1.4.8 >&3
+  ui_banner 'FARS NODE' 1.5.0 >&3
 fi
 exec >>"$log" 2>&1
 node_stage 1 Prerequisites 'System packages and Docker'
@@ -378,7 +378,7 @@ change('controller/rest/service.go',[('"net/http"','"net"\n\t"net/http"'),('list
 	}''')])
 
 GOCONFIG
-# Repair only the original v1.4.8 release descriptor before building.
+# Repair only the original v1.5.0 release descriptor before building.
 pb="$source_dir/common/service.pb.go"
 if [[ $(sha256sum "$pb" | cut -d' ' -f1) == bc75bcecb954bb3065aeb569856a2191f8c7257fc2e3a69b0026636940f58b41 ]]; then
   sed -i 's|B#Z!github.com/FARS-PANEL|B4Z2github.com/FARS-PANEL|' "$pb"

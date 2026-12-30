@@ -498,7 +498,7 @@ export const Login: FC = () => {
                     <span>{t('login')}</span>
                   </LoaderButton>
                   <div className="fl-or">{fa ? 'یا' : 'or'}</div>
-                  <Button type="button" variant="outline" className="flex w-full items-center gap-2" onClick={handlePasskeyLogin} disabled={passkeyLoading}>
+                  <Button type="button" variant="outline" className="fars-fingerprint flex w-full items-center gap-2" onClick={handlePasskeyLogin} disabled={passkeyLoading}>
                     <KeyRound className="h-4 w-4" />
                     <span>{t('login.usePasskey', { defaultValue: 'Use a passkey' })}</span>
                   </Button>

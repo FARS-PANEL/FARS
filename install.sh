@@ -62,7 +62,7 @@ fi
 
 usage() {
   printf 'Usage: %s install [--method docker|native|binary] [--database mysql] [--no-logs]\n' "${0##*/}"
-  printf '       %s upgrade (Native/Binary 1.4.7)\n' "${0##*/}"
+  printf '       %s upgrade (Native/Binary 1.4.8)\n' "${0##*/}"
   printf '       %s repair-menu\n' "${0##*/}"
   printf '       %s node [IPv4 or DNS name]\n' "${0##*/}"
   printf 'Optional environment variables: FARS_INSTALL_DIR, FARS_PANEL_PORT, FARS_REF, FARS_COMMAND_DIR\n'
@@ -120,7 +120,7 @@ image=mysql:8.4
 
 install_dir=${FARS_INSTALL_DIR:-/opt/fars-panel}
 panel_port=${FARS_PANEL_PORT:-8000}
-ref=${FARS_REF:-v1.4.8}
+ref=${FARS_REF:-v1.5.0}
 [[ $install_dir == /* && $install_dir != / ]] || die 'FARS_INSTALL_DIR must be an absolute installation directory.'
 [[ $panel_port =~ ^[1-9][0-9]{0,4}$ && $panel_port -le 65535 && $panel_port != 80 && $panel_port != 443 ]] || die 'Choose a panel port other than 80 or 443.'
 [[ $ref =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ && $ref != *..* ]] || die 'Invalid FARS_REF.'
@@ -231,7 +231,7 @@ finish_install() {
   exit "$rc"
 }
 trap finish_install EXIT
-ui_banner 'FARS PANEL' 1.4.8 >&3
+ui_banner 'FARS PANEL' 1.5.0 >&3
 ui_step 1 Prerequisites >&3
 
 prepare_low_memory_host() (
@@ -409,7 +409,7 @@ if [[ ! -f $install_dir/.installer.env ]]; then
   elif [[ -n $source_dir ]]; then
     die 'Run install.sh from the complete extracted FARS PANEL bundle.'
   else
-    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag, such as v1.4.8.'
+    [[ $ref =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'FARS_REF must be a release tag, such as v1.5.0.'
     release_zip="FARS-PANEL-${ref#v}.zip"
     step "Downloading the prepared FARS PANEL release $ref"
     curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 --proto '=https' --proto-redir '=https' \
